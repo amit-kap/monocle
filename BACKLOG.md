@@ -15,6 +15,12 @@ the reasoning behind the decisions.
   in v0.4.2, reverted). What's left is a decoration built on a JS spell checker,
   or reaching the checker through WebKit's private content view. (editor/app)
 
+## Next
+
+- [ ] **Settings modal** — the next build (noted 2026-11-22, after v0.6.0).
+  `SettingsModal.tsx` today has two sections, Files and Appearance; build it out
+  into the full settings modal. Scope to agree with Amit first. (app)
+
 ## Feature requests
 
 Ordered by effort, smallest first. `(area)` is the code the work lands in.
