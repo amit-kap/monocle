@@ -7,13 +7,8 @@ the reasoning behind the decisions.
 
 ## Open issues
 
-- [x] **Spell-check underlines never appear** — `spellcheck="true"` sits on the
-  editor element, but WKWebView does not run the macOS checker inside a
-  contenteditable, so a misspelling gets no underline. The shortcut is closed:
-  setting `continuousSpellCheckingEnabled` on the web view through KVC raises an
-  "not key value coding-compliant" exception and aborts the app at launch (tried
-  in v0.4.2, reverted). What's left is a decoration built on a JS spell checker,
-  or reaching the checker through WebKit's private content view. (editor/app)
+- [ ] Add tabs so each file can be opened in its own tab
+- [ ] main view is missing a scroll
 
 ## Feature requests
 
@@ -51,7 +46,7 @@ Ordered by effort, smallest first. `(area)` is the code the work lands in.
 
 ### Blocked, or out of scope
 
-- [ ] Code signing & notarization — needs Apple Developer credentials.
+- [x] Code signing & notarization — Developer ID signing and notarization in CI since v0.7.0.
 - [ ] Windows / Linux builds — a platform port plus CI.
 - [ ] Databases, kanban, embeds. — outside a markdown editor's model (tables are
   supported, and anything richer would break round-trip fidelity).
