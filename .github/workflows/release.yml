@@ -1,6 +1,14 @@
 # Builds the macOS app and publishes it as a GitHub release when a version tag is pushed.
 # Release: bump "version" in package.json, commit, then `git tag v0.7.0 && git push origin v0.7.0`.
 # The site's download buttons pick up the newest release's .dmg on their own.
+#
+# Signing and notarization need these repository secrets (Settings → Secrets → Actions):
+#   APPLE_CERTIFICATE           base64 of the "Developer ID Application" .p12 export
+#   APPLE_CERTIFICATE_PASSWORD  the password set when exporting the .p12
+#   APPLE_SIGNING_IDENTITY      e.g. "Developer ID Application: Amit Kaplinsky (4QUY29X9NB)"
+#   APPLE_ID                    the Apple ID email of the developer account
+#   APPLE_PASSWORD              an app-specific password from account.apple.com
+#   APPLE_TEAM_ID               4QUY29X9NB
 name: Release
 
 on:
@@ -35,13 +43,27 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Code signing (Developer ID) — tauri imports the cert into a temp keychain.
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          # Notarization — tauri submits the app to Apple and staples the ticket.
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
-          tagName: v__VERSION__
-          releaseName: Monocle __VERSION__
+          # A manual run (no tag) only builds; the signed .dmg is attached to the run.
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && 'v__VERSION__' || '' }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/') && 'Monocle __VERSION__' || '' }}
           releaseDraft: false
           prerelease: false
           releaseBody: |
             macOS, Apple silicon. Download the .dmg below.
 
-            Monocle isn't signed by Apple yet, so macOS blocks the first launch.
-            Open it once, then go to System Settings → Privacy & Security and click **Open Anyway**.
+            Signed with a Developer ID and notarized by Apple, so it opens like any other app.
+
+      - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Monocle-test-build
+          path: src-tauri/target/release/bundle/dmg/*.dmg
