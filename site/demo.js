@@ -65,7 +65,7 @@ Split the file tree into smaller parts so each one can be tested alone.
 
 ## Notes
 
-The build is **not signed** yet. First launch needs right-click, then Open.`,
+The build is **signed and notarized**, so it opens on first launch.`,
     "notes/search-ideas.md": `# Search ideas
 
 Agent notes from Tuesday's session.
