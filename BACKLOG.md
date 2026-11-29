@@ -46,7 +46,7 @@ Ordered by effort, smallest first. `(area)` is the code the work lands in.
 
 ### Blocked, or out of scope
 
-- [ ] Code signing & notarization — needs Apple Developer credentials.
+- [x] Code signing & notarization — Developer ID signing and notarization in CI since v0.7.0.
 - [ ] Windows / Linux builds — a platform port plus CI.
 - [ ] Databases, kanban, embeds. — outside a markdown editor's model (tables are
   supported, and anything richer would break round-trip fidelity).
