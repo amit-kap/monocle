@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changedHunks, diffLines, diffStats, splitLines } from "./diff";
+import { diffLines, diffStats, groupHunks, mergeHunks, splitLines } from "./diff";
 import { timeAgo } from "./time";
 
 describe("diffLines", () => {
@@ -18,12 +18,26 @@ describe("diffLines", () => {
     expect(splitLines("a\nb\n")).toEqual(["a", "b"]);
     expect(splitLines("")).toEqual([]);
   });
+});
 
-  it("shows only changed lines with a little context", () => {
-    const text = Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n");
-    const after = text.replace("line 10", "line ten");
-    const hunks = changedHunks(diffLines(text, after), 1);
-    expect(hunks.map((l) => l.text)).toEqual(["line 9", "line 10", "line ten", "line 11"]);
+describe("groupHunks", () => {
+  it("splits separate changes, with their position in the new text", () => {
+    const hunks = groupHunks(diffLines("a\nb\nc\nd\ne\n", "a\nB\nc\nd\ne\nf\n"));
+    expect(hunks.map((h) => [h.index, h.line, h.added, h.removed])).toEqual([
+      [0, 2, 1, 1],
+      [1, 6, 1, 0],
+    ]);
+    expect(hunks[0].lines.map((l) => l.text)).toEqual(["a", "b", "B", "c"]);
+  });
+});
+
+describe("mergeHunks", () => {
+  const before = "a\nb\nc\n";
+  const after = "A\nb\nc\nd\n";
+  it("takes each hunk from the side picked", () => {
+    expect(mergeHunks(before, after, () => "after")).toBe(after);
+    expect(mergeHunks(before, after, () => "before")).toBe(before);
+    expect(mergeHunks(before, after, (i) => (i === 0 ? "before" : "after"))).toBe("a\nb\nc\nd\n");
   });
 });
 

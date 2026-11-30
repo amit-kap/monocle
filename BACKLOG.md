@@ -10,33 +10,6 @@ behind the decisions.
 
 Ordered smallest first.
 
-- [ ] **Code block shows a box around every line** — the inline-code style
-  (`.tiptap code`, `box-shadow` inset ring and `border-radius`) leaks into code
-  blocks: `.tiptap pre code` resets `background` and `padding` but not
-  `box-shadow` or `border-radius`, so the inline `<code>` draws a ring around
-  each wrapped line. Fix: add `box-shadow: none; border-radius: 0;` to
-  `.tiptap pre code`. See [screenshot](assets/image-1796024022113.png).
-  (`src/styles.css` ~line 394)
-- [ ] **Right pane tab order: Outline, Changes, Context** — reorder
-  `RIGHT_TABS`; the tab bar maps over it. (`src/types.ts:43`)
-- [ ] **Changes tab: count on the tab** — label reads `Changes (6)`, the number
-  of changed hunks in the active note; plain `Changes` when there are none.
-  (`TAB_LABEL` in `src/components/RightPanel.tsx`)
-- [ ] **Changes tab: fixed header and footer** — keep the summary text ("Edited
-  outside the app…") pinned above the scroll and the Keep all / Revert all
-  buttons pinned below it; only the diff scrolls. (`ChangesTab`,
-  `src/components/RightPanel.tsx`)
-- [ ] **Changes tab: per-change keep / revert, collapsible** — split the diff into
-  hunks (`changedHunks` in `src/lib/diff.ts`), each a collapsible row with its
-  own Keep / Revert, so the user picks what stays. Needs a store action that
-  applies a single hunk; `src/lib/patch.ts` already merges hunks by position.
-  (`RightPanel.tsx`, `useStore.ts`)
-- [ ] **Center note view shows no scrollbar** — the note scrolls, but no
-  scrollbar appears, even while scrolling. The "quiet chrome" rules make every
-  scrollbar thumb transparent until the pointer hovers the scrolling element
-  (`src/styles.css` ~line 1541); in `.editor-scroll` (`EditorPane.tsx:471`) that
-  hover doesn't seem to reach. Fix: show the thumb on the editor while
-  scrolling and on hover, at least. (`styles.css`, `EditorPane.tsx`)
 - [ ] **Tabs: open each file in its own tab** — a tab strip in the top bar, one
   tab per open note, ⌘W to close. Same groundwork as *Multiple windows / tabs*
   below: the store holds one active note today, so this starts with a list of
@@ -71,6 +44,18 @@ Ordered by effort, smallest first. `(area)` is the code the work lands in.
 
 ## Done
 
+- [x] **Code block shows a box around every line** — `.tiptap pre code` now
+  clears the inline-code ring and radius. (`styles.css`)
+- [x] **Right pane tab order: Outline, Changes, Context** — (`types.ts`)
+- [x] **Changes tab: count on the tab** — `Changes (n)`, n = hunks.
+  (`RightPanel.tsx`)
+- [x] **Changes tab: fixed header and footer** — summary and Keep all / Revert
+  all pinned; only the hunks scroll. (`RightPanel.tsx`)
+- [x] **Changes tab: per-change keep / revert, collapsible** — `groupHunks` and
+  `mergeHunks` in `diff.ts`, `keepHunk` / `revertHunk` in the store. Hidden
+  while the editor has unsaved edits; Keep all / Revert all still work.
+- [x] **Center note view shows no scrollbar** — the editor sets `is-hovered` /
+  `is-scrolling` classes that show the thumb. (`EditorPane.tsx`, `styles.css`)
 - [x] **Code signing & notarization** — Developer ID signing and notarization in
   CI since v0.7.0.
 - [x] **Notion-style code blocks** — syntax highlighting plus a searchable

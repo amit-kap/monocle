@@ -271,9 +271,9 @@ describe("G1 shell", () => {
     expect(useStore.getState().leftOpen && useStore.getState().rightOpen).toBe(true);
   });
 
-  it("the right panel has Outline, Context and Changes tabs", async () => {
+  it("the right panel has Outline, Changes and Context tabs", async () => {
     await boot();
-    expect(qa("[role='tab']").map((t) => t.textContent)).toEqual(["Outline", "Context", "Changes"]);
+    expect(qa("[role='tab']").map((t) => t.textContent)).toEqual(["Outline", "Changes", "Context"]);
   });
 });
 
@@ -773,6 +773,33 @@ describe("G6 changes", () => {
     expect(useStore.getState().rightTab).toBe("changes");
     expect(qa("[data-diff-line='add']").map((l) => l.textContent)).toEqual(["+ Run all tests.", "+ Then lint."]);
     expect(qa("[data-diff-line='del']").map((l) => l.textContent)).toEqual(["− Run tests."]);
+    TEXTS[`${ROOT}/CLAUDE.md`] = CLAUDE;
+  });
+
+  it("the Changes tab counts the changes and keeps or reverts one at a time", async () => {
+    await boot();
+    await openClaude();
+    const two = edited.replace("# ", "# New: ");
+    TEXTS[`${ROOT}/CLAUDE.md`] = two;
+    await act(async () => {
+      await useStore.getState().handleFsChange([`${ROOT}/CLAUDE.md`]);
+    });
+    click(q("[data-tab='changes']"));
+    await tick();
+    const hunks = qa("[data-hunk]").length;
+    expect(hunks).toBeGreaterThan(1);
+    expect(q("[data-tab='changes']")!.textContent).toBe(`Changes (${hunks})`);
+    click(q("[data-hunk-toggle]"));
+    await tick();
+    expect(q("[data-hunk-toggle]")!.getAttribute("aria-expanded")).toBe("false");
+    click(q("[data-keep-hunk]"));
+    await tick();
+    expect(qa("[data-hunk]").length).toBe(hunks - 1);
+    expect(fsMock.writes).toEqual([]);
+    click(q("[data-revert-hunk]"));
+    await tick();
+    expect(fsMock.writes.length).toBe(1);
+    expect(fsMock.writes[0][1]).toContain("Run tests.");
     TEXTS[`${ROOT}/CLAUDE.md`] = CLAUDE;
   });
 

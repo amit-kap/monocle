@@ -11,6 +11,7 @@ import {
 } from "../types";
 import * as fs from "../lib/fs";
 import { bufferMarkdown } from "../lib/editorBuffer";
+import { mergeHunks } from "../lib/diff";
 import {
   CONTENT,
   LEFT_OPEN_KEY,
@@ -186,6 +187,10 @@ type State = {
   handleFsChange: (paths: string[]) => Promise<void>;
   keepChange: (path: string) => Promise<void>;
   revertChange: (path: string) => Promise<void>;
+  /** Accept one hunk of an outside edit; the rest stay under review. */
+  keepHunk: (path: string, index: number) => void;
+  /** Undo one hunk of an outside edit on disk; the rest stay under review. */
+  revertHunk: (path: string, index: number) => Promise<void>;
 };
 
 function readRightTab(store: Storage): RightTab {
@@ -964,6 +969,53 @@ export const useStore = create<State>((set, get) => ({
           activeContent: notice.before,
           diskText: notice.before,
           liveText: notice.before,
+          loadId: get().loadId + 1,
+          status: "idle",
+        });
+      } else {
+        set({ changes: rest });
+      }
+    } catch (error) {
+      set({ error: String(error) });
+    }
+  },
+
+  // One hunk at a time works only when the editor shows the outside version:
+  // with unsaved edits in the way there is no single text to apply it to.
+  keepHunk: (path, index) => {
+    const state = get();
+    const notice = state.changes[path];
+    if (!notice || notice.before === null) return;
+    if (path === state.activePath && state.diskText !== notice.after) return;
+    const before = mergeHunks(notice.before, notice.after, (i) =>
+      i === index ? "after" : "before",
+    );
+    const rest = { ...state.changes };
+    if (before === notice.after) delete rest[path];
+    else rest[path] = { ...notice, before };
+    set({ changes: rest });
+  },
+
+  revertHunk: async (path, index) => {
+    const state = get();
+    const notice = state.changes[path];
+    if (!notice || notice.before === null) return;
+    if (path === state.activePath && state.diskText !== notice.after) return;
+    const after = mergeHunks(notice.before, notice.after, (i) =>
+      i === index ? "before" : "after",
+    );
+    try {
+      await fs.writeNote(path, after);
+      lastSeen.set(path, after);
+      const rest = { ...get().changes };
+      if (after === notice.before) delete rest[path];
+      else rest[path] = { ...notice, after };
+      if (path === get().activePath) {
+        set({
+          changes: rest,
+          activeContent: after,
+          diskText: after,
+          liveText: after,
           loadId: get().loadId + 1,
           status: "idle",
         });
