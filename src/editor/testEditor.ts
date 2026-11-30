@@ -1,9 +1,22 @@
+import { afterEach } from "vitest";
 import { Editor } from "@tiptap/core";
 import { appExtensions } from "./extensions";
 
+const live = new Set<Editor>();
+
+// Destroy every editor after its test. A live editor's DOM observer keeps a
+// timer that can fire after jsdom is torn down and fail the run with
+// "document is not defined".
+afterEach(() => {
+  for (const editor of live) editor.destroy();
+  live.clear();
+});
+
 // The same stack EditorPane mounts, so round-trip fixtures exercise what ships.
 export function makeTestEditor(content = ""): Editor {
-  return new Editor({ extensions: appExtensions, content });
+  const editor = new Editor({ extensions: appExtensions, content });
+  live.add(editor);
+  return editor;
 }
 
 /**
