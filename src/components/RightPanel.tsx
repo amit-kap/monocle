@@ -4,24 +4,31 @@ import { RIGHT_TABS, type RightTab } from "../types";
 import { RIGHT_PANEL, clampWidth, readWidth, storeWidth } from "../lib/layout";
 import { parseHeadings } from "../lib/outline";
 import { estimateTokens, formatTokens } from "../lib/tokens";
-import { changedHunks, diffLines, diffStats } from "../lib/diff";
+import {
+  diffLines,
+  diffStats,
+  groupHunks,
+  type DiffLine,
+  type Hunk,
+} from "../lib/diff";
 import { linkedFiles, linkedFrom, runChecks, type Check } from "../lib/context";
 import { pathExists, readNote } from "../lib/fs";
 import { timeAgo } from "../lib/time";
 import { baseName } from "../lib/treeView";
+import { ChevronDown, ChevronRight } from "./icons";
 import { PaneToggle } from "./PaneToggle";
 import { ResizeHandle } from "./ResizeHandle";
 
 const TAB_LABEL: Record<RightTab, string> = {
   outline: "Outline",
-  context: "Context",
   changes: "Changes",
+  context: "Context",
 };
 
 const EMPTY: Record<RightTab, string> = {
   outline: "Open a note to see its headings.",
-  context: "Open a note to see what an agent loads with it.",
   changes: "Open a note to see changes made outside the app.",
+  context: "Open a note to see what an agent loads with it.",
 };
 
 function Caption({ left, right }: { left: string; right?: string }) {
@@ -238,7 +245,48 @@ function ContextTab() {
   );
 }
 
-/** An outside edit to the open file: the lines that changed, and what to do about them. */
+/** The open note's outside edit split into hunks, or none to compare. */
+function useHunks(): Hunk[] {
+  const notice = useStore((s) =>
+    s.activePath ? s.changes[s.activePath] : undefined,
+  );
+  return useMemo(
+    () =>
+      notice && notice.before !== null
+        ? groupHunks(diffLines(notice.before, notice.after))
+        : [],
+    [notice],
+  );
+}
+
+const ACTION_BTN =
+  "h-[26px] rounded-md border border-[var(--border-strong)] px-2.5 text-[12px] font-semibold hover:bg-[var(--bg-hover)]";
+const HUNK_BTN =
+  "h-6 rounded-md px-2 text-[12px] font-semibold text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]";
+
+function DiffLineRow({ line }: { line: DiffLine }) {
+  return (
+    <div
+      data-diff-line={line.kind}
+      className={
+        line.kind === "add"
+          ? "text-[#2f6b3a]"
+          : line.kind === "del"
+            ? "text-[var(--danger)] line-through decoration-1"
+            : "text-[var(--text-muted)]"
+      }
+    >
+      {line.kind === "add" ? "+ " : line.kind === "del" ? "− " : "  "}
+      {line.text}
+    </div>
+  );
+}
+
+/**
+ * An outside edit to the open file. The summary and the Keep all / Revert all
+ * bar stay put; between them each change is its own row, collapsible, with its
+ * own Keep and Revert.
+ */
 function ChangesTab() {
   const activePath = useStore((s) => s.activePath);
   const notice = useStore((s) =>
@@ -247,14 +295,14 @@ function ChangesTab() {
   const diskText = useStore((s) => s.diskText);
   const keepChange = useStore((s) => s.keepChange);
   const revertChange = useStore((s) => s.revertChange);
+  const keepHunk = useStore((s) => s.keepHunk);
+  const revertHunk = useStore((s) => s.revertHunk);
+  const hunks = useHunks();
+  const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set());
 
-  const lines = useMemo(
-    () =>
-      notice && notice.before !== null
-        ? changedHunks(diffLines(notice.before, notice.after))
-        : [],
-    [notice],
-  );
+  // Hunks renumber after each keep or revert, so folds start over.
+  useEffect(() => setCollapsed(new Set()), [notice]);
+
   if (!activePath) return null;
   if (!notice) {
     return (
@@ -267,63 +315,119 @@ function ChangesTab() {
   }
   const unsaved = diskText !== notice.after;
 
+  function toggle(index: number) {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  }
+
   return (
-    <Block>
-      <Caption left="CHANGED ON DISK" />
-      <p className="text-[13px] leading-5">
-        Edited outside the app {timeAgo(notice.at)}.
-      </p>
-      {unsaved && (
-        <p className="mt-1 text-[12px] leading-[18px] text-[var(--text-muted)]">
-          You have unsaved edits. Keep change loads the outside version and
-          replaces them. Revert saves your edits over it.
+    <div className="flex h-full flex-col">
+      <div className="shrink-0 px-5 pt-4" data-changes-header>
+        <Caption left="CHANGED ON DISK" />
+        <p className="text-[13px] leading-5">
+          Edited outside the app {timeAgo(notice.at)}.
         </p>
-      )}
-      <div
-        data-diff
-        className="my-2.5 whitespace-pre-wrap rounded-lg bg-[var(--bg-hover-strong)] px-2.5 py-2 font-mono text-[12px] leading-5"
-      >
-        {lines.length === 0 && (
-          <span className="text-[var(--text-muted)]">
-            No earlier version to compare.
-          </span>
+        {unsaved && (
+          <p className="mt-1 text-[12px] leading-[18px] text-[var(--text-muted)]">
+            You have unsaved edits. Keep all loads the outside version and
+            replaces them. Revert all saves your edits over it.
+          </p>
         )}
-        {lines.map((line, i) => (
-          <div
-            key={i}
-            data-diff-line={line.kind}
-            className={
-              line.kind === "add"
-                ? "text-[#2f6b3a]"
-                : line.kind === "del"
-                  ? "text-[var(--danger)] line-through decoration-1"
-                  : "text-[var(--text-muted)]"
-            }
-          >
-            {line.kind === "add" ? "+ " : line.kind === "del" ? "− " : "  "}
-            {line.text}
-          </div>
-        ))}
       </div>
-      <div className="flex gap-2">
+
+      <div data-diff className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
+        {hunks.length === 0 && (
+          <p className="text-[13px] text-[var(--text-muted)]">
+            No earlier version to compare.
+          </p>
+        )}
+        {hunks.map((hunk) => {
+          const open = !collapsed.has(hunk.index);
+          return (
+            <div
+              key={`${notice.at}:${hunk.index}:${hunk.line}`}
+              data-hunk={hunk.index}
+              className="mb-2 rounded-lg bg-[var(--bg-hover-strong)]"
+            >
+              <div className="flex h-8 items-center gap-1 pl-1 pr-1">
+                <button
+                  type="button"
+                  data-hunk-toggle
+                  aria-expanded={open}
+                  onClick={() => toggle(hunk.index)}
+                  className="flex h-6 min-w-0 flex-1 items-center gap-1 rounded-md px-1 text-left text-[12px] hover:bg-[var(--bg-hover)]"
+                >
+                  {open ? (
+                    <ChevronDown className="size-3.5 shrink-0 text-[var(--text-muted)]" />
+                  ) : (
+                    <ChevronRight className="size-3.5 shrink-0 text-[var(--text-muted)]" />
+                  )}
+                  <span className="font-semibold">Line {hunk.line}</span>
+                  <span className="ml-1 tabular-nums text-[var(--text-muted)]">
+                    {hunk.added > 0 && `+${hunk.added}`}
+                    {hunk.added > 0 && hunk.removed > 0 && " "}
+                    {hunk.removed > 0 && `−${hunk.removed}`}
+                  </span>
+                </button>
+                {!unsaved && (
+                  <>
+                    <button
+                      type="button"
+                      data-keep-hunk
+                      onClick={() => keepHunk(activePath, hunk.index)}
+                      className={HUNK_BTN}
+                    >
+                      Keep
+                    </button>
+                    <button
+                      type="button"
+                      data-revert-hunk
+                      onClick={() => void revertHunk(activePath, hunk.index)}
+                      className={HUNK_BTN}
+                    >
+                      Revert
+                    </button>
+                  </>
+                )}
+              </div>
+              {open && (
+                <div className="whitespace-pre-wrap px-3 pb-2 font-mono text-[12px] leading-5">
+                  {hunk.lines.map((line, i) => (
+                    <DiffLineRow key={i} line={line} />
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div
+        data-changes-footer
+        className="flex shrink-0 gap-2 border-t border-[var(--border)] px-5 py-3"
+      >
         <button
           type="button"
           data-keep-change
           onClick={() => void keepChange(activePath)}
-          className="h-[26px] rounded-md border border-[var(--border-strong)] px-2.5 text-[12px] font-semibold hover:bg-[var(--bg-hover)]"
+          className={ACTION_BTN}
         >
-          Keep change
+          Keep all
         </button>
         <button
           type="button"
           data-revert-change
           onClick={() => void revertChange(activePath)}
-          className="h-[26px] rounded-md border border-[var(--border-strong)] px-2.5 text-[12px] font-semibold hover:bg-[var(--bg-hover)]"
+          className={ACTION_BTN}
         >
-          Revert
+          Revert all
         </button>
       </div>
-    </Block>
+    </div>
   );
 }
 
@@ -339,7 +443,7 @@ export function changeSummary(before: string | null, after: string): string {
 }
 
 /**
- * The inspector on the right: Outline, Context and Changes. Resizable from its
+ * The inspector on the right: Outline, Changes and Context. Resizable from its
  * left edge between 220 and 460px, and collapsible; both choices are remembered.
  */
 export function RightPanel() {
@@ -351,6 +455,7 @@ export function RightPanel() {
   const hasChange = useStore((s) =>
     Boolean(s.activePath && s.changes[s.activePath]),
   );
+  const hunkCount = useHunks().length;
   const [width, setWidth] = useState(() =>
     readWidth(RIGHT_PANEL, localStorage),
   );
@@ -414,8 +519,10 @@ export function RightPanel() {
                       : "font-medium text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
                   }`}
                 >
-                  {TAB_LABEL[id]}
-                  {id === "changes" && hasChange && (
+                  {id === "changes" && hunkCount > 0
+                    ? `${TAB_LABEL[id]} (${hunkCount})`
+                    : TAB_LABEL[id]}
+                  {id === "changes" && hasChange && hunkCount === 0 && (
                     <span
                       className="size-1.5 rounded-full bg-[var(--accent)]"
                       data-changes-dot
@@ -429,7 +536,7 @@ export function RightPanel() {
             </div>
           </div>
 
-          <div role="tabpanel" className="flex-1 overflow-y-auto">
+          <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
             {!activePath ? (
               <Block>
                 <p className="text-[13px] leading-5 text-[var(--text-faint)]">

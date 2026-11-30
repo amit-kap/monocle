@@ -520,6 +520,48 @@ describe("changes made outside the app", () => {
     await useStore.getState().revertChange("/notes/A.md");
     expect(writeNote).toHaveBeenCalledWith("/notes/A.md", "mine\n");
   });
+
+  describe("one hunk at a time", () => {
+    const before = "a\nb\nc\n";
+    const after = "A\nb\nC\n";
+    beforeEach(() => {
+      useStore.setState({
+        activePath: "/notes/A.md",
+        activeContent: after,
+        diskText: after,
+        liveText: after,
+        status: "idle",
+        changes: { "/notes/A.md": { before, after, at: 0 } },
+      });
+      writeNote.mockClear();
+    });
+
+    it("Keep moves one hunk into the reviewed text and leaves the other", () => {
+      useStore.getState().keepHunk("/notes/A.md", 0);
+      expect(useStore.getState().changes["/notes/A.md"]?.before).toBe("A\nb\nc\n");
+      expect(writeNote).not.toHaveBeenCalled();
+      useStore.getState().keepHunk("/notes/A.md", 0);
+      expect(useStore.getState().changes).toEqual({});
+    });
+
+    it("Revert writes one hunk back and leaves the other under review", async () => {
+      await useStore.getState().revertHunk("/notes/A.md", 1);
+      expect(writeNote).toHaveBeenCalledWith("/notes/A.md", "A\nb\nc\n");
+      expect(useStore.getState().activeContent).toBe("A\nb\nc\n");
+      expect(useStore.getState().changes["/notes/A.md"]?.after).toBe("A\nb\nc\n");
+      await useStore.getState().revertHunk("/notes/A.md", 0);
+      expect(useStore.getState().activeContent).toBe(before);
+      expect(useStore.getState().changes).toEqual({});
+    });
+
+    it("does nothing while the editor holds unsaved edits", async () => {
+      useStore.setState({ diskText: before, status: "dirty" });
+      useStore.getState().keepHunk("/notes/A.md", 0);
+      await useStore.getState().revertHunk("/notes/A.md", 0);
+      expect(writeNote).not.toHaveBeenCalled();
+      expect(useStore.getState().changes["/notes/A.md"]?.before).toBe(before);
+    });
+  });
 });
 
 describe("saving", () => {

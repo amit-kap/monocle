@@ -51,6 +51,21 @@ type Doc = {
   sourceText: string | null;
 };
 
+/**
+ * The quiet-chrome :hover rule alone never showed the editor's thumb in the
+ * app's WebKit view. Classes set from events do: the thumb shows on hover,
+ * while scrolling, and for a second after.
+ */
+const scrollTimers = new WeakMap<HTMLElement, number>();
+function showScrollbar(el: HTMLElement) {
+  el.classList.add("is-scrolling");
+  window.clearTimeout(scrollTimers.get(el));
+  scrollTimers.set(
+    el,
+    window.setTimeout(() => el.classList.remove("is-scrolling"), 1000),
+  );
+}
+
 export function EditorPane() {
   const notes = useStore((s) => s.notes);
   const activePath = useStore((s) => s.activePath);
@@ -470,6 +485,13 @@ export function EditorPane() {
             <div
               className="editor-scroll relative min-w-0 flex-1 overflow-y-auto"
               style={{ display: showRich ? undefined : "none" }}
+              onScroll={(event) => showScrollbar(event.currentTarget)}
+              onPointerEnter={(event) =>
+                event.currentTarget.classList.add("is-hovered")
+              }
+              onPointerLeave={(event) =>
+                event.currentTarget.classList.remove("is-hovered")
+              }
               onFocusCapture={() => {
                 lastFocus.current = "rich";
               }}
