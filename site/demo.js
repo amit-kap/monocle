@@ -170,6 +170,8 @@ A numbered list. No summary of what the diff does.`,
     type: svg('<path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/>'),
     code: svg('<path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/>'),
     split: svg('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/>'),
+    plus: svg('<path d="M5 12h14"/><path d="M12 5v14"/>'),
+    x: svg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
     dots: svg('<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>'),
     coin: svg('<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/>'),
     file: svg('<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>'),
@@ -182,7 +184,7 @@ A numbered list. No summary of what the diff does.`,
   const root = document.getElementById("demo");
   if (!root) return;
   root.querySelectorAll("[data-icon]").forEach((el) => (el.innerHTML = ICON[el.dataset.icon]));
-  const tree = root.querySelector(".d-tree"), doc = root.querySelector(".d-doc"), crumb = root.querySelector(".d-crumb");
+  const tree = root.querySelector(".d-tree"), doc = root.querySelector(".d-doc"), tabBar = root.querySelector(".d-tabs"), pathLine = root.querySelector(".d-path");
   const edits = {}; let current = null;
   const q = (s) => root.querySelector(s);
   q(".d-coin").innerHTML = ICON.coin;
@@ -202,14 +204,48 @@ A numbered list. No summary of what the diff does.`,
   }
   doc.addEventListener("input", () => stats(true));
 
-  function open(path) {
+  // Tabs, as in the app: a tab is a view. A tree click changes the selected
+  // tab, ⌘-click or + opens another, and a note shows in one tab at most.
+  const ALL = Object.keys(FILES);
+  let tabs = ["plans/refactor-sidebar.md", "CLAUDE.md"], active = 0;
+  const label = (p) => p.split("/").pop().replace(/\.md$/, "");
+
+  function drawTabs() {
+    tabBar.innerHTML = "";
+    tabs.forEach((p, i) => {
+      const t = document.createElement("div");
+      t.className = "d-tab" + (tabs.length === 1 ? " solo" : "");
+      t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(i === active)); t.title = `${PLACE}/${p}`;
+      t.innerHTML = `<span>${esc(label(p))}</span>` + (tabs.length > 1 ? `<button type="button" class="d-x" aria-label="Close ${esc(label(p))}">${ICON.x}</button>` : "");
+      t.onclick = (e) => (e.target.closest(".d-x") ? closeTab(i) : select(i));
+      t.onauxclick = (e) => { if (e.button === 1 && tabs.length > 1) closeTab(i); };
+      tabBar.append(t);
+      if (i === active) requestAnimationFrame(() => t.scrollIntoView({ block: "nearest", inline: "nearest" }));
+    });
+  }
+  function select(i) { active = i; show(tabs[i]); }
+  function closeTab(i) {
+    tabs.splice(i, 1);
+    if (i < active || active >= tabs.length) active = Math.max(0, active - (i <= active ? 1 : 0));
+    show(tabs[active]);
+  }
+  function open(path, newTab) {
+    const at = tabs.indexOf(path);
+    if (at >= 0) return select(at);
+    if (newTab) { tabs.push(path); active = tabs.length - 1; } else tabs[active] = path;
+    show(path);
+  }
+  q(".d-new").onclick = () => open(ALL.find((p) => !tabs.includes(p)) || tabs[active], true);
+
+  function show(path) {
     if (current) edits[current] = doc.innerHTML;
     current = path;
     doc.innerHTML = edits[path] || render(FILES[path]);
     doc.parentElement.scrollTop = 0;
-    const parts = [PLACE, ...path.split("/")], name = parts.pop();
-    crumb.innerHTML = parts.map((p) => `<span>${esc(p)}</span><span>/</span>`).join("") + `<b>${esc(name)}</b>`;
+    const parts = [PLACE, ...path.split("/")]; parts.pop();
+    pathLine.innerHTML = parts.map((p) => `<span>${esc(p)}</span><span aria-hidden="true">/</span>`).join("");
     q(".d-saved").textContent = ""; stats(false);
+    drawTabs();
     tree.querySelectorAll("[data-path]").forEach((b) => {
       const on = b.dataset.path === path;
       b.dataset.active = String(on);
@@ -240,7 +276,7 @@ A numbered list. No summary of what the diff does.`,
         const b = document.createElement("button");
         b.type = "button"; b.className = "d-row"; b.dataset.path = it; b.style.setProperty("--depth", depth);
         b.innerHTML = ICON.file + `<span class="name">${esc(it.split("/").pop())}</span><span class="d-dots">${ICON.dots}</span>`;
-        b.onclick = () => open(it);
+        b.onclick = (e) => open(it, e.metaKey || e.ctrlKey);
         parent.append(b);
       } else {
         const [b, kids] = folderRow(it[0], ICON.folder, depth, "");
@@ -260,5 +296,5 @@ A numbered list. No summary of what the diff does.`,
   doc.addEventListener("change", (e) => {
     if (e.target.matches("input[type=checkbox]")) { stats(true); } if (e.target.matches("input[type=checkbox]")) e.target.closest("li").classList.toggle("done", e.target.checked);
   });
-  open("plans/refactor-sidebar.md");
+  show(tabs[active]);
 })();
