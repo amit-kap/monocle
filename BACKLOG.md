@@ -10,7 +10,9 @@ behind the decisions.
 
 Ordered smallest first.
 
-None right now.
+- [ ] **Tabs: hand-check the untested paths** — ⌘-click in the tree, scroll and
+  selection restore on tab switch, ⌘⇧[ ] and ⌘1–9, middle-click close, tabs
+  reopening after a relaunch. Covered by tests, not yet tried in the app. (app)
 
 ## Feature requests
 
@@ -43,10 +45,12 @@ Ordered by effort, smallest first. `(area)` is the code the work lands in.
 - [x] **Tabs** — a tab is a view: a tree click changes the selected tab, `+` or
   ⌘T opens one, ⌘-click opens in a new one, ⌘W closes (the last closes the
   window). A note shows in one tab at most. Each tab keeps its scroll, selection
-  and undo; tabs reopen on launch. Tabs keep a minimum width and scroll
-  sideways. The file actions sit at the right of the tab row; the folder path
+  and undo; tabs reopen on launch. Tabs start at 160px, shrink to 96px, then
+  scroll sideways. The file actions sit at the right of the tab row; the folder path
   is a quiet line above the title. (`TabStrip.tsx`, `PathLine.tsx`,
-  `useStore.ts`, `src-tauri/src/menu.rs`)
+  `useStore.ts`, `src-tauri/src/menu.rs`) — 0.8.0
+- [x] **Landing page demo shows tabs** — the Live UI has the tab row and the
+  path line, and behaves like the app. (`site/demo.js`, `site/demo.css`)
 - [x] **Code block shows a box around every line** — `.tiptap pre code` now
   clears the inline-code ring and radius. (`styles.css`)
 - [x] **Right pane tab order: Outline, Changes, Context** — (`types.ts`)
