@@ -198,6 +198,8 @@ async function boot(setup: Partial<ReturnType<typeof useStore.getState>> = {}) {
     settingsOpen: false,
     renamingPath: null,
     error: null,
+    tabs: [{ id: 1, path: null, folder: null }],
+    activeTab: 1,
     ...setup,
   });
   container = document.createElement("div");
@@ -253,6 +255,7 @@ describe("G1 shell", () => {
   it("has a sidebar, a note column with a top bar and status bar, and a right panel", async () => {
     await boot();
     expect(qa("aside")).toHaveLength(2);
+    expect(q("[data-tab-strip]")).not.toBeNull();
     expect(q("[data-breadcrumb]")).not.toBeNull();
     expect(q("footer")).not.toBeNull();
     expect(q("aside[aria-label='Inspector']")).not.toBeNull();
@@ -273,7 +276,9 @@ describe("G1 shell", () => {
 
   it("the right panel has Outline, Changes and Context tabs", async () => {
     await boot();
-    expect(qa("[role='tab']").map((t) => t.textContent)).toEqual(["Outline", "Changes", "Context"]);
+    expect(
+      qa("aside[aria-label='Inspector'] [role='tab']").map((t) => t.textContent),
+    ).toEqual(["Outline", "Changes", "Context"]);
   });
 });
 
@@ -497,26 +502,75 @@ describe("G2 root and tree", () => {
     expect(q("[data-folder-page]")!.textContent).not.toContain("Add as place");
   });
 
-  it("the breadcrumb runs from the root to the file and its folders open their pages", async () => {
+  it("the selected tab shows the open note, and a tree click changes it in place", async () => {
+    await boot();
+    await act(async () => {
+      await useStore.getState().openNote(`${ROOT}/docs/architecture.md`);
+    });
+    const strip = q("[data-tab-strip]")!;
+    expect(strip.querySelectorAll("[data-tab-id]")).toHaveLength(1);
+    expect(strip.querySelector("[data-active='true']")!.textContent).toBe("architecture");
+    await act(async () => {
+      await useStore.getState().openNote(`${ROOT}/README.md`);
+    });
+    expect(strip.querySelectorAll("[data-tab-id]")).toHaveLength(1);
+    expect(strip.querySelector("[data-active='true']")!.textContent).toBe("README");
+  });
+
+  it("+ opens a new tab on the current folder, and tabs switch and close", async () => {
+    await boot();
+    await act(async () => {
+      await useStore.getState().openNote(`${ROOT}/docs/architecture.md`);
+    });
+    click(q("[data-new-tab]"));
+    await tick();
+    expect(qa("[data-tab-id]")).toHaveLength(2);
+    expect(useStore.getState().folderPage).toBe(`${ROOT}/docs`);
+    click(qa("[data-tab-id] [role='tab']")[0]);
+    await tick();
+    expect(useStore.getState().activePath).toBe(`${ROOT}/docs/architecture.md`);
+    click(q("[data-tab-id][data-active='true'] [data-tab-close]"));
+    await tick();
+    expect(qa("[data-tab-id]")).toHaveLength(1);
+    expect(useStore.getState().folderPage).toBe(`${ROOT}/docs`);
+    // The last tab has no close button.
+    expect(q("[data-tab-close]")).toBeNull();
+  });
+
+  it("⌘-click in the tree opens the note in a new tab", async () => {
+    await boot();
+    await openClaude();
+    act(() => {
+      row(`${ROOT}/README.md`)!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, metaKey: true }),
+      );
+    });
+    await tick(20);
+    expect(qa("[data-tab-id]")).toHaveLength(2);
+    expect(useStore.getState().activePath).toBe(`${ROOT}/README.md`);
+    expect(useStore.getState().tabs[0].path).toBe(`${ROOT}/CLAUDE.md`);
+  });
+
+  it("the path line above the title runs from the root and its folders open their pages", async () => {
     await boot();
     await act(async () => {
       await useStore.getState().openNote(`${ROOT}/docs/architecture.md`);
     });
     const crumb = q("[data-breadcrumb]")!;
-    expect(crumb.textContent).toBe("Projects/docs/architecture.md");
+    expect(crumb.textContent).toBe("Projects/docs/");
     click(Array.from(crumb.querySelectorAll("button")).find((b) => b.textContent === "docs")!);
     await tick();
     expect(useStore.getState().folderPage).toBe(`${ROOT}/docs`);
     expect(useStore.getState().places).toEqual([ROOT]);
   });
 
-  it("a file outside every place shows its last three parts, and offers to add its folder", async () => {
+  it("a file outside every place shows its last folders, and offers to add its folder", async () => {
     await boot();
     await act(async () => {
       await useStore.getState().openNote("/Users/me/.claude/skills/x/SKILL.md");
     });
     const crumb = q("[data-breadcrumb]")!;
-    expect(crumb.textContent).toBe("skills/x/SKILL.mdAdd folder to sidebar");
+    expect(crumb.textContent).toBe("skills/x/");
     expect(crumb.querySelectorAll("button")).toHaveLength(1);
     click(q("[data-add-place-crumb]"));
     await tick();
@@ -545,8 +599,8 @@ describe("G2 root and tree", () => {
       useStore.getState().removePlace(ROOT);
     });
     expect(useStore.getState().activePath).toBe(`${ROOT}/CLAUDE.md`);
-    // Now outside every place, so the breadcrumb falls back to the last three parts.
-    expect(q("[data-breadcrumb]")!.textContent).toBe("me/Projects/CLAUDE.mdAdd folder to sidebar");
+    // Now outside every place, so the path line falls back to the last folders.
+    expect(q("[data-breadcrumb]")!.textContent).toBe("me/Projects/");
   });
 
   it("F2 renames and ⌘⌫ trashes the selected row", async () => {
