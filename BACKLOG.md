@@ -10,10 +10,7 @@ behind the decisions.
 
 Ordered smallest first.
 
-- [ ] **Tabs: open each file in its own tab** — a tab strip in the top bar, one
-  tab per open note, ⌘W to close. Same groundwork as *Multiple windows / tabs*
-  below: the store holds one active note today, so this starts with a list of
-  open notes and per-tab editor state (buffer, scroll, selection). (app)
+None right now.
 
 ## Feature requests
 
@@ -32,9 +29,8 @@ Ordered by effort, smallest first. `(area)` is the code the work lands in.
   words already in the note and folder. (editor)
 - [ ] **Wiki-style `[[links]]` and backlinks** — a new node, markdown round-trip
   for it, a note index, and a backlinks view. (editor)
-- [ ] **Multiple windows / tabs** — the store is one module-level instance, so this
-  starts with per-window state. In-window tabs are tracked under Open issues.
-  (app)
+- [ ] **Multiple windows** — the store is one module-level instance, so this
+  starts with per-window state. (app)
 
 ### Blocked, or out of scope
 
@@ -44,6 +40,13 @@ Ordered by effort, smallest first. `(area)` is the code the work lands in.
 
 ## Done
 
+- [x] **Tabs** — a tab is a view: a tree click changes the selected tab, `+` or
+  ⌘T opens one, ⌘-click opens in a new one, ⌘W closes (the last closes the
+  window). A note shows in one tab at most. Each tab keeps its scroll, selection
+  and undo; tabs reopen on launch. Tabs keep a minimum width and scroll
+  sideways. The file actions sit at the right of the tab row; the folder path
+  is a quiet line above the title. (`TabStrip.tsx`, `PathLine.tsx`,
+  `useStore.ts`, `src-tauri/src/menu.rs`)
 - [x] **Code block shows a box around every line** — `.tiptap pre code` now
   clears the inline-code ring and radius. (`styles.css`)
 - [x] **Right pane tab order: Outline, Changes, Context** — (`types.ts`)

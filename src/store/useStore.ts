@@ -84,6 +84,85 @@ function storeFavorites(favorites: Favorite[]): void {
 }
 /** The note open when the app last closed, reopened on launch. */
 const LAST_NOTE_KEY = "monocle:lastNote";
+/** The open tabs and which one is selected, reopened on launch. */
+const TABS_KEY = "monocle:tabs";
+
+/**
+ * A tab is a view: it shows one note or one folder page (or nothing, when
+ * there are no Places). Clicking in the tree changes what the selected tab
+ * shows. Only the selected tab is loaded; the others hold just what to show.
+ */
+export type Tab = { id: number; path: string | null; folder: string | null };
+
+let lastTabId = 0;
+function makeTab(view: { path?: string | null; folder?: string | null } = {}): Tab {
+  lastTabId += 1;
+  return { id: lastTabId, path: view.path ?? null, folder: view.path ? null : (view.folder ?? null) };
+}
+
+function readTabs(): { tabs: Tab[]; active: number } | null {
+  try {
+    const raw = localStorage.getItem(TABS_KEY);
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw) as { tabs?: unknown; active?: unknown };
+    if (!Array.isArray(parsed.tabs)) return null;
+    const tabs = parsed.tabs.flatMap((t): Tab[] => {
+      if (!t || typeof t !== "object") return [];
+      const { path, folder } = t as { path?: unknown; folder?: unknown };
+      return [
+        makeTab({
+          path: typeof path === "string" ? path : null,
+          folder: typeof folder === "string" ? folder : null,
+        }),
+      ];
+    });
+    if (tabs.length === 0) return null;
+    const index = typeof parsed.active === "number" ? parsed.active : 0;
+    return { tabs, active: tabs[Math.min(Math.max(index, 0), tabs.length - 1)].id };
+  } catch {
+    return null;
+  }
+}
+
+function storeTabs(tabs: Tab[], activeTab: number): void {
+  try {
+    localStorage.setItem(
+      TABS_KEY,
+      JSON.stringify({
+        tabs: tabs.map(({ path, folder }) => ({ path, folder })),
+        active: Math.max(
+          tabs.findIndex((t) => t.id === activeTab),
+          0,
+        ),
+      }),
+    );
+  } catch {
+    // Not remembered; the tabs still work.
+  }
+}
+
+/** The tabs after `from` moved to `to`. */
+function rebaseTabs(tabs: Tab[], from: string, to: string): Tab[] {
+  return tabs.map((t) => ({ ...t, path: rebase(t.path, from, to), folder: rebase(t.folder, from, to) }));
+}
+
+// ⌘-click opens what it opens in a new tab. The click sets this flag, and the
+// open it starts (synchronously, in the same handler) takes it.
+let newTabNext = false;
+
+/** The next note or folder opened, in this same event, goes to a new tab. */
+export function openNextInNewTab(): void {
+  newTabNext = true;
+  window.setTimeout(() => {
+    newTabNext = false;
+  }, 0);
+}
+
+function takeNewTabFlag(): boolean {
+  const flag = newTabNext;
+  newTabNext = false;
+  return flag;
+}
 
 type HeadingRequest = { line: number; index: number; n: number };
 
@@ -138,6 +217,22 @@ type State = {
   /** Outside edits not yet reviewed, by path. */
   changes: Record<string, ChangeNotice>;
   headingRequest: HeadingRequest;
+  /** The open tabs, in strip order. There is always at least one. */
+  tabs: Tab[];
+  /** The id of the selected tab, the one whose view is loaded. */
+  activeTab: number;
+  /** Open a tab and select it: showing `view`, or the current folder. */
+  newTab: (view?: { path?: string; folder?: string }) => Promise<void>;
+  selectTab: (id: number) => Promise<void>;
+  /** Select the tab `by` places along, wrapping round. */
+  cycleTab: (by: 1 | -1) => Promise<void>;
+  /** Select the nth tab (0-based); 8 or more selects the last, like ⌘9. */
+  selectTabAt: (index: number) => Promise<void>;
+  /**
+   * Close a tab (the selected one by default). Returns false when it is the
+   * last tab, which stays: the caller closes the window instead.
+   */
+  closeTab: (id?: number) => Promise<boolean>;
   toggleLeft: () => void;
   toggleRight: () => void;
   setRightTab: (tab: RightTab) => void;
@@ -299,6 +394,51 @@ async function confirmDiscard(): Promise<boolean> {
   return useStore.getState().status !== "error";
 }
 
+/**
+ * Write the open note's pending edits before its tab hands the view over, so
+ * switching tabs never asks. Returns false when they could not be written.
+ */
+async function settleEdits(): Promise<boolean> {
+  const state = useStore.getState();
+  if (state.status !== "dirty") return true;
+  const markdown = bufferMarkdown();
+  if (markdown === null) return confirmDiscard();
+  await state.save(markdown);
+  return useStore.getState().status !== "error";
+}
+
+/** Load what `tab` shows into the view. The tab must already be selected. */
+async function showTab(tab: Tab): Promise<void> {
+  const { getState } = useStore;
+  if (tab.path) {
+    const known =
+      getState().notes.some((note) => note.path === tab.path) ||
+      (await fs.pathExists(tab.path));
+    if (known) {
+      await getState().openNote(tab.path);
+      if (getState().activePath === tab.path) return;
+    }
+  }
+  // The note is gone (or the tab never had one): its folder, or the first Place.
+  const { places } = getState();
+  const parent = tab.path ? parentDir(tab.path) : null;
+  const folder =
+    tab.folder ?? (parent && placeOf(places, parent) ? parent : null) ?? places[0] ?? null;
+  if (folder) {
+    await getState().openFolder(folder);
+    return;
+  }
+  useStore.setState((state) => ({
+    activePath: null,
+    activeContent: "",
+    diskText: "",
+    liveText: "",
+    loadId: state.loadId + 1,
+    status: "idle",
+    folderPage: null,
+  }));
+}
+
 async function startWatching(roots: string[]): Promise<void> {
   try {
     await fs.startWatch(roots);
@@ -363,6 +503,62 @@ export const useStore = create<State>((set, get) => ({
   diskText: "",
   changes: {},
   headingRequest: { line: 0, index: 0, n: 0 },
+  ...(() => {
+    const tab = makeTab();
+    return { tabs: [tab], activeTab: tab.id };
+  })(),
+
+  newTab: async (view = {}) => {
+    if (!(await settleEdits())) return;
+    const { folderPage, activePath, places } = get();
+    const here = activePath ? parentDir(activePath) : null;
+    const tab = makeTab(
+      view.path || view.folder
+        ? view
+        : { folder: folderPage ?? (here && placeOf(places, here) ? here : null) ?? places[0] },
+    );
+    set({ tabs: [...get().tabs, tab], activeTab: tab.id });
+    await showTab(tab);
+  },
+
+  selectTab: async (id) => {
+    const tab = get().tabs.find((t) => t.id === id);
+    if (!tab || id === get().activeTab) return;
+    if (!(await settleEdits())) return;
+    set({ activeTab: id });
+    await showTab(tab);
+  },
+
+  cycleTab: async (by) => {
+    const { tabs, activeTab } = get();
+    const index = tabs.findIndex((t) => t.id === activeTab);
+    const next = tabs[(index + by + tabs.length) % tabs.length];
+    if (next) await get().selectTab(next.id);
+  },
+
+  selectTabAt: async (index) => {
+    const { tabs } = get();
+    const tab = index >= 8 ? tabs[tabs.length - 1] : tabs[index];
+    if (tab) await get().selectTab(tab.id);
+  },
+
+  closeTab: async (id = get().activeTab) => {
+    const { tabs, activeTab } = get();
+    if (tabs.length <= 1) return false;
+    const index = tabs.findIndex((t) => t.id === id);
+    if (index < 0) return true;
+    const rest = tabs.filter((t) => t.id !== id);
+    if (id !== activeTab) {
+      set({ tabs: rest });
+      return true;
+    }
+    if (!(await settleEdits())) return true;
+    // The neighbour on the right takes over, or on the left at the end.
+    const next = rest[Math.min(index, rest.length - 1)];
+    set({ tabs: rest, activeTab: next.id });
+    await showTab(next);
+    return true;
+  },
 
   toggleLeft: () => {
     const open = !get().leftOpen;
@@ -399,7 +595,10 @@ export const useStore = create<State>((set, get) => ({
 
   init: async () => {
     const showHidden = localStorage.getItem(SHOW_HIDDEN_KEY) === "1";
-    set({ showHidden });
+    // Restored before anything awaits, so a file opened from Finder during
+    // startup lands among them rather than being replaced by them.
+    const savedTabs = readTabs();
+    set(savedTabs ? { showHidden, tabs: savedTabs.tabs, activeTab: savedTabs.active } : { showHidden });
     let home: string | null = null;
     try {
       home = await homeDir();
@@ -426,6 +625,12 @@ export const useStore = create<State>((set, get) => ({
     // there, otherwise the first note in the tree. A note opened from Finder
     // while starting up wins over both.
     if (get().activePath) return;
+    const restored = get().tabs.find((t) => t.id === get().activeTab);
+    if (savedTabs && restored && (restored.path || restored.folder)) {
+      if (restored.path) get().expandTo(restored.path);
+      await showTab(restored);
+      return;
+    }
     const last = localStorage.getItem(LAST_NOTE_KEY);
     const remembered =
       last && (get().notes.some((note) => note.path === last) || (await fs.pathExists(last)))
@@ -615,6 +820,18 @@ export const useStore = create<State>((set, get) => ({
 
 
   openNote: async (path) => {
+    const toNewTab = takeNewTabFlag();
+    // A note shows in one tab at most: two editable views of one file would
+    // overwrite each other's saves. Opening it again goes to its tab.
+    const other = get().tabs.find((t) => t.path === path && t.id !== get().activeTab);
+    if (other) {
+      await get().selectTab(other.id);
+      return;
+    }
+    if (toNewTab && path !== get().activePath) {
+      await get().newTab({ path });
+      return;
+    }
     if (get().status === "dirty" && !(await confirmDiscard())) return;
     try {
       const content = await fs.readNote(path);
@@ -642,6 +859,10 @@ export const useStore = create<State>((set, get) => ({
   },
 
   openFolder: async (path, reveal = true) => {
+    if (takeNewTabFlag()) {
+      await get().newTab({ folder: path });
+      return;
+    }
     if (get().status === "dirty" && !(await confirmDiscard())) return;
     set({
       activePath: null,
@@ -663,7 +884,15 @@ export const useStore = create<State>((set, get) => ({
     if (placeOf(get().places, path) && !get().notes.some((note) => note.path === path)) {
       await get().refreshDirs([parentDir(path)]);
     }
-    await get().openNote(path);
+    // A file opened from outside gets a tab of its own, so it never replaces
+    // what the selected tab shows (an empty tab, at launch, is reused).
+    const { tabs, activeTab } = get();
+    const current = tabs.find((t) => t.id === activeTab);
+    const shown = tabs.find((t) => t.path === path);
+    if (shown && shown.id !== activeTab) await get().selectTab(shown.id);
+    else if (shown) await get().openNote(path);
+    else if (current && (current.path || current.folder)) await get().newTab({ path });
+    else await get().openNote(path);
     // Opened from outside the app: the user came here to write in it.
     if (get().activePath === path) get().requestEditorFocus();
   },
@@ -738,6 +967,7 @@ export const useStore = create<State>((set, get) => ({
         tree,
         notes: fs.listNotes(tree),
         activePath: state.activePath === path ? newPath : state.activePath,
+        tabs: rebaseTabs(state.tabs, path, newPath),
         renamingPath: state.renamingPath === path ? null : state.renamingPath,
         titleDraft: null,
       });
@@ -775,6 +1005,7 @@ export const useStore = create<State>((set, get) => ({
         favorites: rebaseFavorites(state.favorites, path, to),
         activePath: rebase(state.activePath, path, to),
         folderPage: rebase(state.folderPage, path, to),
+        tabs: rebaseTabs(state.tabs, path, to),
         selectedDir: rebase(state.selectedDir, path, to),
         renamingPath: null,
       });
@@ -813,7 +1044,14 @@ export const useStore = create<State>((set, get) => ({
       );
       const favorites = state.favorites.filter((f) => !isWithin(f.path, path));
       if (favorites.length !== state.favorites.length) storeFavorites(favorites);
-      set({ expanded, changes, favorites });
+      // Other tabs that showed what went now show the folder it was in.
+      const parent = placeOf(places, parentDir(path)) ? parentDir(path) : null;
+      const tabs = state.tabs.map((t) =>
+        t.id !== state.activeTab && (isWithin(t.path, path) || isWithin(t.folder, path))
+          ? { ...t, path: null, folder: parent }
+          : t,
+      );
+      set({ expanded, changes, favorites, tabs });
       // If what was open went with it, show the parent folder's page.
       const gone = isWithin(state.activePath, path) || isWithin(state.folderPage, path);
       await get().refreshDirs([parentDir(path)]);
@@ -1033,5 +1271,26 @@ export const useStore = create<State>((set, get) => ({
 useStore.subscribe((state, prev) => {
   if (state.activePath && state.activePath !== prev.activePath) {
     localStorage.setItem(LAST_NOTE_KEY, state.activePath);
+  }
+});
+
+// The selected tab follows the view: whatever opens, renames or trashes the
+// open note or folder page updates it here. A tab switch is skipped: the load
+// that follows it is what the new tab shows.
+useStore.subscribe((state, prev) => {
+  if (state.activeTab !== prev.activeTab) return;
+  if (state.activePath === prev.activePath && state.folderPage === prev.folderPage) return;
+  const path = state.activePath;
+  const folder = path ? null : state.folderPage;
+  const tab = state.tabs.find((t) => t.id === state.activeTab);
+  if (!tab || (tab.path === path && tab.folder === folder)) return;
+  useStore.setState({
+    tabs: state.tabs.map((t) => (t.id === state.activeTab ? { ...t, path, folder } : t)),
+  });
+});
+
+useStore.subscribe((state, prev) => {
+  if (state.tabs !== prev.tabs || state.activeTab !== prev.activeTab) {
+    storeTabs(state.tabs, state.activeTab);
   }
 });

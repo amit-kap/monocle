@@ -11,7 +11,7 @@ import { TopBar } from "./components/TopBar";
 import { RightPanel } from "./components/RightPanel";
 import { StatusBar } from "./components/StatusBar";
 import { bufferMarkdown } from "./lib/editorBuffer";
-import { useStore } from "./store/useStore";
+import { openNextInNewTab, useStore } from "./store/useStore";
 import {
   DISMISS,
   askUnsavedChanges,
@@ -86,6 +86,45 @@ function App() {
     };
   }, []);
 
+  // New Tab (⌘T) and Close Tab (⌘W) live in the app menu, so the menu shows
+  // them and they work wherever the focus is. Closing the last tab closes the
+  // window, which asks about unsaved edits on the way.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    listen<string>("menu", (event) => {
+      if (useModalPrompt.getState().pending) return;
+      const state = useStore.getState();
+      if (event.payload === "new-tab") void state.newTab();
+      if (event.payload === "close-tab") {
+        void state.closeTab().then((closed) => {
+          if (!closed) void getCurrentWindow().close();
+        });
+      }
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {
+        // not running under Tauri
+      });
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+
+  // ⌘-click opens a note or folder in a new tab, from the tree, the starred
+  // list, search or a folder page alike.
+  useEffect(() => {
+    function onClick(event: MouseEvent) {
+      if (event.metaKey && event.button === 0) openNextInNewTab();
+    }
+    window.addEventListener("click", onClick, true);
+    return () => window.removeEventListener("click", onClick, true);
+  }, []);
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key === ",") {
@@ -102,6 +141,34 @@ function App() {
         if (event.altKey) toggleRight();
         else toggleLeft();
         return;
+      }
+      // Tabs: ⌘⇧[ and ⌘⇧] (or ⌃Tab and ⌃⇧Tab) step through them, ⌘1–⌘8
+      // pick one and ⌘9 the last. ⌘T and ⌘W come from the app menu.
+      const mod = event.metaKey || event.ctrlKey;
+      if (!useModalPrompt.getState().pending) {
+        const state = useStore.getState();
+        if (
+          (mod && event.shiftKey && !event.altKey && event.code === "BracketRight") ||
+          (event.ctrlKey && !event.shiftKey && event.key === "Tab")
+        ) {
+          event.preventDefault();
+          void state.cycleTab(1);
+          return;
+        }
+        if (
+          (mod && event.shiftKey && !event.altKey && event.code === "BracketLeft") ||
+          (event.ctrlKey && event.shiftKey && event.key === "Tab")
+        ) {
+          event.preventDefault();
+          void state.cycleTab(-1);
+          return;
+        }
+        const digit = /^Digit([1-9])$/.exec(event.code);
+        if (event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey && digit) {
+          event.preventDefault();
+          void state.selectTabAt(Number(digit[1]) - 1);
+          return;
+        }
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
         // The unsaved-changes prompt owns the keyboard while it is open.

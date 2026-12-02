@@ -1635,3 +1635,11 @@ kbd {
 :is([data-folder-row]:hover, [data-folder-row]:focus-visible) > span > span:first-child {
   color: var(--accent);
 }
+
+/* The tab strip scrolls sideways when tabs run out of room, without a bar. */
+.tab-scroll {
+  scrollbar-width: none;
+}
+.tab-scroll::-webkit-scrollbar {
+  display: none;
+}

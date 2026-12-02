@@ -1,4 +1,5 @@
 import { Fragment, useMemo } from "react";
+import { PathLine } from "./PathLine";
 import { useStore } from "../store/useStore";
 import { baseName, findNode } from "../lib/treeView";
 import { formatTokens, tokensFromBytes } from "../lib/tokens";
@@ -42,6 +43,7 @@ export function FolderPage() {
   return (
     <div className="editor-scroll flex-1 overflow-y-auto" data-folder-page>
       <div className="mx-auto w-full max-w-[720px] px-10 py-10">
+        <PathLine path={folderPage} />
         <div className="flex items-end gap-2.5">
           <FolderOpenIcon className="mb-2 size-6 shrink-0 text-[var(--text-muted)]" />
           <h1 className="min-w-0 flex-1 truncate text-[32px] font-semibold leading-tight tracking-[-0.02em] text-[var(--text)]">

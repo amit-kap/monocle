@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
+import type { EditorState } from "@tiptap/pm/state";
 import { useStore } from "../store/useStore";
 import { toMarkdown } from "../lib/markdown";
 import { saveAsset, stripExt } from "../lib/fs";
@@ -21,6 +22,7 @@ import { altFromName, imageExtension, isImageFile } from "../lib/imagePaste";
 import { setImagePicker } from "../editor/slashItems";
 import { BlockHandles } from "./BlockHandles";
 import { CodeBlockLanguage } from "./CodeBlockLanguage";
+import { PathLine } from "./PathLine";
 import { PropertiesBlock } from "./PropertiesBlock";
 import { ResizeHandle } from "./ResizeHandle";
 import { SelectionToolbar } from "./SelectionToolbar";
@@ -94,6 +96,13 @@ export function EditorPane() {
     sourceText: null,
   });
   const lastFocus = useRef<"rich" | "source">("rich");
+  // Each tab keeps its note's editor state and scroll while another tab is
+  // selected. Only the selected tab's note is ever loaded in the editor.
+  const tabStates = useRef(
+    new Map<number, { path: string; text: string; state: EditorState; scroll: number }>(),
+  );
+  const shown = useRef<{ tab: number; path: string | null }>({ tab: 0, path: null });
+  const lastScroll = useRef(0);
 
   function startColumnResize(side: ColumnSide, event: ReactMouseEvent) {
     if (event.button !== 0) return;
@@ -300,11 +309,34 @@ export function EditorPane() {
   useEffect(() => {
     // Keyed on loadId, not activePath: renaming the open note must not
     // replace the buffer with the content loaded when it was opened.
-    const { activePath, activeContent } = useStore.getState();
-    if (!editor || !activePath) return;
+    const { activePath, activeContent, activeTab, tabs } = useStore.getState();
+    if (!editor) return;
+    // Leaving a tab: keep its note's selection, undo history and scroll.
+    // Its edits were saved before the switch, so the text is what is on disk.
+    const leaving = shown.current;
+    if (leaving.path && leaving.tab !== activeTab) {
+      tabStates.current.set(leaving.tab, {
+        path: leaving.path,
+        text: composeText(),
+        state: editor.state,
+        scroll: lastScroll.current,
+      });
+    }
+    for (const id of tabStates.current.keys()) {
+      if (!tabs.some((t) => t.id === id)) tabStates.current.delete(id);
+    }
+    shown.current = { tab: activeTab, path: activePath };
+    if (!activePath) return;
     cancelAutosave();
     const split = splitFrontmatter(activeContent);
-    loadDocument(editor, split.body);
+    // Back in a tab: its kept state comes back, unless the file changed since.
+    const kept = tabStates.current.get(activeTab);
+    tabStates.current.delete(activeTab);
+    const restore = kept && kept.path === activePath && kept.text === activeContent ? kept : null;
+    if (restore) editor.view.updateState(restore.state);
+    else loadDocument(editor, split.body);
+    const scrollTo = restore?.scroll ?? 0;
+    lastScroll.current = scrollTo;
     doc.current = {
       original: activeContent,
       frontmatter: split.frontmatter,
@@ -320,9 +352,9 @@ export function EditorPane() {
     // ask for it through the store.
     const scroller = editorDom?.closest(".editor-scroll") as HTMLElement | null;
     if (!scroller) return;
-    scroller.scrollTop = 0;
+    scroller.scrollTop = scrollTo;
     const raf = requestAnimationFrame(() => {
-      scroller.scrollTop = 0;
+      scroller.scrollTop = scrollTo;
     });
     return () => cancelAnimationFrame(raf);
   }, [editor, loadId, editorDom]);
@@ -485,7 +517,12 @@ export function EditorPane() {
             <div
               className="editor-scroll relative min-w-0 flex-1 overflow-y-auto"
               style={{ display: showRich ? undefined : "none" }}
-              onScroll={(event) => showScrollbar(event.currentTarget)}
+              onScroll={(event) => {
+                const el = event.currentTarget;
+                // A hidden pane (a folder page is showing) reads as unscrolled.
+                if (el.offsetParent !== null) lastScroll.current = el.scrollTop;
+                showScrollbar(el);
+              }}
               onPointerEnter={(event) =>
                 event.currentTarget.classList.add("is-hovered")
               }
@@ -501,6 +538,7 @@ export function EditorPane() {
                 className="mx-auto w-full px-16 py-10"
                 style={{ maxWidth: split ? undefined : contentWidth }}
               >
+                {activePath && <PathLine path={activePath} />}
                 <textarea
                   ref={titleRef}
                   value={title}

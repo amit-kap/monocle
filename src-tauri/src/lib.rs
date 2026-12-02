@@ -234,6 +234,7 @@ fn file_paths(urls: Vec<tauri::Url>) -> Vec<String> {
         .collect()
 }
 
+mod menu;
 mod traffic_lights;
 mod tree;
 
@@ -257,7 +258,9 @@ pub fn run() {
             stop_watch,
             scan_tree
         ])
+        .on_menu_event(menu::on_event)
         .setup(|app| {
+            app.set_menu(menu::build(app.handle())?)?;
             if let Some(window) = app.get_webview_window("main") {
                 traffic_lights::place(&window.as_ref().window());
             }
