@@ -60,7 +60,7 @@ export function TabStrip() {
               data-tab-id={tab.id}
               data-active={active}
               title={tab.path ?? tab.folder ?? undefined}
-              className={`group/tab relative flex h-7 min-w-24 max-w-48 flex-[0_1_160px] items-center rounded-[7px] text-[13px] ${
+              className={`group/tab relative flex h-7 w-40 min-w-24 items-center rounded-[7px] text-[13px] ${
                 active
                   ? "bg-[var(--bg-hover-strong)] font-medium text-[var(--text)]"
                   : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"

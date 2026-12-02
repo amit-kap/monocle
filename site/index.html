@@ -274,10 +274,12 @@
         </aside>
         <div class="d-main">
           <div class="d-bar">
-            <div class="d-crumb"></div>
+            <div class="d-tabs" role="tablist" aria-label="Tabs"></div>
+            <button type="button" class="d-ico d-new" data-icon="plus" title="New tab" aria-label="New tab"></button>
+            <span class="d-grow"></span>
             <div class="d-views" aria-hidden="true"><i class="on" data-icon="type"></i><i data-icon="code"></i><i data-icon="split"></i></div>
           </div>
-          <div class="d-scroll"><article class="d-doc" contenteditable="true" spellcheck="false" aria-label="Note"></article></div>
+          <div class="d-scroll"><nav class="d-path" aria-label="Breadcrumb"></nav><article class="d-doc" contenteditable="true" spellcheck="false" aria-label="Note"></article></div>
           <footer class="d-status">
             <span class="d-meter" aria-hidden="true"><i></i></span>
             <span class="d-coin" aria-hidden="true"></span>
