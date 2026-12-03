@@ -14,6 +14,12 @@ Ordered smallest first.
   selection restore on tab switch, ⌘⇧[ ] and ⌘1–9, middle-click close, tabs
   reopening after a relaunch. Covered by tests, not yet tried in the app. (app)
 
+## Next
+
+- [ ] **Settings modal** — the next build (noted 2026-11-22, after v0.6.0).
+  `SettingsModal.tsx` today has two sections, Files and Appearance; build it out
+  into the full settings modal. Scope to agree with Amit first. (app)
+
 ## Feature requests
 
 Ordered by effort, smallest first. `(area)` is the code the work lands in.
