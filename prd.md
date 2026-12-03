@@ -1,0 +1,100 @@
+# Monocle: product brief
+What Monocle is and how it must behave. Kept current: a change in behaviour updates this file in the same PR.
+
+## User and problem
+Monocle is Amit's own editor (personal track, macOS only). It is a small, fast, native-feeling markdown editor with a Notion-style block editor.
+
+Notes stay as plain `.md` files in folders he picks, so any other tool or agent can still use them. Positioning on the landing page (`monocle.amitkap.com`): "a Markdown editor for your agents' files", "just a Markdown editor".
+
+## First-version outcome
+You can open a folder, see its markdown files in a sidebar, create, open, rename and delete notes, write in a block editor with slash commands and markdown shortcuts, and your edits save to disk as `.md`. The app builds to a `.app`/`.dmg` under about 25 MB.
+
+## Main flow
+1. Launch the app. It opens on Home (the first Place); tabs from the last session reopen.
+2. Add more folders as Places ("Add place…", or "Add as place" on a folder). Pick a note in the tree. It opens in the selected tab.
+3. Write in the block editor: slash (`/`) menu, markdown shortcuts, selection toolbar, block handles.
+4. Save with `⌘S`. An autosave also fires 800ms after the last keystroke.
+5. Use the right pane: Outline to jump to a section, Changes to keep or revert outside edits, Context.
+6. Open Settings (`⌘,`) for hidden files, theme, page tint and page width.
+
+## Included
+What the app does now (0.8.0).
+
+**Files and tree**
+- Sidebar is one tree of Places. Each Place is a top-level header row with a chevron, a plus for a new note, and a menu: New file here, New folder here, Reveal in Finder, Move up/down, Remove from sidebar (never touches files).
+- The tree lists every folder, empty ones included, but only `.md`/`.markdown` files. Folders with no note at any depth are dimmed.
+- Agent folders (`.claude`, `.codex`, `.cursor`, `.github`, …) show with hidden files off. Other dot-folders need "Show hidden files" in Settings. Dependency, cache, build and macOS package folders are always skipped.
+- Nested Places are allowed. A Place that can't be read shows "Not found". The first launch starts with Home.
+- Sidebar resizes by dragging its edge (180–480 px, persisted, double-click resets) and has a refresh button. Search with `⌘P`.
+- Keyboard: arrows move through the tree and open the note they land on, ←/→ fold and unfold, Enter or Space opens or folds. `⌘P` results walk with ↑/↓ inside the box; Enter opens and hands the caret to the editor.
+- A note opened from outside every Place (Finder "Open With") opens without switching anything. The breadcrumb offers "Add folder to sidebar".
+- Notes: create (`⌘N`), rename, delete. Titles are editable inline and rename the file; the extension is kept.
+- One watcher covers every Place. Outside edits rescan only the changed folder's parent; Monocle's own saves are ignored.
+
+**Tabs**
+- A tab is a view. A tree click changes the selected tab; `+` or `⌘T` opens one; `⌘`-click opens in a new one; `⌘W` closes (the last closes the window). Also `⌘⇧[ ]`, `⌘1–9` and middle-click close.
+- A note shows in one tab at most. Each tab keeps its scroll, selection and undo. Tabs reopen on launch.
+- Tabs start at 160px, shrink to 96px, then scroll sideways. File actions sit at the right of the tab row; the folder path is a quiet line above the title.
+
+**Editor**
+- Every GitHub markdown element plus footnotes loads, edits and saves. Footnote definitions stay where they were written, used or not.
+- Tables with column alignment; a table toolbar adds and removes rows and columns and aligns columns.
+- Task lists, quotes, dividers, bullet and numbered lists. Input shortcuts: `# `, `- `, `1. `, `1) `, `[] `, `> `, ``` ``` ``, `---`.
+- Slash menu offers every block type. The block menu reaches H4–H6.
+- Selection toolbar: bold, italic, strikethrough, code, link, turn into heading, Turn into, Clear formatting.
+- Block handle on hover: drag to reorder, or a menu to turn into, duplicate, move up/down, delete. The block's type heads the menu. Every nested block is draggable; crossing a list boundary converts the block.
+- Code blocks are syntax highlighted. A corner label shows the fence's language (or Plain text) and opens a searchable picker. The author's tag is kept; Plain text clears it.
+- Raw HTML (`<kbd>`, `<details>`, comments) shows as faint mono source and is written back exactly. It is never rendered.
+- Images: pick from the slash menu, paste or drop. The file is copied beside the note and a relative `![]()` is inserted. Existing images display through the asset protocol; the note keeps the author's own paths.
+- The content column is resizable (default 860px, either edge, double-click resets, persisted).
+- Right pane tabs in order: Outline (headings, click to jump), Changes, Context. Changes shows `Changes (n)`, n = hunks, with a fixed summary header and Keep all / Revert all footer, and per-change keep or revert, collapsible. Per-change actions are hidden while the editor has unsaved edits.
+- Source and split views (CodeMirror 6), frontmatter, and the Context token estimate (chars / 3.5) were built in gap-plan steps G3 and G5.
+
+**Saving and prompts**
+- Explicit save (`⌘S`) with debounced autosave behind it. There is no visible "unsaved changes" label; save failures show in a bottom-right error toast (concept.md, 2026-10-29).
+- Unsaved-changes prompt (Save / Discard changes; ✕, Esc and backdrop keep editing) on switch or quit. It names the note and can save the buffer. A failed save holds the note open.
+- Every modal is one shell (`ModalHost`). Changing the root folder is guarded too.
+
+**Settings and appearance**
+- `⌘,` Settings modal with two sections: Files (hidden-files toggle, start-folder note) and Appearance (Theme, Page tint, Page width).
+- Theme follows the system (light, dark, system). Page tint is app-wide (`monocle:pageTint`), five warm values with dark counterparts.
+
+**Delivery**
+- Releases are signed with a Developer ID certificate and notarized in CI (since v0.7.0), published as `Monocle_<version>_aarch64.dmg` on GitHub.
+- Landing site `monocle.amitkap.com` (static, `site/`) with a Live UI demo that has the tab row and path line.
+
+## Excluded
+1. Cloud sync, accounts, collaboration.
+2. Databases, kanban, embeds. Tables are supported; richer models would break round-trip fidelity.
+3. Mobile. Windows and Linux builds (parked). Apple silicon only.
+4. The spec's `⌘K` overlay (5.12). `⌘P` filename search stays. Scenarios 4, 8 and 9 of the brief are not met by search.
+5. Math, Mermaid and callouts. Raw HTML rendering (needs a sanitiser and a CSP first).
+6. Underline: markdown has none, so `⌘U` does nothing; `<u>` is kept as raw tags.
+7. Matching the Brief prototype's colours and spacing (spec rule 12.3). The prototype is a behavioural reference only.
+8. A hidden library: Monocle reads and writes only folders the user picks.
+
+## Later
+See `backlog.md`.
+
+## Acceptance criteria
+1. Every note in `demo/` opens and saves back byte-identical (`demoFolder.test.ts`). The markdown round-trip fixtures pass: exact output, idempotency, and no visible word lost.
+2. Raw HTML is written back exactly as typed. Text is escaped only where it must be: a `<` that would open a tag becomes `&lt;`; `->`, `x < y` and `>` stay as typed.
+3. Images never leave the file: a note with an image saves with the image. Relative paths resolve against the note's folder; the document is never mutated. `https:` and `data:` sources always display.
+4. No edit is lost silently: switch, quit and root change are guarded; a failed save keeps the note open.
+5. Every modal backs out with ✕, Esc or backdrop without an answer. Focus lands on the primary action, or on ✕ when the only action is destructive, so Enter never deletes.
+6. Brass (`--accent`) marks state only (checks, focus rings, current block, drop line, caret), never body copy, links or icons. `--text-faint` is `#767066` light and `#938E84` dark so 11–12px labels clear 4.5:1.
+7. The sidebar focus ring shows only after a key event, never from a click or the row WebKit focuses at launch.
+8. Opening a note does not move the caret, except for a new note (`⌘N`), a picked search result, or a file opened from outside the app.
+9. Our own saves never show up as outside changes; outside edits do.
+10. `npm test` passes and `npm run build` passes. `npm run tauri build` produces `Monocle.app` and a `.dmg` under about 25 MB that open a real folder.
+11. Spec sections 5 and 13 of the Brief pass by hand, except 5.12 and scenarios 4, 8 and 9.
+12. Empty and error states: a Place that can't be read shows "Not found"; an unreadable subfolder is treated as empty rather than failing the scan.
+
+## Success test
+Do I actually use it?
+
+## Open
+1. OPEN: what has to be true to call Monocle 1.0?
+2. OPEN: product name (brief-gap-plan decision 5).
+3. OPEN: Mermaid, deferred past v1 (brief-gap-plan decision 5).
+4. OPEN: whether Context's Checks (named in `brief-gap-plan.md` G5) ships. The right pane lists Outline, Changes, Context only.

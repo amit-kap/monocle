@@ -1,12 +1,16 @@
 ---
 name: Monocle
 status: develop
+kind: product
+phase: iterate
+version: 0.8.0
+open: 6
 track: personal
 platform: macos
 interest: 
-next: Fix bugs
+next: N1 Settings modal (agree its scope with Amit first)
 repo: github.com/amit-kap/monocle
-updated: 2026-11-22
+updated: 2026-12-03
 ---
 
 # Monocle
@@ -14,7 +18,7 @@ updated: 2026-11-22
 > A simple macOS markdown editor with a Notion-style block editor over plain .md files.
 
 ## About
-Open any folder and edit its markdown files in a block editor, with a file tree, search (⌘P) and plain .md files on disk, so the notes stay usable by any other tool or agent. Built with Tauri v2, React, TypeScript, TipTap and Tailwind. See README.md for development and build steps, and BACKLOG.md and plan.md for what's next.
+Open any folder and edit its markdown files in a block editor, with a file tree, search (⌘P) and plain .md files on disk, so the notes stay usable by any other tool or agent. Built with Tauri v2, React, TypeScript, TipTap and Tailwind. See README.md for development and build steps, and backlog.md for what's next.
 
 ## Decisions
 - 2026-10-29: Built the appearance popover from the Paper design — one titlebar button (sliders glyph) opening Theme / Page tint / Page width, replacing the standalone 3-way theme control. Page tint is app-wide (`monocle:pageTint`), and `contentWidth` moved from `EditorPane` local state into the store so the slider and the column's drag handles drive one value. The page is a full-bleed tinted band with a tint-aware hairline, and the deep tints get a darker faint/muted ink pair so text stays above 4.5:1. The slider is the previous panel design: bone pill, 1px border, 10px dark thumb, five ticks inside the track.
@@ -24,3 +28,4 @@ Open any folder and edit its markdown files in a block editor, with a file tree,
 - 2026-11-05: Landing page (site/, monocle.amitkap.com) positioned as "a Markdown editor for your agents' files", the simplest way to keep track of agent files, "just a Markdown editor". AMIT SAYS: "a md editor for simple interaction with your agents ... Just a md editor - thats it". Hosting plan: GitHub Releases for the DMG, Cloudflare Pages for the site; Apple silicon only; signing undecided.
 - 2026-11-22: Editor scope set for `feature/editor`. AMIT SAYS: all markdown features supported, the selection toolbar and block drag/change must work fully, and a demo folder to inspect. Chosen: GitHub markdown plus footnotes (no math, Mermaid or callouts), raw HTML kept but never rendered, and the slash menu offers every block type again (reverses the brief's cut to three).
 - 2026-11-23: Delivery set. AMIT SAYS: "Unsigned for now". Tagged builds go to GitHub Releases via Actions (ad-hoc signed, Open Anyway on first launch); the site deploys from `main` on Cloudflare Pages to monocle.amitkap.com.
+- 2026-12-03: Moved to the Projects develop flow: product, iterate phase, version 0.8.0. `plan.md` was split into `prd.md` (what Monocle does), `plan.md` (the build record to 0.8.0, frozen) and `decisions.md`; `brief-gap-plan.md` folded into them; `BACKLOG.md` became `backlog.md` (open items) and `changelog.md` (done items by release). Added `AGENTS.md` and `CLAUDE.md`.
