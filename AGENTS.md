@@ -1,4 +1,6 @@
 # Monocle: rules for agents
+
+Verify: `npm test && npm run build`
 Monocle follows the Projects develop flow (`~/Personal/Projects/_process/develop.md`) as a product in the iterate phase, version 0.8.0.
 
 ## Start of every session
