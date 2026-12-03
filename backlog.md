@@ -12,18 +12,24 @@ What is left to do. Finished items go to `changelog.md` (develop.md I4).
 Key: **N** next build, **I** open issues (smallest first), **F** feature requests, medium, **L** feature requests, large (ordered by effort, smallest first). `(area)` is the code the work lands in. Types: `bug`, `ux`, `feat`, `chore`.
 
 ### Next build
-- [ ] **N1** `feat` Settings modal. The next build (noted 2026-11-22, after v0.6.0). `SettingsModal.tsx` has two sections today, Files and Appearance; build it out into the full settings modal. Scope to agree with Amit first. (app)
+- [ ] **N1** `feat` Build full settings modal
+  Settings modal. The next build (noted 2026-11-22, after v0.6.0). `SettingsModal.tsx` has two sections today, Files and Appearance; build it out into the full settings modal. Scope to agree with Amit first. (app)
 
 ### Open issues
-- [ ] **I1** `chore` Tabs: hand-check the untested paths. `⌘`-click in the tree, scroll and selection restore on tab switch, `⌘⇧[ ]` and `⌘1–9`, middle-click close, tabs reopening after a relaunch. Covered by tests, not yet tried in the app. (app)
+- [ ] **I1** `chore` Hand-check untested tab behaviors
+  Tabs: hand-check the untested paths. `⌘`-click in the tree, scroll and selection restore on tab switch, `⌘⇧[ ]` and `⌘1–9`, middle-click close, tabs reopening after a relaunch. Covered by tests, not yet tried in the app. (app)
 
 ### Feature requests: medium
-- [ ] **F1** `feat` Collapsible items. Fold a block's children away: a toggle beside headings and list items that have nested content, folded state remembered per note. Markdown has nowhere to keep that state, so it lives outside the file (per-note UI state) or in an HTML comment. (editor)
+- [ ] **F1** `feat` Collapsible headings and list items
+  Collapsible items. Fold a block's children away: a toggle beside headings and list items that have nested content, folded state remembered per note. Markdown has nowhere to keep that state, so it lives outside the file (per-note UI state) or in an HTML comment. (editor)
 
 ### Feature requests: large
-- [ ] **L1** `feat` Word autocomplete. IntelliSense-style suggestions as you type, from the words already in the note and folder. (editor)
-- [ ] **L2** `feat` Wiki-style `[[links]]` and backlinks. A new node, markdown round-trip for it, a note index, and a backlinks view. (editor)
-- [ ] **L3** `feat` Multiple windows. The store is one module-level instance, so this starts with per-window state. (app)
+- [ ] **L1** `feat` Word autocomplete suggestions
+  Word autocomplete. IntelliSense-style suggestions as you type, from the words already in the note and folder. (editor)
+- [ ] **L2** `feat` Wiki links and backlinks
+  Wiki-style `[[links]]` and backlinks. A new node, markdown round-trip for it, a note index, and a backlinks view. (editor)
+- [ ] **L3** `feat` Support multiple windows
+  Multiple windows. The store is one module-level instance, so this starts with per-window state. (app)
 
 ## Parked
 - **P1** `feat` Windows and Linux builds. Blocked or out of scope: a platform port plus CI.
