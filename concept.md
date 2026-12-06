@@ -3,7 +3,7 @@ name: Monocle
 status: develop
 kind: product
 phase: iterate
-version: 0.8.0
+version: 0.8 (build 137)
 open: 6
 track: personal
 platform: macos
@@ -29,3 +29,4 @@ Open any folder and edit its markdown files in a block editor, with a file tree,
 - 2026-11-22: Editor scope set for `feature/editor`. AMIT SAYS: all markdown features supported, the selection toolbar and block drag/change must work fully, and a demo folder to inspect. Chosen: GitHub markdown plus footnotes (no math, Mermaid or callouts), raw HTML kept but never rendered, and the slash menu offers every block type again (reverses the brief's cut to three).
 - 2026-11-23: Delivery set. AMIT SAYS: "Unsigned for now". Tagged builds go to GitHub Releases via Actions (ad-hoc signed, Open Anyway on first launch); the site deploys from `main` on Cloudflare Pages to monocle.amitkap.com.
 - 2026-12-03: Moved to the Projects develop flow: product, iterate phase, version 0.8.0. `plan.md` was split into `prd.md` (what Monocle does), `plan.md` (the build record to 0.8.0, frozen) and `decisions.md`; `brief-gap-plan.md` folded into them; `BACKLOG.md` became `backlog.md` (open items) and `changelog.md` (done items by release). Added `AGENTS.md` and `CLAUDE.md`.
+- 2026-12-06: Version 0.8 (build 137): every develop item has a version and shows it with the build number (`_process/develop.md` section 6).

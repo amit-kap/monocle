@@ -9,6 +9,9 @@ What is left to do. Finished items go to `changelog.md` (develop.md I4).
 - (from brief-gap-plan.md) Only if wanted: `⌘P` lists recent files when empty, and shows tokens next to results.
 
 ## Open items
+
+- [ ] **V1** `feat` Show version and build in the app
+  Show "Monocle 0.8 (build N)" in its About box and Settings. The version is `MAJOR.MINOR` from `concept.md` (manifests get `MAJOR.MINOR.0`); the build number is `git rev-list --count main`, computed at build time and never stored (`_process/develop.md` section 6).
 Key: **N** next build, **I** open issues (smallest first), **F** feature requests, medium, **L** feature requests, large (ordered by effort, smallest first). `(area)` is the code the work lands in. Types: `bug`, `ux`, `feat`, `chore`.
 
 ### Next build
