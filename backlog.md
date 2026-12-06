@@ -1,5 +1,5 @@
 # Monocle: backlog
-What is left to do. Finished items go to `changelog.md` (develop.md I4).
+What is left to do. The format and the rules are in `~/Personal/Projects/_process/develop.md`.
 
 ## Inbox
 - (from plan.md) Suggest Places from Spotlight.
@@ -11,7 +11,7 @@ What is left to do. Finished items go to `changelog.md` (develop.md I4).
 ## Open items
 
 - [ ] **V1** `feat` Show version and build in the app
-  Show "Monocle 0.8 (build N)" in its About box and Settings. The version is `MAJOR.MINOR` from `concept.md` (manifests get `MAJOR.MINOR.0`); the build number is `git rev-list --count main`, computed at build time and never stored (`_process/develop.md` section 3).
+  Show "Monocle 0.8 (build N)" in its About box and Settings. The version is `MAJOR.MINOR` from `concept.md` (manifests get `MAJOR.MINOR.0`); the build number is `git rev-list --count main`, computed at build time and never stored (`_process/develop.md`, Version).
 Key: **N** next build, **I** open issues (smallest first), **F** feature requests, medium, **L** feature requests, large (ordered by effort, smallest first). `(area)` is the code the work lands in. Types: `bug`, `ux`, `feat`, `chore`.
 
 ### Next build
@@ -33,6 +33,10 @@ Key: **N** next build, **I** open issues (smallest first), **F** feature request
   Wiki-style `[[links]]` and backlinks. A new node, markdown round-trip for it, a note index, and a backlinks view. (editor)
 - [ ] **L3** `feat` Support multiple windows
   Multiple windows. The store is one module-level instance, so this starts with per-window state. (app)
+
+## In progress
+
+## Needs input
 
 ## Parked
 - **P1** `feat` Windows and Linux builds. Blocked or out of scope: a platform port plus CI.

@@ -1,15 +1,13 @@
 ---
 name: Monocle
 status: develop
-kind: product
-phase: iterate
 version: 0.8
 open: 6
 track: personal
 platform: macos
 interest: 
 next: N1 Settings modal (agree its scope with Amit first)
-repo: github.com/amit-kap/monocle
+repo: https://github.com/amit-kap/monocle
 updated: 2026-12-03
 ---
 

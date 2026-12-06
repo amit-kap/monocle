@@ -1,6 +1,8 @@
 # Monocle: changelog
 Finished items, newest first. Agents add to it and search it; they never read it whole.
 
+## Unreleased
+
 ## 0.8.0 (2026-12-02)
 - **Tabs** `feat` A tab is a view: a tree click changes the selected tab, `+` or `⌘T` opens one, `⌘`-click opens in a new one, `⌘W` closes (the last closes the window); a note shows in one tab at most, each tab keeps its scroll, selection and undo, and tabs reopen on launch. (`TabStrip.tsx`, `PathLine.tsx`, `useStore.ts`, `src-tauri/src/menu.rs`)
 
