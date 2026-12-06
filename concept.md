@@ -3,7 +3,7 @@ name: Monocle
 status: develop
 kind: product
 phase: iterate
-version: 0.8 (build 137)
+version: 0.8
 open: 6
 track: personal
 platform: macos
