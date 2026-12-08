@@ -1,5 +1,6 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
+  Fragment,
   useEffect,
   useDeferredValue,
   useMemo,
@@ -7,12 +8,13 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { useStore, type Favorite } from "../store/useStore";
+import { RECENTS_SHOWN, useStore, type Favorite } from "../store/useStore";
 import { SEARCH_LIMIT, SEARCH_MIN, searchTree } from "../lib/fs";
 import { SIDEBAR, clampWidth, readWidth, storeWidth } from "../lib/layout";
 import { scrollDelta } from "../lib/scroll";
 import { stepRow, visibleRows, type TreeRow } from "../lib/treeNav";
 import { baseName, findNode, foldTree, parentDir, placeOf } from "../lib/treeView";
+import { formatTokens, tokensFromBytes } from "../lib/tokens";
 import { copyPathReference } from "../lib/agentActions";
 import type { TreeNode } from "../types";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
@@ -121,6 +123,7 @@ export function Sidebar() {
   const removePlace = useStore((s) => s.removePlace);
   const movePlace = useStore((s) => s.movePlace);
   const favorites = useStore((s) => s.favorites);
+  const recents = useStore((s) => s.recents);
   const toggleFavorite = useStore((s) => s.toggleFavorite);
   const createFolder = useStore((s) => s.createFolder);
   const toggleDir = useStore((s) => s.toggleDir);
@@ -253,8 +256,10 @@ export function Sidebar() {
     () => rows.filter((row) => row.kind === "file"),
     [rows],
   );
-  // ⌘P with nothing typed lists the starred notes, so the ones you go back to
-  // are an arrow and Enter away. Stars whose file is gone are left out.
+  // ⌘P with nothing typed lists the starred notes, then the ones opened
+  // lately, so the ones you go back to are an arrow and Enter away. Entries
+  // whose file is gone are left out, and so is the open note (Enter on it
+  // would do nothing) and anything already starred.
   const starred = useMemo(
     () =>
       favorites
@@ -262,14 +267,23 @@ export function Sidebar() {
         .filter((node): node is TreeNode => node !== null),
     [favorites, tree],
   );
-  const showStarred = searchOpen && query.trim().length === 0 && starred.length > 0;
-  // What the arrows and Enter move through: the stars, or the matches.
+  const recentNodes = useMemo(() => {
+    const starredPaths = new Set(favorites.map((f) => f.path));
+    return recents
+      .filter((path) => path !== activePath && !starredPaths.has(path))
+      .map((path) => findNode(tree, path))
+      .filter((node): node is TreeNode => node !== null && node.kind === "file")
+      .slice(0, RECENTS_SHOWN);
+  }, [recents, favorites, activePath, tree]);
+  const quick = useMemo(() => [...starred, ...recentNodes], [starred, recentNodes]);
+  const showStarred = searchOpen && query.trim().length === 0 && quick.length > 0;
+  // What the arrows and Enter move through: the quick list, or the matches.
   const picks = useMemo<TreeRow[]>(
     () =>
       showStarred
-        ? starred.map((node) => ({ path: node.path, kind: node.kind, depth: 0, open: false, parent: null }))
+        ? quick.map((node) => ({ path: node.path, kind: node.kind, depth: 0, open: false, parent: null }))
         : files,
-    [showStarred, starred, files],
+    [showStarred, quick, files],
   );
   // A value to depend on: the results, as one string.
   const pickKey = picks.map((row) => row.path).join("\n");
@@ -490,7 +504,7 @@ export function Sidebar() {
       if (!target) return;
       event.preventDefault();
       if (showStarred) {
-        const node = starred.find((n) => n.path === target);
+        const node = quick.find((n) => n.path === target);
         if (node?.kind === "dir") {
           void openFolder(node.path, false);
           return;
@@ -689,7 +703,7 @@ export function Sidebar() {
               data-search-favorites-label
               className="shrink-0 px-4 pb-2 pt-3 text-[11px] font-semibold uppercase leading-[14px] tracking-[0.06em] text-[var(--text-muted)]"
             >
-              Favorites
+              {starred.length > 0 ? "Favorites" : "Recent"}
             </div>
           )}
           {places.length > 0 && !loading && !searching && !showStarred && (
@@ -750,39 +764,61 @@ export function Sidebar() {
             )}
 
             {showStarred && (
-              <ul data-search-favorites role="listbox" aria-label="Favorites" className="flex flex-col gap-0.5">
-                {starred.map((node) => (
-                  <li
-                    key={node.path}
-                    role="option"
-                    aria-selected={node.path === highlight}
-                    data-search-favorite={node.path}
-                    data-kind={node.kind}
-                    data-active={node.path === activePath}
-                    // The search box keeps the focus, so a click mustn't take it.
-                    onMouseDown={(event) => event.preventDefault()}
-                    onMouseEnter={() => setHighlight(node.path)}
-                    onClick={() => {
-                      if (node.kind === "dir") void openFolder(node.path, false);
-                      else void openNote(node.path);
-                    }}
-                    className={`flex h-8 cursor-default items-center gap-2 rounded-[var(--radius)] px-2 text-[13px] ${
-                      node.path === highlight
-                        ? "bg-[var(--bg-hover)] text-[var(--text)]"
-                        : "text-[var(--text-muted)]"
-                    }${node.path === activePath ? " font-medium" : ""}`}
-                  >
-                    {node.kind === "dir" ? (
-                      <FolderIcon className="size-3.5 shrink-0" />
-                    ) : (
-                      <FileTextIcon className="size-4 shrink-0 text-[var(--text-faint)]" />
-                    )}
-                    <span className="min-w-0 shrink truncate">{node.name}</span>
-                    <span className="min-w-0 flex-1 truncate text-[12px] text-[var(--text-faint)]">
-                      {baseName(parentDir(node.path))}
-                    </span>
-                  </li>
-                ))}
+              <ul data-search-favorites role="listbox" aria-label={starred.length > 0 ? "Favorites" : "Recent"} className="flex flex-col gap-0.5">
+                {quick.map((node, index) => {
+                  const recent = index >= starred.length;
+                  return (
+                    <Fragment key={node.path}>
+                      {recent && index === starred.length && starred.length > 0 && (
+                        <li
+                          role="presentation"
+                          data-search-recent-label
+                          className="px-2 pb-1 pt-3 text-[11px] font-semibold uppercase leading-[14px] tracking-[0.06em] text-[var(--text-muted)]"
+                        >
+                          Recent
+                        </li>
+                      )}
+                      <li
+                        role="option"
+                        aria-selected={node.path === highlight}
+                        data-search-favorite={recent ? undefined : node.path}
+                        data-search-recent={recent ? node.path : undefined}
+                        data-kind={node.kind}
+                        data-active={node.path === activePath}
+                        // The search box keeps the focus, so a click mustn't take it.
+                        onMouseDown={(event) => event.preventDefault()}
+                        onMouseEnter={() => setHighlight(node.path)}
+                        onClick={() => {
+                          if (node.kind === "dir") void openFolder(node.path, false);
+                          else void openNote(node.path);
+                        }}
+                        className={`flex h-8 cursor-default items-center gap-2 rounded-[var(--radius)] px-2 text-[13px] ${
+                          node.path === highlight
+                            ? "bg-[var(--bg-hover)] text-[var(--text)]"
+                            : "text-[var(--text-muted)]"
+                        }${node.path === activePath ? " font-medium" : ""}`}
+                      >
+                        {node.kind === "dir" ? (
+                          <FolderIcon className="size-3.5 shrink-0" />
+                        ) : (
+                          <FileTextIcon className="size-4 shrink-0 text-[var(--text-faint)]" />
+                        )}
+                        <span className="min-w-0 shrink truncate">{node.name}</span>
+                        <span className="min-w-0 flex-1 truncate text-[12px] text-[var(--text-faint)]">
+                          {baseName(parentDir(node.path))}
+                        </span>
+                        {node.kind === "file" && (
+                          <span
+                            data-row-tokens
+                            className="shrink-0 text-[12px] tabular-nums text-[var(--text-faint)]"
+                          >
+                            {formatTokens(tokensFromBytes(node.size ?? 0))}
+                          </span>
+                        )}
+                      </li>
+                    </Fragment>
+                  );
+                })}
               </ul>
             )}
 
@@ -795,6 +831,7 @@ export function Sidebar() {
               forceExpand={false}
               tabbablePath={focusedPath ?? activePath}
               highlightPath={highlight}
+              showTokens={searching}
               keyboardRing={keyboardRing}
               renamingPath={renamingPath}
               changes={changes}

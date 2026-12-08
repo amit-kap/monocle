@@ -28,4 +28,10 @@ describe("token estimate", () => {
     expect(formatTokensShort(2000)).toBe("2k");
     expect(formatTokensShort(640)).toBe("640");
   });
+
+  it("formats a size in bytes the way a row shows it", () => {
+    expect(formatTokens(tokensFromBytes(0))).toBe("0");
+    expect(formatTokens(tokensFromBytes(3500))).toBe("1,000");
+    expect(formatTokens(tokensFromBytes(14_000_000))).toBe("4,000,000");
+  });
 });

@@ -179,6 +179,7 @@ async function boot(setup: Partial<ReturnType<typeof useStore.getState>> = {}) {
   useStore.setState({
     places: [],
     favorites: [],
+    recents: [],
     collapsedPlaces: new Set(),
     tree: [],
     notes: [],
@@ -1204,6 +1205,39 @@ describe("favorites in ⌘P", () => {
     await openSearch();
     expect(q("[data-search-favorites]")).toBeNull();
     expect(row(README)).not.toBeNull();
+  });
+});
+
+describe("recents in ⌘P", () => {
+  const ARCH = `${ROOT}/docs/architecture.md`;
+  const README = `${ROOT}/README.md`;
+  const CLAUDE_MD = `${ROOT}/CLAUDE.md`;
+  const recentPaths = () => qa("[data-search-recent]").map((r) => r.dataset.searchRecent);
+
+  it("lists recent notes, most recent first, without the open one, each with its tokens", async () => {
+    await boot({ recents: [README, ARCH, CLAUDE_MD, `${ROOT}/gone.md`], activePath: README });
+    await openSearch();
+    expect(recentPaths()).toEqual([ARCH, CLAUDE_MD]);
+    expect(rowPaths()).toEqual([]);
+    expect(q("[data-search-favorites-label]")!.textContent).toBe("Recent");
+    expect(q(`[data-search-recent="${ARCH}"] [data-row-tokens]`)!.textContent).toBe("400");
+    expect(q(`[data-search-recent="${CLAUDE_MD}"] [data-row-tokens]`)!.textContent).toBe("1,000");
+  });
+
+  it("follows favorites, and Enter opens the highlighted recent", async () => {
+    await boot({ favorites: [{ path: README, kind: "note" }], recents: [ARCH, README] });
+    await openSearch();
+    expect(recentPaths()).toEqual([ARCH]);
+    const input = q("input[data-search]")!;
+    const press = (k: string) =>
+      act(() => {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+      });
+    press("ArrowDown");
+    await tick();
+    press("Enter");
+    await tick(30);
+    expect(useStore.getState().activePath).toBe(ARCH);
   });
 });
 

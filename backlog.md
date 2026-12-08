@@ -19,8 +19,6 @@ Key: **N** next build, **I** open issues (smallest first), **F** feature request
   Optional: replace the default Tauri icon set that ships. (app)
 
 ### Feature requests: medium
-- [ ] **F2** `feat` Recent files and tokens in ⌘P
-  Only if wanted: `⌘P` lists recent files when its query is empty, and shows tokens next to results. (app)
 - [ ] **F3** `feat` Suggest Places from Spotlight
   Suggest Places from Spotlight. (app)
 - [ ] **F1** `feat` Collapsible headings and list items

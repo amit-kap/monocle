@@ -47,6 +47,34 @@ const VIEW_KEY = "monocle:view";
 const EXPANDED_KEY = "monocle:expanded";
 /** The starred notes and folders, in the order they were starred. */
 const FAVORITES_KEY = "monocle:favorites";
+const RECENTS_KEY = "monocle:recents";
+/** Notes remembered for ⌘P; the list shows the first few that still exist. */
+export const RECENTS_CAP = 20;
+/** How many ⌘P lists when nothing is typed. */
+export const RECENTS_SHOWN = 10;
+
+function readRecents(): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(RECENTS_KEY) ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((p): p is string => typeof p === "string").slice(0, RECENTS_CAP);
+  } catch {
+    return [];
+  }
+}
+
+function storeRecents(recents: string[]): void {
+  try {
+    localStorage.setItem(RECENTS_KEY, JSON.stringify(recents));
+  } catch {
+    // Not remembered; ⌘P still works.
+  }
+}
+
+/** `path` moved to the front, once, the list capped. */
+export function pushRecent(recents: string[], path: string): string[] {
+  return [path, ...recents.filter((p) => p !== path)].slice(0, RECENTS_CAP);
+}
 
 /** A starred note or folder. Folders open their folder page. */
 export type Favorite = { path: string; kind: "note" | "folder" };
@@ -174,6 +202,8 @@ type State = {
   places: string[];
   /** The starred notes and folders (absolute paths), shown above Places. */
   favorites: Favorite[];
+  /** Notes opened lately, most recent first, for ⌘P. Paths only; kept in localStorage. */
+  recents: string[];
   /** Places folded shut in the sidebar. Places start open. */
   collapsedPlaces: Set<string>;
   home: string | null;
@@ -364,6 +394,14 @@ function rebaseFavorites(favorites: Favorite[], from: string, to: string): Favor
   return moved ? next : favorites;
 }
 
+/** The recent notes after `from` moved to `to`, saved if any of them moved. */
+function rebaseRecents(recents: string[], from: string, to: string): string[] {
+  const next = recents.map((p) => rebase(p, from, to)!);
+  if (next.every((p, i) => p === recents[i])) return recents;
+  storeRecents(next);
+  return next;
+}
+
 function isWithin(path: string | null, dir: string): boolean {
   return Boolean(path) && (path === dir || path!.startsWith(`${dir}/`));
 }
@@ -473,6 +511,7 @@ function openTrail(
 export const useStore = create<State>((set, get) => ({
   places: [],
   favorites: readFavorites(),
+  recents: readRecents(),
   collapsedPlaces: new Set<string>(),
   home: null,
   tree: [],
@@ -964,6 +1003,7 @@ export const useStore = create<State>((set, get) => ({
       const favorites = rebaseFavorites(state.favorites, path, newPath);
       set({
         favorites,
+        recents: rebaseRecents(state.recents, path, newPath),
         tree,
         notes: fs.listNotes(tree),
         activePath: state.activePath === path ? newPath : state.activePath,
@@ -1003,6 +1043,7 @@ export const useStore = create<State>((set, get) => ({
         places,
         expanded,
         favorites: rebaseFavorites(state.favorites, path, to),
+        recents: rebaseRecents(state.recents, path, to),
         activePath: rebase(state.activePath, path, to),
         folderPage: rebase(state.folderPage, path, to),
         tabs: rebaseTabs(state.tabs, path, to),
@@ -1051,7 +1092,9 @@ export const useStore = create<State>((set, get) => ({
           ? { ...t, path: null, folder: parent }
           : t,
       );
-      set({ expanded, changes, favorites, tabs });
+      const recents = state.recents.filter((p) => !isWithin(p, path));
+      if (recents.length !== state.recents.length) storeRecents(recents);
+      set({ expanded, changes, favorites, recents, tabs });
       // If what was open went with it, show the parent folder's page.
       const gone = isWithin(state.activePath, path) || isWithin(state.folderPage, path);
       await get().refreshDirs([parentDir(path)]);
@@ -1271,6 +1314,9 @@ export const useStore = create<State>((set, get) => ({
 useStore.subscribe((state, prev) => {
   if (state.activePath && state.activePath !== prev.activePath) {
     localStorage.setItem(LAST_NOTE_KEY, state.activePath);
+    const recents = pushRecent(state.recents, state.activePath);
+    storeRecents(recents);
+    useStore.setState({ recents });
   }
 });
 

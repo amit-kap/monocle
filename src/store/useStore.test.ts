@@ -21,7 +21,7 @@ vi.mock("../lib/fs", async (importOriginal) => {
   };
 });
 
-const { useStore } = await import("./useStore");
+const { useStore, RECENTS_CAP } = await import("./useStore");
 const { DISMISS, answerModal, useModalPrompt } = await import(
   "./useModalPrompt"
 );
@@ -46,9 +46,11 @@ function resetStore(): void {
   localStorage.removeItem("monocle:contentWidth");
   localStorage.removeItem("monocle:pageTint");
   localStorage.removeItem("monocle:favorites");
+  localStorage.removeItem("monocle:recents");
   useStore.setState({
     places: ["/notes"],
     favorites: [],
+    recents: [],
     collapsedPlaces: new Set<string>(),
     notes: [],
     tree: [],
@@ -714,5 +716,69 @@ describe("the tree follows Finder", () => {
     await useStore.getState().handleFsChange(["/notes/docs/new"]);
     expect(readTree).toHaveBeenCalledWith("/notes/docs", false);
     expect(useStore.getState().tree[0].children?.map((n) => n.name)).toEqual(["x.md", "new"]);
+  });
+});
+
+describe("recents", () => {
+  beforeEach(resetStore);
+
+  const stored = () => JSON.parse(localStorage.getItem("monocle:recents") ?? "null");
+  const open = (path: string | null) => useStore.setState({ activePath: path });
+
+  it("lists opened notes most recent first, remembering the list", () => {
+    open("/notes/A.md");
+    open("/notes/B.md");
+    expect(useStore.getState().recents).toEqual(["/notes/B.md", "/notes/A.md"]);
+    expect(stored()).toEqual(["/notes/B.md", "/notes/A.md"]);
+  });
+
+  it("moves a reopened note to the front instead of listing it twice", () => {
+    open("/notes/A.md");
+    open("/notes/B.md");
+    open("/notes/A.md");
+    expect(useStore.getState().recents).toEqual(["/notes/A.md", "/notes/B.md"]);
+  });
+
+  it("keeps the last RECENTS_CAP and no more", () => {
+    for (let i = 0; i < RECENTS_CAP + 5; i++) open(`/notes/n${i}.md`);
+    const { recents } = useStore.getState();
+    expect(recents).toHaveLength(RECENTS_CAP);
+    expect(recents[0]).toBe(`/notes/n${RECENTS_CAP + 4}.md`);
+  });
+
+  it("does not record a closed note", () => {
+    open("/notes/A.md");
+    open(null);
+    expect(useStore.getState().recents).toEqual(["/notes/A.md"]);
+  });
+
+  it("follows a renamed note and a renamed folder", async () => {
+    useStore.setState({ recents: ["/notes/A.md", "/notes/docs/x.md", "/notes/B.md"] });
+    await useStore.getState().renameNote("/notes/A.md", "Renamed");
+    expect(useStore.getState().recents[0]).toBe("/notes/Renamed.md");
+    useStore.setState({
+      tree: [{ name: "docs", path: "/notes/docs", kind: "dir", children: [] }],
+    });
+    await useStore.getState().renameEntry("/notes/docs", "papers");
+    expect(useStore.getState().recents).toEqual([
+      "/notes/Renamed.md",
+      "/notes/papers/x.md",
+      "/notes/B.md",
+    ]);
+    expect(stored()).toEqual(useStore.getState().recents);
+  });
+
+  it("drops what went to the Trash, and anything inside it", async () => {
+    useStore.setState({
+      tree: [
+        { name: "A.md", path: "/notes/A.md", kind: "file" },
+        { name: "docs", path: "/notes/docs", kind: "dir", children: [] },
+      ],
+      recents: ["/notes/docs/x.md", "/notes/A.md", "/notes/B.md"],
+    });
+    await useStore.getState().trashEntry("/notes/A.md");
+    await useStore.getState().trashEntry("/notes/docs");
+    expect(useStore.getState().recents).toEqual(["/notes/B.md"]);
+    expect(stored()).toEqual(["/notes/B.md"]);
   });
 });

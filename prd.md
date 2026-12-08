@@ -25,7 +25,7 @@ What the app does now (0.8.0).
 - The tree lists every folder, empty ones included, but only `.md`/`.markdown` files. Folders with no note at any depth are dimmed.
 - Agent folders (`.claude`, `.codex`, `.cursor`, `.github`, …) show with hidden files off. Other dot-folders need "Show hidden files" in Settings. Dependency, cache, build and macOS package folders are always skipped.
 - Nested Places are allowed. A Place that can't be read shows "Not found". The first launch starts with Home.
-- Sidebar resizes by dragging its edge (180–480 px, persisted, double-click resets) and has a refresh button. Search with `⌘P`.
+- Sidebar resizes by dragging its edge (180–480 px, persisted, double-click resets) and has a refresh button. Search with `⌘P`: empty, it lists the starred notes, then the ones opened lately (most recent first, up to 10, never the open note); typed, it lists matches. Every note row carries its token estimate at the right.
 - Keyboard: arrows move through the tree and open the note they land on, ←/→ fold and unfold, Enter or Space opens or folds. `⌘P` results walk with ↑/↓ inside the box; Enter opens and hands the caret to the editor.
 - A note opened from outside every Place (Finder "Open With") opens without switching anything. The breadcrumb offers "Add folder to sidebar".
 - Notes: create (`⌘N`), rename, delete. Titles are editable inline and rename the file; the extension is kept.

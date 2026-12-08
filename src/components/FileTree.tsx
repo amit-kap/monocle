@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import type { ChangeNotice, TreeNode } from "../types";
 import { useStore } from "../store/useStore";
+import { formatTokens, tokensFromBytes } from "../lib/tokens";
 import { isEmptyDir, isHiddenDir, rowLabel } from "../lib/treeView";
 import {
   ChevronDown,
@@ -24,6 +25,8 @@ type Handlers = {
   tabbablePath: string | null;
   /** The row the ⌘P search is on, highlighted while the search box has focus. */
   highlightPath: string | null;
+  /** Search results: show each note's token estimate at the right of its row. */
+  showTokens?: boolean;
   /** Only the keyboard earns the brass ring; a click just selects. */
   keyboardRing: boolean;
   /** The row being renamed (by its rename target path). */
@@ -245,6 +248,14 @@ function Row({
           } ${dim ? "text-[var(--text-faint)]" : isDir ? "text-[var(--text)]" : ""}`}
         >
           {node.label ? rowLabel(node) : fileName}
+        </span>
+      )}
+      {handlers.showTokens && !isDir && !renaming && (
+        <span
+          data-row-tokens
+          className="shrink-0 text-[12px] tabular-nums text-[var(--text-faint)]"
+        >
+          {formatTokens(tokensFromBytes(node.size ?? 0))}
         </span>
       )}
       {changed && !renaming && (
