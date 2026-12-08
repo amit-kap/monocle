@@ -560,7 +560,11 @@ export function EditorPane() {
                   spellCheck={false}
                   className="doc-title"
                 />
-                <PropertiesBlock frontmatter={frontmatter} onChange={onPropertiesChange} />
+                <PropertiesBlock
+                  key={loadId}
+                  frontmatter={frontmatter}
+                  onChange={onPropertiesChange}
+                />
                 <div ref={setEditorDom}>
                   <EditorContent editor={editor} />
                 </div>

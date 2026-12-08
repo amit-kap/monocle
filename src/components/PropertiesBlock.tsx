@@ -26,8 +26,11 @@ export function PropertiesBlock({
       {props.map((prop) => {
         const items = listItems(prop.value);
         const asTags = items !== null && editing !== prop.line;
+        // The input is uncontrolled, so the key carries the value: when the
+        // frontmatter changes under it (another note, a source edit), the row
+        // remounts instead of keeping, and later saving, the old text.
         return (
-          <div key={prop.line} className="flex min-h-7 items-center">
+          <div key={`${prop.line}:${prop.key}:${prop.value}`} className="flex min-h-7 items-center">
             <span className="w-[110px] shrink-0 text-[var(--text-muted)]">{prop.key}</span>
             {!prop.editable ? (
               <span className="text-[var(--text-faint)]" title="Edit in the source view">
