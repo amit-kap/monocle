@@ -2,6 +2,7 @@
 Finished items, newest first. Agents add to it and search it; they never read it whole.
 
 ## Unreleased
+- **Landing page llms.txt and canonical** `chore` monocle.amitkap.com/llms.txt describes Monocle for agents, and the page declares its canonical URL. (`site/llms.txt`, `site/index.html`)
 - **Landing page robots, sitemap and 404** `chore` `site/` has a real `robots.txt` (with the sitemap), `sitemap.xml` and a `404.html`, so Cloudflare Pages stops serving the home page for every path. (`site/robots.txt`, `site/sitemap.xml`, `site/404.html`)
 - **Landing page analytics** `chore` Umami counts monocle.amitkap.com visits and clicks on Download, GitHub and Releases. (`site/index.html`)
 

@@ -1,0 +1,21 @@
+# Monocle
+
+> Monocle is a free Markdown editor for macOS (Apple silicon) for the files coding agents write: plans, specs, notes and CLAUDE.md. You read them like documents, fix them in place, and see a live token count. Files stay plain `.md` on your own disk.
+
+## What it does
+
+- Point it at a repo or folder ("Places"). Every `.md` file shows up, from `plan.md` to `.claude/CLAUDE.md`; `node_modules` stays out. When an agent changes a file, the tree updates on its own.
+- Shows a live approximate token count, tokens per section, and the files an agent loads along with the open one.
+- Edits are minimal: fixing one line changes only that line on disk, so lists are not reformatted and git diffs stay small.
+- Copy an `@path` the agent can follow, or the whole file, and see what the agent changed since you opened it.
+- Only edits `.md` files, and only in folders you choose. Plain files, no lock-in.
+
+## Get it
+
+- [Download the latest release](https://github.com/amit-kap/monocle/releases/latest): a DMG for macOS on Apple silicon. Free.
+- [Source on GitHub](https://github.com/amit-kap/monocle)
+- [Website](https://monocle.amitkap.com/)
+
+## About
+
+Made by [Amit Kaplinsky](https://amitkap.com), a product designer.
