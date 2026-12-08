@@ -1,14 +1,29 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
 import { useStore } from "../store/useStore";
 import { AppearanceControls } from "./AppearanceMenu";
 import { XIcon } from "./icons";
 import { versionLabel } from "../lib/version";
 
-type Section = "files" | "appearance";
+type Section = "files" | "appearance" | "about";
+
+const LINKS = [
+  { label: "GitHub", url: "https://github.com/amit-kap/monocle" },
+  { label: "Releases", url: "https://github.com/amit-kap/monocle/releases" },
+];
+
+async function openExternal(url: string) {
+  try {
+    await openUrl(url);
+  } catch {
+    window.open(url, "_blank", "noopener");
+  }
+}
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "files", label: "Files" },
   { id: "appearance", label: "Appearance" },
+  { id: "about", label: "About" },
 ];
 
 /**
@@ -117,15 +132,36 @@ export function SettingsModal() {
             </>
           )}
 
+          {section === "about" && (
+            <div data-about-section className="flex flex-col gap-3">
+              <p data-app-version className="text-[13px] font-semibold">
+                {versionLabel(__APP_VERSION__, __APP_BUILD__)}
+              </p>
+              <div className="flex flex-col items-start gap-2 text-[12px] leading-[18px] text-[var(--text-muted)]">
+                {LINKS.map(({ label, url }) => (
+                  <a
+                    key={url}
+                    href={url}
+                    data-about-link
+                    onClick={(event) => {
+                      event.preventDefault();
+                      void openExternal(url);
+                    }}
+                    className="hover:text-[var(--text)] hover:underline"
+                  >
+                    {label}
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
+
           {section === "appearance" && (
             <div data-appearance-section className="flex flex-col gap-5">
               <AppearanceControls />
             </div>
           )}
 
-          <p data-app-version className="mt-auto pt-4 text-[12px] text-[var(--text-faint)]">
-            {versionLabel(__APP_VERSION__, __APP_BUILD__)}
-          </p>
         </div>
       </div>
     </div>

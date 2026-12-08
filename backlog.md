@@ -7,8 +7,6 @@ What is left to do. The format and the rules are in `~/Personal/Projects/_proces
 Key: **N** next build, **I** open issues (smallest first), **F** feature requests, medium (ordered by effort, smallest first). `(area)` is the code the work lands in. Types: `bug`, `ux`, `feat`, `chore`.
 
 ### Next build
-- [ ] **N1** `feat` Build full settings modal
-  Settings modal. The next build (noted 2026-11-22, after v0.6.0). `SettingsModal.tsx` has two sections today, Files and Appearance; build it out into the full settings modal. Scope to agree with Amit first. (app)
 
 ### Open issues
 

@@ -57,7 +57,7 @@ What the app does now (0.8.0).
 - Every modal is one shell (`ModalHost`). Changing the root folder is guarded too.
 
 **Settings and appearance**
-- `⌘,` Settings modal with two sections: Files (hidden-files toggle, start-folder note) and Appearance (Theme, Page tint, Page width). A quiet line at the foot reads "Monocle 0.8 (build N)": the version is `MAJOR.MINOR` from `package.json`, N is the git commit count at build time (never stored in a file; left out when git is unavailable). The native About box shows the same.
+- `⌘,` Settings modal with three sections: Files (hidden-files toggle, start-folder note), Appearance (Theme, Page tint, Page width) and About. About reads "Monocle 0.8 (build N)": the version is `MAJOR.MINOR` from `package.json`, N is the git commit count at build time (never stored in a file; left out when git is unavailable). It also has GitHub and Releases links, which open in the system browser. The native About box shows the same version.
 - Theme follows the system (light, dark, system). Page tint is app-wide (`monocle:pageTint`), five warm values with dark counterparts.
 
 **Delivery**

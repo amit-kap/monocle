@@ -892,12 +892,12 @@ describe("G6 changes", () => {
 });
 
 describe("G7 trash, copy, settings", () => {
-  it("Settings opens with the button and ⌘, and has Files and Appearance", async () => {
+  it("Settings opens with the button and ⌘, and has Files, Appearance and About", async () => {
     await boot();
     key({ key: ",", metaKey: true });
     await tick();
     expect(q("[data-settings]")).not.toBeNull();
-    expect(qa("[data-settings-section]").map((b) => b.dataset.settingsSection)).toEqual(["files", "appearance"]);
+    expect(qa("[data-settings-section]").map((b) => b.dataset.settingsSection)).toEqual(["files", "appearance", "about"]);
     expect(text()).toContain("Places");
   });
 
