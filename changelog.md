@@ -2,6 +2,7 @@
 Finished items, newest first. Agents add to it and search it; they never read it whole.
 
 ## Unreleased
+- **Direct download link** `chore` The site's Download buttons link to `releases/latest/download/Monocle_aarch64.dmg`, a copy each release now uploads under a fixed name, so a GitHub API rate limit no longer sends visitors to the releases page. (`.github/workflows/release.yml`, `site/index.html`, `site/llms.txt`)
 
 ## 1.0.0 (2026-12-08)
 - **M1** v1: Amit called 1.0 on 2026-12-08, once the open backlog was cleared.

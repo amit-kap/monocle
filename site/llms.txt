@@ -12,7 +12,7 @@
 
 ## Get it
 
-- [Download the latest release](https://github.com/amit-kap/monocle/releases/latest): a DMG for macOS on Apple silicon. Free.
+- [Download the latest release](https://github.com/amit-kap/monocle/releases/latest/download/Monocle_aarch64.dmg): a DMG for macOS on Apple silicon. Free.
 - [Source on GitHub](https://github.com/amit-kap/monocle)
 - [Website](https://monocle.amitkap.com/)
 

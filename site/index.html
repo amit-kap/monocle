@@ -252,7 +252,7 @@
       <h1>A Markdown editor for your agents' files.</h1>
       <p class="lede">Claude Code, Codex and friends write plans, specs and <code>CLAUDE.md</code> files. Monocle lets you read them like documents and fix them in place, with a token count always in view.</p>
       <div class="cta">
-        <a class="btn" id="download" data-umami-event="monocle-download-hero" href="https://github.com/amit-kap/monocle/releases/latest">Download Monocle</a>
+        <a class="btn" id="download" data-umami-event="monocle-download-hero" href="https://github.com/amit-kap/monocle/releases/latest/download/Monocle_aarch64.dmg">Download Monocle</a>
         <p class="meta"><span id="meta">macOS · Apple silicon</span> · <span class="free">Free</span></p>
       </div>
     </section>
@@ -337,7 +337,7 @@
     <section class="close">
       <h2>Open your agents' folder.</h2>
       <div class="cta">
-        <a class="btn" id="download-2" data-umami-event="monocle-download-bottom" href="https://github.com/amit-kap/monocle/releases/latest">Download Monocle</a>
+        <a class="btn" id="download-2" data-umami-event="monocle-download-bottom" href="https://github.com/amit-kap/monocle/releases/latest/download/Monocle_aarch64.dmg">Download Monocle</a>
       </div>
       <p class="fine">Monocle is free, keeps your files on your own disk, and only edits <code>.md</code> files.</p>
       <p class="fine">Signed and notarized by Apple, so it opens like any other Mac app.</p>
@@ -394,7 +394,8 @@
       el.hidden = false;
     } catch (_) { /* no count */ }
   })();
-  // Point the buttons at the newest DMG, and show its version.
+  // The buttons link to the newest DMG by a fixed name (no API needed). This
+  // only adds its version and size to the line under them, when it can.
   (async () => {
     try {
       const res = await fetch("https://api.github.com/repos/amit-kap/monocle/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
@@ -402,10 +403,9 @@
       const rel = await res.json();
       const dmg = (rel.assets || []).find((a) => /aarch64.*\.dmg$/i.test(a.name)) || (rel.assets || []).find((a) => /\.dmg$/i.test(a.name));
       if (!dmg) return;
-      document.querySelectorAll("#download, #download-2").forEach((a) => (a.href = dmg.browser_download_url));
       const mb = Math.round(dmg.size / 1048576);
       document.getElementById("meta").textContent = `macOS · Apple silicon · Version ${rel.tag_name.replace(/^v/, "")} · ${mb} MB`;
-    } catch (_) { /* keep the releases-page fallback */ }
+    } catch (_) { /* the line stays as it is */ }
   })();
 </script>
 </body>
