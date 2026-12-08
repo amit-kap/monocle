@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found · Monocle</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f5f4f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16171b" media="(prefers-color-scheme: dark)">
+<script>try { var t = localStorage.getItem("monocle-theme"); if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="icon" type="image/png" href="/assets/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,300;6..72,400&display=swap" rel="stylesheet">
+<script defer src="https://cloud.umami.is/script.js" data-website-id="dd11b162-9e68-4e93-b0f8-0bba142f7f0e" data-domains="monocle.amitkap.com"></script>
+<style>
+  /* Brass & Graphite, the same tokens as index.html. */
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f4f1;
+    --text: #23211c;
+    --muted: #6e6a62;
+    --border-strong: #d6d0c3;
+    --serif: "Newsreader", ui-serif, Georgia, Cambria, serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) { --bg: #16171b; --text: #ece8df; --muted: #a19c92; --border-strong: #3a3c43; }
+  }
+  :root[data-theme="dark"] { --bg: #16171b; --text: #ece8df; --muted: #a19c92; --border-strong: #3a3c43; }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    min-height: 100vh; display: grid; place-content: center; gap: 24px;
+    padding: 24px 16px; text-align: center;
+    background: var(--bg); color: var(--text); font-family: var(--sans);
+  }
+  h1 { font-family: var(--serif); font-weight: 300; font-size: clamp(40px, 8vw, 64px); line-height: 1.1; }
+  p { color: var(--muted); font-size: 16px; line-height: 24px; }
+  a { color: var(--text); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 4px; }
+  a:hover { text-decoration-color: currentColor; }
+</style>
+</head>
+<body>
+  <h1>Page not found</h1>
+  <p><a href="/">Back to Monocle</a></p>
+</body>
+</html>

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://monocle.amitkap.com/sitemap.xml
