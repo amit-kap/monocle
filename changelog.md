@@ -2,7 +2,7 @@
 Finished items, newest first. Agents add to it and search it; they never read it whole.
 
 ## Unreleased
-- **N1** `feat` Build full settings modal: Settings gains an About section with the version and build, and GitHub and Releases links; scope agreed with Amit (About only). COMMIT
+- **N1** `feat` Build full settings modal: Settings gains an About section with the version and build, and GitHub and Releases links; scope agreed with Amit (About only). 66be745
 - **I1** `chore` Hand-check untested tab behaviors: checked in the browser build on 2026-12-08; ⌘-click, scroll/caret/undo restore, ⌘1–9, ⌘⇧[ ], middle-click close and reopen after relaunch all work.
 - **I4** `chore` Hand-check block drag and column resize: block drag with a real pointer, column drag and double-click reset all work (browser build, 2026-12-08).
 - **I5** `chore` Custom app icon: already shipped (`src-tauri/icons/`, the monocle lens); entry closed 2026-12-08.
