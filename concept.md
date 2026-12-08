@@ -1,12 +1,12 @@
 ---
 name: Monocle
 status: develop
-version: 0.8
+version: 1.0
 open: 6
 track: personal
 platform: macos
 interest: 
-next: M1 Decide what has to be true for 1.0 (Amit)
+next: Pick the next milestone (Amit)
 repo: https://github.com/amit-kap/monocle
 updated: 2026-12-03
 ---
@@ -28,3 +28,4 @@ Open any folder and edit its markdown files in a block editor, with a file tree,
 - 2026-11-23: Delivery set. AMIT SAYS: "Unsigned for now". Tagged builds go to GitHub Releases via Actions (ad-hoc signed, Open Anyway on first launch); the site deploys from `main` on Cloudflare Pages to monocle.amitkap.com.
 - 2026-12-03: Moved to the Projects develop flow: product, iterate phase, version 0.8.0. `plan.md` was split into `prd.md` (what Monocle does), `plan.md` (the build record to 0.8.0, frozen) and `decisions.md`; `brief-gap-plan.md` folded into them; `BACKLOG.md` became `backlog.md` (open items) and `changelog.md` (done items by release). Added `AGENTS.md` and `CLAUDE.md`.
 - 2026-12-06: Version 0.8 (build 137): every develop item has a version and shows it with the build number (`_process/develop.md` section 6).
+- 2026-12-08: Version 1.0. AMIT SAYS: "lets bump to v1.0 at last". M1 ends with the open backlog cleared (I2, V1, I3, F2, F1, N1, I1, I4); the prd's "what is 1.0" question is closed.

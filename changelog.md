@@ -2,6 +2,9 @@
 Finished items, newest first. Agents add to it and search it; they never read it whole.
 
 ## Unreleased
+
+## 1.0.0 (2026-12-08)
+- **M1** v1: Amit called 1.0 on 2026-12-08, once the open backlog was cleared.
 - **Settings in the app menu** `ux` Monocle › Settings… (⌘,) opens Settings, so it can be found without knowing the shortcut.
 - **N1** `feat` Build full settings modal: Settings gains an About section with the version and build, and GitHub and Releases links; scope agreed with Amit (About only). 66be745
 - **I1** `chore` Hand-check untested tab behaviors: checked in the browser build on 2026-12-08; ⌘-click, scroll/caret/undo restore, ⌘1–9, ⌘⇧[ ], middle-click close and reopen after relaunch all work.

@@ -25,4 +25,3 @@ Key: **N** next build, **I** open issues (smallest first), **F** feature request
 - **P6** `feat` Suggest Places from Spotlight. Parked by Amit 2026-12-08: needs a new Rust command for the Spotlight query (AGENTS rule 8).
 
 ## Milestones
-- **M1** What has to be true to call Monocle 1.0? OPEN for Amit (prd Open). Not planned until he decides.

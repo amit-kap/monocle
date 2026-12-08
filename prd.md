@@ -18,7 +18,7 @@ You can open a folder, see its markdown files in a sidebar, create, open, rename
 6. Open Settings (Monocle › Settings…, `⌘,`) for hidden files, theme, page tint and page width.
 
 ## Included
-What the app does now (0.8.0).
+What the app does now (1.0.0).
 
 **Files and tree**
 - Sidebar is one tree of Places. Each Place is a top-level header row with a chevron, a plus for a new note, and a menu: New file here, New folder here, Reveal in Finder, Move up/down, Remove from sidebar (never touches files).
@@ -57,7 +57,7 @@ What the app does now (0.8.0).
 - Every modal is one shell (`ModalHost`). Changing the root folder is guarded too.
 
 **Settings and appearance**
-- Settings modal (Monocle › Settings…, `⌘,`) with three sections: Files (hidden-files toggle, start-folder note), Appearance (Theme, Page tint, Page width) and About. About reads "Monocle 0.8 (build N)": the version is `MAJOR.MINOR` from `package.json`, N is the git commit count at build time (never stored in a file; left out when git is unavailable). It also has GitHub and Releases links, which open in the system browser. The native About box shows the same version.
+- Settings modal (Monocle › Settings…, `⌘,`) with three sections: Files (hidden-files toggle, start-folder note), Appearance (Theme, Page tint, Page width) and About. About reads "Monocle 1.0 (build N)": the version is `MAJOR.MINOR` from `package.json`, N is the git commit count at build time (never stored in a file; left out when git is unavailable). It also has GitHub and Releases links, which open in the system browser. The native About box shows the same version.
 - Theme follows the system (light, dark, system). Page tint is app-wide (`monocle:pageTint`), five warm values with dark counterparts.
 
 **Delivery**
@@ -95,7 +95,6 @@ See `backlog.md`.
 Do I actually use it?
 
 ## Open
-1. OPEN: what has to be true to call Monocle 1.0?
-2. OPEN: product name (brief-gap-plan decision 5).
-3. OPEN: Mermaid, deferred past v1 (brief-gap-plan decision 5).
-4. OPEN: whether Context's Checks (named in `brief-gap-plan.md` G5) ships. The right pane lists Outline, Changes, Context only.
+1. OPEN: product name (brief-gap-plan decision 5).
+2. OPEN: Mermaid, deferred past v1 (brief-gap-plan decision 5).
+3. OPEN: whether Context's Checks (named in `brief-gap-plan.md` G5) ships. The right pane lists Outline, Changes, Context only.
