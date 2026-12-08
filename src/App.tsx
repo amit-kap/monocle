@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Sidebar } from "./components/Sidebar";
 import { EditorPane } from "./components/EditorPane";
 import { SettingsModal } from "./components/SettingsModal";
@@ -96,6 +96,11 @@ function App() {
       if (useModalPrompt.getState().pending) return;
       const state = useStore.getState();
       if (event.payload === "new-tab") void state.newTab();
+      // Settings… (⌘,) in the app menu: opens Settings, or closes it if open.
+      if (event.payload === "settings") {
+        if (state.settingsOpen) state.closeSettings();
+        else state.openSettings();
+      }
       if (event.payload === "close-tab") {
         void state.closeTab().then((closed) => {
           if (!closed) void getCurrentWindow().close();
@@ -127,7 +132,8 @@ function App() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key === ",") {
+      // In the app the menu's Settings… item owns ⌘,; this serves the browser build.
+      if (!isTauri() && (event.metaKey || event.ctrlKey) && event.key === ",") {
         event.preventDefault();
         const state = useStore.getState();
         if (state.settingsOpen) state.closeSettings();

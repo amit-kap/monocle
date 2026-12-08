@@ -1,6 +1,7 @@
 //! The app menu: Tauri's default, with File holding New Tab (⌘T) and Close Tab
-//! (⌘W) in place of Close Window. The tab items only tell the frontend, which
-//! owns the tabs; closing the last tab closes the window from there.
+//! (⌘W) in place of Close Window, and the app menu holding Settings… (⌘,).
+//! These items only tell the frontend, which owns the tabs and the Settings
+//! modal; closing the last tab closes the window from there.
 
 use tauri::menu::{AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Runtime};
@@ -28,6 +29,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         true,
         &[
             &PredefinedMenuItem::about(app, None, Some(about))?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?,
             &PredefinedMenuItem::separator(app)?,
             &PredefinedMenuItem::services(app, None)?,
             &PredefinedMenuItem::separator(app)?,
@@ -85,7 +88,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
 pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     let id = event.id().as_ref();
-    if id == "new-tab" || id == "close-tab" {
+    if id == "new-tab" || id == "close-tab" || id == "settings" {
         let _ = app.emit(MENU_EVENT, id);
     }
 }

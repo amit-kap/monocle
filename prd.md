@@ -15,7 +15,7 @@ You can open a folder, see its markdown files in a sidebar, create, open, rename
 3. Write in the block editor: slash (`/`) menu, markdown shortcuts, selection toolbar, block handles.
 4. Save with `⌘S`. An autosave also fires 800ms after the last keystroke.
 5. Use the right pane: Outline to jump to a section, Changes to keep or revert outside edits, Context.
-6. Open Settings (`⌘,`) for hidden files, theme, page tint and page width.
+6. Open Settings (Monocle › Settings…, `⌘,`) for hidden files, theme, page tint and page width.
 
 ## Included
 What the app does now (0.8.0).
@@ -57,7 +57,7 @@ What the app does now (0.8.0).
 - Every modal is one shell (`ModalHost`). Changing the root folder is guarded too.
 
 **Settings and appearance**
-- `⌘,` Settings modal with three sections: Files (hidden-files toggle, start-folder note), Appearance (Theme, Page tint, Page width) and About. About reads "Monocle 0.8 (build N)": the version is `MAJOR.MINOR` from `package.json`, N is the git commit count at build time (never stored in a file; left out when git is unavailable). It also has GitHub and Releases links, which open in the system browser. The native About box shows the same version.
+- Settings modal (Monocle › Settings…, `⌘,`) with three sections: Files (hidden-files toggle, start-folder note), Appearance (Theme, Page tint, Page width) and About. About reads "Monocle 0.8 (build N)": the version is `MAJOR.MINOR` from `package.json`, N is the git commit count at build time (never stored in a file; left out when git is unavailable). It also has GitHub and Releases links, which open in the system browser. The native About box shows the same version.
 - Theme follows the system (light, dark, system). Page tint is app-wide (`monocle:pageTint`), five warm values with dark counterparts.
 
 **Delivery**
