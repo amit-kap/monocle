@@ -11,16 +11,9 @@ Key: **N** next build, **I** open issues (smallest first), **F** feature request
   Settings modal. The next build (noted 2026-11-22, after v0.6.0). `SettingsModal.tsx` has two sections today, Files and Appearance; build it out into the full settings modal. Scope to agree with Amit first. (app)
 
 ### Open issues
-- [ ] **I1** `chore` Hand-check untested tab behaviors
-  Tabs: hand-check the untested paths. `⌘`-click in the tree, scroll and selection restore on tab switch, `⌘⇧[ ]` and `⌘1–9`, middle-click close, tabs reopening after a relaunch. Covered by tests, not yet tried in the app. (app)
-- [ ] **I4** `chore` Hand-check block drag and column resize
-  Drag blocks with a real pointer and try the column-resize gesture. Covered only indirectly by unit tests. (editor)
-- [ ] **I5** `chore` Custom app icon
-  Optional: replace the default Tauri icon set that ships. (app)
 
 ### Feature requests: medium
-- [ ] **F3** `feat` Suggest Places from Spotlight
-  Suggest Places from Spotlight. (app)
+
 ## In progress
 
 ## Needs input
@@ -31,6 +24,7 @@ Key: **N** next build, **I** open issues (smallest first), **F** feature request
 - **P3** `feat` Word autocomplete suggestions. Parked by Amit 2026-12-08: IntelliSense-style suggestions as you type, from the words in the note and folder.
 - **P4** `feat` Wiki links and backlinks. Parked by Amit 2026-12-08: `[[links]]` need a new node, its markdown round-trip, a note index and a backlinks view.
 - **P5** `feat` Multiple windows. Parked by Amit 2026-12-08: tabs cover most of it; the store is one module-level instance, so this starts with per-window state.
+- **P6** `feat` Suggest Places from Spotlight. Parked by Amit 2026-12-08: needs a new Rust command for the Spotlight query (AGENTS rule 8).
 
 ## Milestones
 - **M1** What has to be true to call Monocle 1.0? OPEN for Amit (prd Open). Not planned until he decides.

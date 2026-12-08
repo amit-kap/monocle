@@ -2,10 +2,13 @@
 Finished items, newest first. Agents add to it and search it; they never read it whole.
 
 ## Unreleased
-- **F1** `feat` Collapsible headings and list items: a chevron folds a heading's section or a list item's nested list; display only, remembered per note outside the file. COMMIT
-- **F2** `feat` Recent files and tokens in ⌘P: an empty ⌘P lists starred notes, then up to 10 recent ones; every note row shows its token estimate. COMMIT
-- **I3** `ux` Placeholder for images that fail: an image that fails to load shows a quiet box with an image-off icon and its alt text or file name (full source on hover), display only. COMMIT
-- **V1** `feat` Show version and build in the app: Settings and the About box read "Monocle 0.8 (build N)", N being the commit count at build time. COMMIT
+- **I1** `chore` Hand-check untested tab behaviors: checked in the browser build on 2026-12-08; ⌘-click, scroll/caret/undo restore, ⌘1–9, ⌘⇧[ ], middle-click close and reopen after relaunch all work.
+- **I4** `chore` Hand-check block drag and column resize: block drag with a real pointer, column drag and double-click reset all work (browser build, 2026-12-08).
+- **I5** `chore` Custom app icon: already shipped (`src-tauri/icons/`, the monocle lens); entry closed 2026-12-08.
+- **F1** `feat` Collapsible headings and list items: a chevron folds a heading's section or a list item's nested list; display only, remembered per note outside the file. 7625599
+- **F2** `feat` Recent files and tokens in ⌘P: an empty ⌘P lists starred notes, then up to 10 recent ones; every note row shows its token estimate. 4556b94
+- **I3** `ux` Placeholder for images that fail: an image that fails to load shows a quiet box with an image-off icon and its alt text or file name (full source on hover), display only. 9dc1053
+- **V1** `feat` Show version and build in the app: Settings and the About box read "Monocle 0.8 (build N)", N being the commit count at build time. 0c1f21c
 - **I2** `bug` Properties keep previous note's values: switching to a note with the same header layout no longer shows, or saves on blur, the previous note's property values. 9077f46
 - **Landing page llms.txt and canonical** `chore` monocle.amitkap.com/llms.txt describes Monocle for agents, and the page declares its canonical URL. (`site/llms.txt`, `site/index.html`)
 - **Landing page robots, sitemap and 404** `chore` `site/` has a real `robots.txt` (with the sitemap), `sitemap.xml` and a `404.html`, so Cloudflare Pages stops serving the home page for every path. (`site/robots.txt`, `site/sitemap.xml`, `site/404.html`)
