@@ -6,7 +6,7 @@ open: 6
 track: personal
 platform: macos
 interest: 
-next: N1 Settings modal (agree its scope with Amit first)
+next: M1 Decide what has to be true for 1.0 (Amit)
 repo: https://github.com/amit-kap/monocle
 updated: 2026-12-03
 ---
