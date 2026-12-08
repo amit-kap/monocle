@@ -79,7 +79,7 @@ See `backlog.md`.
 ## Acceptance criteria
 1. Every note in `demo/` opens and saves back byte-identical (`demoFolder.test.ts`). The markdown round-trip fixtures pass: exact output, idempotency, and no visible word lost.
 2. Raw HTML is written back exactly as typed. Text is escaped only where it must be: a `<` that would open a tag becomes `&lt;`; `->`, `x < y` and `>` stay as typed.
-3. Images never leave the file: a note with an image saves with the image. Relative paths resolve against the note's folder; the document is never mutated. `https:` and `data:` sources always display.
+3. Images never leave the file: a note with an image saves with the image. Relative paths resolve against the note's folder; the document is never mutated. `https:` and `data:` sources always display. An image that fails to load (missing file, bad path, dead URL) shows a quiet placeholder box with an image-off icon and its alt text or file name; it is display-only and clears if the image loads later.
 4. No edit is lost silently: switch, quit and root change are guarded; a failed save keeps the note open.
 5. Every modal backs out with ✕, Esc or backdrop without an answer. Focus lands on the primary action, or on ✕ when the only action is destructive, so Enter never deletes.
 6. Brass (`--accent`) marks state only (checks, focus rings, current block, drop line, caret), never body copy, links or icons. `--text-faint` is `#767066` light and `#938E84` dark so 11–12px labels clear 4.5:1.

@@ -2,6 +2,7 @@
 Finished items, newest first. Agents add to it and search it; they never read it whole.
 
 ## Unreleased
+- **I3** `ux` Placeholder for images that fail: an image that fails to load shows a quiet box with an image-off icon and its alt text or file name (full source on hover), display only. COMMIT
 - **V1** `feat` Show version and build in the app: Settings and the About box read "Monocle 0.8 (build N)", N being the commit count at build time. COMMIT
 - **I2** `bug` Properties keep previous note's values: switching to a note with the same header layout no longer shows, or saves on blur, the previous note's property values. 9077f46
 - **Landing page llms.txt and canonical** `chore` monocle.amitkap.com/llms.txt describes Monocle for agents, and the page declares its canonical URL. (`site/llms.txt`, `site/index.html`)

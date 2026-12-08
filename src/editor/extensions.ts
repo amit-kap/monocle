@@ -1,5 +1,5 @@
 import { StarterKit } from "@tiptap/starter-kit";
-import { Image } from "@tiptap/extension-image";
+import { ImageWithPlaceholder } from "./extensions/ImageView";
 import { MarkdownTable } from "./extensions/MarkdownTable";
 import { CodeBlock } from "./extensions/CodeBlock";
 import { LocalImages } from "./extensions/LocalImages";
@@ -39,9 +39,9 @@ export const appExtensions = [
   FootnoteDef,
   // Without this, `![alt](img.png)` is dropped from the document on load and
   // the image is gone from the file on the next save. LocalImages resolves
-  // relative paths through the asset protocol and swaps failures for a
-  // placeholder that shows the path.
-  Image.configure({ inline: true, allowBase64: true }),
+  // relative paths through the asset protocol; ImageWithPlaceholder draws
+  // a failed load as a quiet placeholder box (display only).
+  ImageWithPlaceholder.configure({ inline: true, allowBase64: true }),
   // Without these, a markdown table is parsed as loose text and rewritten as
   // the paragraph "ab" on the next save, destroying the table.
   MarkdownTable,

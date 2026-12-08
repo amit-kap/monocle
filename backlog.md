@@ -11,8 +11,6 @@ Key: **N** next build, **I** open issues (smallest first), **F** feature request
   Settings modal. The next build (noted 2026-11-22, after v0.6.0). `SettingsModal.tsx` has two sections today, Files and Appearance; build it out into the full settings modal. Scope to agree with Amit first. (app)
 
 ### Open issues
-- [ ] **I3** `ux` Placeholder for images that fail
-  Show a proper placeholder when an image fails to load. Needs an `error` listener on the image node; CSS can't detect it. (editor)
 - [ ] **I1** `chore` Hand-check untested tab behaviors
   Tabs: hand-check the untested paths. `⌘`-click in the tree, scroll and selection restore on tab switch, `⌘⇧[ ]` and `⌘1–9`, middle-click close, tabs reopening after a relaunch. Covered by tests, not yet tried in the app. (app)
 - [ ] **I4** `chore` Hand-check block drag and column resize

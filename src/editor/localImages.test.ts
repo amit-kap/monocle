@@ -115,19 +115,37 @@ describe("local image sources", () => {
     editor.destroy();
   });
 
-  it("swaps a failed load for a placeholder carrying the path", () => {
-    const editor = makeTestEditor("![x](missing.png)\n");
+  function failed(img: HTMLImageElement): boolean {
+    return img.closest(".image-node")!.hasAttribute("data-failed");
+  }
+
+  it("shows a placeholder with the alt text when a load fails", () => {
+    const editor = makeTestEditor("![the diagram](missing.png)\n");
     applyImageSources(editor.view.dom as HTMLElement);
 
     const [img] = images(editor);
+    expect(failed(img)).toBe(false);
     img.dispatchEvent(new Event("error"));
 
-    expect(img.classList.contains("image-failed")).toBe(true);
-    const src = decodeURIComponent(img.getAttribute("src")!);
-    expect(src).toContain("data:image/svg+xml");
-    expect(src).toContain("missing.png");
-    // The author's path survives in data-src, so a later pass can re-resolve.
+    expect(failed(img)).toBe(true);
+    const box = img.closest(".image-node")!.querySelector(".image-placeholder")!;
+    expect(box.querySelector("svg")).not.toBeNull();
+    expect(box.textContent).toBe("the diagram");
+    // The author's path survives, so a later pass can re-resolve.
     expect(img.getAttribute("data-src")).toBe("missing.png");
+    editor.destroy();
+  });
+
+  it("falls back to the file name when there is no alt text", () => {
+    const editor = makeTestEditor("![](assets/shots/gone%20one.png)\n");
+    applyImageSources(editor.view.dom as HTMLElement);
+    const [img] = images(editor);
+    img.dispatchEvent(new Event("error"));
+
+    const label = img
+      .closest(".image-node")!
+      .querySelector(".image-placeholder-label")!;
+    expect(label.textContent).toBe("gone one.png");
     editor.destroy();
   });
 
@@ -137,49 +155,59 @@ describe("local image sources", () => {
 
     const [img] = images(editor);
     img.dispatchEvent(new Event("error"));
-
-    expect(img.classList.contains("image-failed")).toBe(true);
-    expect(decodeURIComponent(img.getAttribute("src")!)).toContain(
-      "https://example.com/gone.png",
-    );
+    expect(failed(img)).toBe(true);
     editor.destroy();
   });
 
-  it("leaves the note's markdown untouched when an image fails", () => {
+  it("leaves the document and markdown untouched when an image fails", () => {
     const editor = makeTestEditor("![x](missing.png)\n");
+    const before = JSON.stringify(editor.getJSON());
     applyImageSources(editor.view.dom as HTMLElement);
     images(editor)[0].dispatchEvent(new Event("error"));
 
+    expect(JSON.stringify(editor.getJSON())).toBe(before);
     expect(toMarkdown(editor)).toBe(onDisk("![x](missing.png)"));
     editor.destroy();
   });
 
-  it("clears the failure mark when a pass resolves the source again", () => {
+  it("clears the placeholder when the image loads", () => {
+    const editor = makeTestEditor("![x](diagram.png)\n");
+    applyImageSources(editor.view.dom as HTMLElement);
+
+    const img = images(editor)[0];
+    img.dispatchEvent(new Event("error"));
+    expect(failed(img)).toBe(true);
+    img.dispatchEvent(new Event("load"));
+    expect(failed(img)).toBe(false);
+    editor.destroy();
+  });
+
+  it("clears the placeholder when a pass resolves the source again", () => {
     const editor = makeTestEditor("![x](diagram.png)\n");
     const dom = editor.view.dom as HTMLElement;
     applyImageSources(dom);
 
     const img = images(editor)[0];
     img.dispatchEvent(new Event("error"));
-    expect(img.classList.contains("image-failed")).toBe(true);
-
     applyImageSources(dom);
-    expect(img.classList.contains("image-failed")).toBe(false);
+
+    expect(failed(img)).toBe(false);
     expect(img.getAttribute("src")).toContain("asset://localhost");
     editor.destroy();
   });
 
-  it("does not mistake the placeholder for the author's source", () => {
+  it("clears the placeholder when the image's src changes", () => {
     const editor = makeTestEditor("![x](missing.png)\n");
-    const dom = editor.view.dom as HTMLElement;
-    applyImageSources(dom);
+    applyImageSources(editor.view.dom as HTMLElement);
+    images(editor)[0].dispatchEvent(new Event("error"));
+    expect(failed(images(editor)[0])).toBe(true);
 
-    const img = images(editor)[0];
-    img.dispatchEvent(new Event("error"));
-    img.dispatchEvent(new Event("error"));
-    applyImageSources(dom);
+    editor.commands.setNodeSelection(1);
+    editor.commands.updateAttributes("image", { src: "fixed.png" });
 
-    expect(img.getAttribute("data-src")).toBe("missing.png");
+    const next = images(editor)[0];
+    expect(failed(next)).toBe(false);
+    expect(next.getAttribute("data-src")).toBe("fixed.png");
     editor.destroy();
   });
 
