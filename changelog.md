@@ -2,6 +2,7 @@
 Finished items, newest first. Agents add to it and search it; they never read it whole.
 
 ## Unreleased
+- **F1** `feat` Collapsible headings and list items: a chevron folds a heading's section or a list item's nested list; display only, remembered per note outside the file. COMMIT
 - **F2** `feat` Recent files and tokens in ⌘P: an empty ⌘P lists starred notes, then up to 10 recent ones; every note row shows its token estimate. COMMIT
 - **I3** `ux` Placeholder for images that fail: an image that fails to load shows a quiet box with an image-off icon and its alt text or file name (full source on hover), display only. COMMIT
 - **V1** `feat` Show version and build in the app: Settings and the About box read "Monocle 0.8 (build N)", N being the commit count at build time. COMMIT

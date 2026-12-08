@@ -1684,3 +1684,63 @@ kbd {
 .tab-scroll::-webkit-scrollbar {
   display: none;
 }
+
+/* Folding (editor/extensions/Folding.ts). Display-only: a folded block is
+   hidden, never removed. The chevron is neutral, never brass (rule 2). It
+   sits left of the block handle and shows on hover, and always when folded. */
+.tiptap .fold-hidden {
+  display: none !important;
+}
+.tiptap h1,
+.tiptap h2,
+.tiptap h3,
+.tiptap h4,
+.tiptap h5,
+.tiptap h6,
+.tiptap li {
+  position: relative;
+}
+.fold-toggle {
+  position: absolute;
+  left: -48px;
+  top: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+  opacity: 0;
+  user-select: none;
+}
+.tiptap li > .fold-toggle,
+.tiptap li > div > .fold-toggle {
+  left: -82px;
+}
+/* Task items have no bullet, so their block handle sits closer in. */
+.tiptap li[data-checked] > div > .fold-toggle {
+  left: -50px;
+}
+.tiptap h1 > .fold-toggle { top: 12px; }
+.tiptap h2 > .fold-toggle { top: 8px; }
+.tiptap h6 > .fold-toggle { top: 0; }
+.has-fold:hover > .fold-toggle,
+.has-fold:hover > div > .fold-toggle,
+.fold-toggle.is-folded,
+.fold-toggle:focus-visible {
+  opacity: 1;
+}
+.fold-toggle:hover {
+  background: var(--bg-hover-strong);
+  color: var(--text-muted);
+}
+.fold-toggle:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--accent);
+}

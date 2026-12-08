@@ -37,6 +37,7 @@ import {
   renameFileNode,
   trailTo,
 } from "../lib/treeView";
+import { dropFolds, moveFolds } from "../lib/folds";
 import { DISMISS, askModal, askUnsavedChanges } from "./useModalPrompt";
 
 const LAST_FOLDER_KEY = "monocle:lastFolder";
@@ -991,6 +992,7 @@ export const useStore = create<State>((set, get) => ({
   renameNote: async (path, name) => {
     try {
       const newPath = await fs.renameNoteFile(path, name);
+      moveFolds(path, newPath);
       const seen = lastSeen.get(path);
       if (seen !== undefined) {
         lastSeen.delete(path);
@@ -1030,6 +1032,7 @@ export const useStore = create<State>((set, get) => ({
         set({ renamingPath: null });
         return;
       }
+      moveFolds(path, to);
       const state = get();
       const expanded = new Set([...state.expanded].map((p) => rebase(p, path, to)!));
       storeExpanded(expanded);
@@ -1077,6 +1080,7 @@ export const useStore = create<State>((set, get) => ({
     }
     try {
       await fs.trashPath(path);
+      dropFolds(path);
       const state = get();
       const expanded = new Set([...state.expanded].filter((p) => !isWithin(p, path)));
       storeExpanded(expanded);

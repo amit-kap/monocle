@@ -43,6 +43,7 @@ What the app does now (0.8.0).
 - Slash menu offers every block type. The block menu reaches H4–H6.
 - Selection toolbar: bold, italic, strikethrough, code, link, turn into heading, Turn into, Clear formatting.
 - Block handle on hover: drag to reorder, or a menu to turn into, duplicate, move up/down, delete. The block's type heads the menu. Every nested block is draggable; crossing a list boundary converts the block.
+- Fold headings and list items. A chevron left of the block handle shows on hover, and stays when the block is folded. A heading folds every block after it up to the next heading of the same or higher level; a list item folds its nested lists. Folding is display-only: the note is never changed, so the saved markdown is identical. Folds are remembered per note on this Mac (not in the file) and follow a rename. The caret entering a folded section, or an outline click on a heading inside one, unfolds it. Source view always shows everything.
 - Code blocks are syntax highlighted. A corner label shows the fence's language (or Plain text) and opens a searchable picker. The author's tag is kept; Plain text clears it.
 - Raw HTML (`<kbd>`, `<details>`, comments) shows as faint mono source and is written back exactly. It is never rendered.
 - Images: pick from the slash menu, paste or drop. The file is copied beside the note and a relative `![]()` is inserted. Existing images display through the asset protocol; the note keeps the author's own paths.

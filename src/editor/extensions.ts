@@ -16,6 +16,7 @@ import { TaskListTight } from "./extensions/TaskListTight";
 import { ParenNumberedList } from "./extensions/ParenNumberedList";
 import { MarkdownText } from "./extensions/MarkdownText";
 import { RawHtmlBlock, RawHtmlInline } from "./extensions/RawHtml";
+import { Folding } from "./extensions/Folding";
 import { FootnoteDef, FootnoteRef } from "./extensions/Footnotes";
 
 // The one extension stack the app ships with, shared by the editor pane and
@@ -62,5 +63,6 @@ export const appExtensions = [
   ParenNumberedList,
   CodeBlock,
   LocalImages,
+  Folding,
   SlashCommand,
 ];

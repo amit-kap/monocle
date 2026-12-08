@@ -23,6 +23,7 @@ import { setImagePicker } from "../editor/slashItems";
 import { BlockHandles } from "./BlockHandles";
 import { CodeBlockLanguage } from "./CodeBlockLanguage";
 import { PathLine } from "./PathLine";
+import { revealHeading, setFoldPath } from "../editor/extensions/Folding";
 import { PropertiesBlock } from "./PropertiesBlock";
 import { ResizeHandle } from "./ResizeHandle";
 import { SelectionToolbar } from "./SelectionToolbar";
@@ -333,8 +334,12 @@ export function EditorPane() {
     const kept = tabStates.current.get(activeTab);
     tabStates.current.delete(activeTab);
     const restore = kept && kept.path === activePath && kept.text === activeContent ? kept : null;
+    // Detach the previous note's folds while its content is swapped out, so
+    // nothing is saved against the wrong note; then attach this note's.
+    setFoldPath(editor.view, null);
     if (restore) editor.view.updateState(restore.state);
     else loadDocument(editor, split.body);
+    setFoldPath(editor.view, activePath);
     const scrollTo = restore?.scroll ?? 0;
     lastScroll.current = scrollTo;
     doc.current = {
@@ -434,9 +439,17 @@ export function EditorPane() {
       sourceRef.current.scrollToLine(headingRequest.line);
       return;
     }
+    // A heading inside a folded section opens that section first.
+    if (editor) revealHeading(editor.view, headingRequest.index);
     const heading = editorDom?.querySelectorAll("h1, h2, h3, h4, h5, h6")[headingRequest.index];
     heading?.scrollIntoView({ block: "start", behavior: "smooth" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [headingRequest, editorDom]);
+
+  // A rename keeps the buffer; point the folds at the note's new path.
+  useEffect(() => {
+    if (editor) setFoldPath(editor.view, activePath);
+  }, [editor, activePath]);
 
   function onSourceChange(text: string) {
     doc.current.sourceText = text;

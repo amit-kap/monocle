@@ -21,9 +21,6 @@ Key: **N** next build, **I** open issues (smallest first), **F** feature request
 ### Feature requests: medium
 - [ ] **F3** `feat` Suggest Places from Spotlight
   Suggest Places from Spotlight. (app)
-- [ ] **F1** `feat` Collapsible headings and list items
-  Collapsible items. Fold a block's children away: a toggle beside headings and list items that have nested content, folded state remembered per note. Markdown has nowhere to keep that state, so it lives outside the file (per-note UI state) or in an HTML comment. (editor)
-
 ## In progress
 
 ## Needs input

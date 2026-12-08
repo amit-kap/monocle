@@ -245,7 +245,10 @@ export function blockContainingPos(doc: PMNode, pos: number): BlockRef | null {
 
 function rectFor(editor: Editor, block: BlockRef): DOMRect | null {
   const dom = editor.view.nodeDOM(block.from) as HTMLElement | null;
-  return dom ? dom.getBoundingClientRect() : null;
+  if (!dom) return null;
+  const rect = dom.getBoundingClientRect();
+  // A folded-away block (display: none) has no box and no handle.
+  return rect.width === 0 && rect.height === 0 ? null : rect;
 }
 
 /**
