@@ -21,8 +21,6 @@ Key: **N** next build, **I** open issues (smallest first), **F** feature request
   Optional: replace the default Tauri icon set that ships. (app)
 
 ### Feature requests: medium
-- [ ] **V1** `feat` Show version and build in the app
-  Show "Monocle 0.8 (build N)" in its About box and Settings. The version is `MAJOR.MINOR` from `concept.md` (manifests get `MAJOR.MINOR.0`); the build number is `git rev-list --count main`, computed at build time and never stored (`_process/develop.md`, Version).
 - [ ] **F2** `feat` Recent files and tokens in ⌘P
   Only if wanted: `⌘P` lists recent files when its query is empty, and shows tokens next to results. (app)
 - [ ] **F3** `feat` Suggest Places from Spotlight

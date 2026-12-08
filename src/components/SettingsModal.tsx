@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useStore } from "../store/useStore";
 import { AppearanceControls } from "./AppearanceMenu";
 import { XIcon } from "./icons";
+import { versionLabel } from "../lib/version";
 
 type Section = "files" | "appearance";
 
@@ -121,6 +122,10 @@ export function SettingsModal() {
               <AppearanceControls />
             </div>
           )}
+
+          <p data-app-version className="mt-auto pt-4 text-[12px] text-[var(--text-faint)]">
+            {versionLabel(__APP_VERSION__, __APP_BUILD__)}
+          </p>
         </div>
       </div>
     </div>
