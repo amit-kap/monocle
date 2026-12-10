@@ -1,10 +1,10 @@
-# Monocle: rules for agents
+# Monocle
+
+The develop process is in `../AGENTS.md`. Read it first.
 
 Verify: `npm test && npm run build`
 
-Follows `~/Personal/Projects/_process/develop.md`. `plan.md` is frozen; read it only for the original build.
-
-## Hard rules
+## Rules
 1. Markdown round-trip must stay byte-identical: open then save leaves the file unchanged. Every note in `demo/` is checked by `demoFolder.test.ts`.
 2. Brass (`--accent`) is a state colour only: checks, focus rings, current block, drop line, caret. Never body copy, links or icons.
 3. Keep contrast: `--text-faint` is `#767066` light and `#938E84` dark.
@@ -12,25 +12,10 @@ Follows `~/Personal/Projects/_process/develop.md`. `plan.md` is frozen; read it 
 5. Never mutate the document to display images; relative image paths resolve at display time only.
 6. StarterKit's underline mark stays off.
 7. Monocle reads and writes only folders the user picks. No hidden library.
-8. Add Rust only for what decisions 11 allows (`write`, `trash`, `watch`, `save_asset`, `create_dir`, plus the tree scan), unless Amit agrees.
-9. The version lives in `package.json`; `Cargo.toml`'s version is not used for the bundle.
+8. Add Rust only for what decision 11 in `docs/decisions.md` allows (`write`, `trash`, `watch`, `save_asset`, `create_dir`, plus the tree scan), unless Amit agrees.
+9. The app version lives in `package.json`; `Cargo.toml`'s version is not used for the bundle.
 10. Build the `.dmg` with `CI=true`. Local builds are ad-hoc signed; releases are signed in CI from `APPLE_*` secrets.
-11. Do not build the `⌘K` overlay (decision 8).
+11. Do not build the `⌘K` overlay (decision 8 in `docs/decisions.md`).
 12. Keep `src/editor/extensions.ts` as the single extension stack for the editor pane and the fixtures.
-13. A behaviour change updates `prd.md` in the same change. A technical choice the prd does not settle gets a new `decisions.md` entry.
-
-## Verify
-1. `npm test` passes (includes the markdown round-trip fixtures and `demoFolder.test.ts`).
-2. `npm run build` passes (`tsc && vite build`).
-3. For packaging changes: `npm run tauri build` succeeds and the app opens a real folder. The `.app`/`.dmg` stays under about 25 MB.
-
-## Commands
-- `npm install`
-- `npm run tauri dev`: the app with hot reload.
-- `npm run dev`: plain browser at `localhost:1420`. Native calls are answered from an in-memory copy of `demo/` (`src/dev/browserMock.ts`, dev only; edits vanish on reload).
-- `npm run build`: `tsc && vite build`.
-- `npm test`: `vitest run --environment jsdom`.
-- `npm run preview`: `vite preview`.
-- `npm run tauri build -- --bundles app`: `Monocle.app`.
-- `CI=true npm run tauri build -- --bundles dmg`: `Monocle_*.dmg`. Output in `src-tauri/target/release/bundle/`.
-- Release: bump `version` in `package.json`, commit, `git tag v<version> && git push origin v<version>`.
+13. A behaviour change updates `docs/prd.md` in the same change. A technical choice the prd does not settle gets a new entry in `docs/decisions.md`.
+14. For packaging changes, `npm run tauri build` must succeed and the app must open a real folder. The `.app` and `.dmg` stay under about 25 MB.
