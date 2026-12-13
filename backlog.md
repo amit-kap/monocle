@@ -1,5 +1,17 @@
 ## Inbox
 
+- **T13** `ux` **Git warning in the status bar**
+
+  When git can't do its job for the open note, the status bar shows a warning triangle where the branch sits; hovering it says why in plain words (a tooltip only: clicking does nothing, Amit 2026-12-13), and the git error no longer goes to the toast. Cases: git is not installed (found without triggering Apple's install prompt), no name or email for commits, no saved GitHub login, GitHub has newer commits, or offline.
+
+  Done when: each case shows the triangle with its own sentence on hover, the branch comes back once the next git action works or another note opens, and a Mac without git never sees Apple's install prompt from Monocle.
+
+- **T12** `ux` **Folder dot for uncommitted notes inside**
+
+  A folded folder hides the dots of the uncommitted notes inside it, so a change deep in a project is easy to miss. A quiet dot on the folder row would show there is something to commit below.
+
+  Done when: a collapsed folder holding an uncommitted note shows a dot, and the dot goes when nothing inside is left uncommitted.
+
 ---
 
 ## Open items
