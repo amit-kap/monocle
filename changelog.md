@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T12** `ux` Folder dot for uncommitted notes inside: a closed folder or Place holding an uncommitted note shows a dot.
 - **T11** `ux` Tree dot for uncommitted git notes: every note in a git repository with uncommitted changes shows a dot in the tree, which goes once it is committed or discarded.
 - **T10** `feat` Show the git branch for git notes: the status bar shows the branch of a note in a git repository, whichever tab is open.
 - **T9** `bug` Second outside edit hides the first: outside edits made before a review now stack into one change from the original text, and Revert restores the original.

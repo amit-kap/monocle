@@ -55,6 +55,13 @@ export function renameTarget(node: TreeNode): string {
  * Rows are containers, so they opt into focus with a tabindex; a click on one
  * of their own controls must not pull focus away from that control.
  */
+/** Whether any path in `paths` sits inside the folder `dir`. */
+export function holdsAny(paths: Set<string>, dir: string): boolean {
+  const prefix = dir.endsWith("/") ? dir : `${dir}/`;
+  for (const path of paths) if (path.startsWith(prefix)) return true;
+  return false;
+}
+
 function focusUnlessControl(event: ReactMouseEvent<HTMLDivElement>) {
   const target = event.target as HTMLElement;
   if (target.closest("input, button")) return;
@@ -159,7 +166,11 @@ function Row({
   const target = renameTarget(node);
   const renaming = handlers.renamingPath === target;
   const outside = !isDir && Boolean(handlers.changes[node.path]);
-  const uncommitted = useStore((s) => !isDir && s.gitDirty.has(node.path));
+  // A closed folder carries the dot of any uncommitted note inside it, so a
+  // change deep in a project still shows.
+  const uncommitted = useStore((s) =>
+    isDir ? !open && holdsAny(s.gitDirty, node.path) : s.gitDirty.has(node.path),
+  );
   const changed = outside || uncommitted;
   const tone = selected
     ? "bg-[var(--bg-active)] text-[var(--text)]"
@@ -263,7 +274,9 @@ function Row({
       {changed && !renaming && (
         <span
           className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]"
-          title={outside ? "Changed on disk" : "Uncommitted changes"}
+          title={
+            outside ? "Changed on disk" : isDir ? "Uncommitted changes inside" : "Uncommitted changes"
+          }
           data-changed-dot
         />
       )}
@@ -294,6 +307,7 @@ function PlaceRow({
   handlers: Handlers;
 }) {
   const empty = isEmptyDir(node);
+  const uncommitted = useStore((s) => !open && holdsAny(s.gitDirty, node.path));
   const tone = selected
     ? "bg-[var(--bg-active)]"
     : `hover:bg-[var(--bg-hover)]${highlighted ? " bg-[var(--bg-hover)]" : ""}`;
@@ -346,6 +360,13 @@ function PlaceRow({
           </span>
         )}
       </span>
+      {uncommitted && (
+        <span
+          className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]"
+          title="Uncommitted changes inside"
+          data-changed-dot
+        />
+      )}
       {!node.missing && (
         <button
           type="button"

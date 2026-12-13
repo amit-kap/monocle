@@ -1390,3 +1390,25 @@ describe("T8 git changes", () => {
     expect(fsMock.writes).toEqual([[path, CLAUDE]]);
   });
 });
+
+describe("T12 folder dot", () => {
+  it("a closed folder shows the dot of an uncommitted note inside, and an open one leaves it to the note", async () => {
+    await boot();
+    const note = `${ROOT}/docs/architecture.md`;
+    act(() => useStore.setState({ gitDirty: new Set([note]) }));
+    await tick();
+    const folder = () => row(`${ROOT}/docs`)!;
+    expect(useStore.getState().expanded.has(`${ROOT}/docs`)).toBe(false);
+    expect(folder().querySelector("[data-changed-dot]")!.getAttribute("title")).toBe(
+      "Uncommitted changes inside",
+    );
+    act(() => useStore.getState().toggleDir(`${ROOT}/docs`));
+    await tick();
+    expect(folder().querySelector("[data-changed-dot]")).toBeNull();
+    expect(row(note)!.querySelector("[data-changed-dot]")).not.toBeNull();
+    act(() => useStore.getState().toggleDir(`${ROOT}/docs`));
+    act(() => useStore.setState({ gitDirty: new Set() }));
+    await tick();
+    expect(folder().querySelector("[data-changed-dot]")).toBeNull();
+  });
+});
