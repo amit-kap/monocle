@@ -3,7 +3,7 @@ import { useStore } from "../store/useStore";
 import type { SaveStatus } from "../types";
 import { countWords, estimateTokens, formatTokens } from "../lib/tokens";
 import { timeAgo } from "../lib/time";
-import { CoinsIcon } from "./icons";
+import { CoinsIcon, GitBranchIcon } from "./icons";
 import { changeSummary } from "./RightPanel";
 
 // "dirty" reads as saving: autosave follows within a second, so a separate
@@ -22,7 +22,8 @@ const METER_FULL = 5000;
 /**
  * The 28px bar under the note. Left: the token meter, "≈ N tokens" and the word
  * count. Middle: a notice when the file changed on disk, with a link to review
- * it. Right: the save state and the file type.
+ * it. Right: the save state, the git branch for a note in a repository, and
+ * the file type.
  */
 export function StatusBar() {
   const activePath = useStore((s) => s.activePath);
@@ -31,6 +32,7 @@ export function StatusBar() {
   const notice = useStore((s) => (s.activePath ? s.changes[s.activePath] : undefined));
   const setRightTab = useStore((s) => s.setRightTab);
   const toggleRight = useStore((s) => s.toggleRight);
+  const git = useStore((s) => (s.git && s.git.path === s.activePath ? s.git : null));
 
   const tokens = useMemo(() => estimateTokens(liveText), [liveText]);
   const words = useMemo(() => countWords(liveText), [liveText]);
@@ -86,6 +88,12 @@ export function StatusBar() {
                 className={status === "error" ? "text-[var(--danger)]" : undefined}
               >
                 {SAVE_LABEL[status]}
+              </span>
+            )}
+            {git && (
+              <span data-git-branch className="flex items-center gap-1" title="Git branch">
+                <GitBranchIcon className="size-3" />
+                {git.branch ?? "detached HEAD"}
               </span>
             )}
             <span>Markdown</span>

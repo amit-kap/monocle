@@ -11,6 +11,7 @@ import {
   Clock,
   CodeXml,
   Coins,
+  GitBranch,
   Columns2,
   Copy,
   Ellipsis,
@@ -72,5 +73,6 @@ export const RefreshGlyph = icon(RefreshCw);
 export const RevealGlyph = icon(SquareArrowOutUpRight);
 export const CheckIcon = icon(Check);
 export const CoinsIcon = icon(Coins);
+export const GitBranchIcon = icon(GitBranch);
 export const StarIcon = icon(Star);
 export const StarOffIcon = icon(StarOff);

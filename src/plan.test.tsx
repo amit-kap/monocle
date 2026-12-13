@@ -1263,6 +1263,14 @@ describe("search button", () => {
   });
 });
 
+describe("T10 branch for plain notes", () => {
+  it("shows no branch for a note outside a repository", async () => {
+    await boot();
+    await openClaude();
+    expect(q("[data-git-branch]")).toBeNull();
+  });
+});
+
 describe("T8 git changes", () => {
   const path = `${ROOT}/CLAUDE.md`;
   let head: string;
@@ -1331,6 +1339,14 @@ describe("T8 git changes", () => {
     await tick(30);
     expect(calls).toContainEqual(["git_push", { path }]);
     expect(q("[data-push]")).toBeNull();
+  });
+
+  it("shows the branch in the status bar whichever tab is open", async () => {
+    await boot();
+    await openClaude();
+    click(q("[data-tab='outline']"));
+    await tick(30);
+    expect(q("footer [data-git-branch]")!.textContent).toBe("main");
   });
 
   it("clears on its own when a commit is made elsewhere", async () => {
