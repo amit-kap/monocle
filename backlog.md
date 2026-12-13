@@ -44,7 +44,7 @@
 
   (from audit) `trashEntry` clears `activePath` only after `await refreshDirs`. If autosave fires in that window, `write_file_atomic` recreates the trashed note; if not, the edits vanish without a prompt.
 
-  Done when: trashing the open note cancels autosave first, and a test shows no write after `trashPath`.
+  Done when: cancels autosave and shows the unsaved-changes prompt before trashing the open note (Amit, 2026-12-13), and a test shows no write after `trashPath`.
 
 - **T22** `bug` **List item starting with a block breaks**
 
@@ -98,7 +98,7 @@
 
   (from audit) Any edit re-serialises the whole line: `[b](<http://x y.com>)` and `![a](<my pic.png>)` become percent-encoded, `<https://x.com>` becomes `[..](..)`, `[a][ref]` is inlined, `__b__` becomes `**b**` and `&nbsp;` a literal character.
 
-  Done when: angle-bracket links and paths keep their form after an edit, and the PRD lists which other rewrites are accepted.
+  Done when: angle-bracket links and paths keep their form after an edit. Amit accepts the rest (2026-12-13): `__b__` to `**b**`, two-space break to `\\`, reference links inlined, `&nbsp;` to the literal character; the PRD lists them.
 
 - **T31** `bug` **Table cell hard break writes a backslash**
 
@@ -266,7 +266,7 @@
 
   (from audit) `tree.rs` skips every symlink, so `CLAUDE.md -> AGENTS.md` is missing from the tree. Opened from Finder and saved, the atomic write replaces the link with a file and resets permissions and Finder tags.
 
-  Done when: file symlinks to notes are listed (or the PRD says why not), and saving writes through the link keeping permissions, with tests.
+  Done when: symlinked notes are listed in the tree while folder links stay skipped (Amit, 2026-12-13), saving writes through to the target keeping permissions, and tests cover both.
 
 - **T59** `bug` **Case-only rename fails**
 
@@ -320,7 +320,7 @@
 
   (from audit) Rows are found by path alone, so with Places `~` and `~/.claude` the folder appears twice and selection, focus and rename resolve to the first copy.
 
-  Done when: rows are keyed by Place and path, with a test for ArrowLeft in the second copy.
+  Done when: no `--accent` text or icon colour remains; tree, favourite and folder-page rows show hover and active with a background tint and neutral text and icons (Amit, 2026-12-13).
 
 - **T68** `bug` **Closing the window on the last tab fails**
 
@@ -380,7 +380,7 @@
 
   (from audit) `flash()` in `TopBar.tsx` never clears its timer, so a second copy's message is cut short. The path reference refreshes only while the menu is open, so the first click after switching notes copies the old path.
 
-  Done when: the timer resets on each copy and the path matches the open note.
+  Done when: moving, duplicating or deleting a folded heading acts on its whole hidden section (Amit, 2026-12-13), with tests.
 
 - **T78** `ux` **Folder rename selects part of the name**
 
@@ -428,7 +428,7 @@
 
   (from audit) `theme.ts` calls `removeItem` at import and several setters call `setItem` unguarded, so blocked or full storage can stop the app from starting.
 
-  Done when: all storage calls are guarded like `storeOpen`.
+  Done when: unused write, remove and mkdir permissions are gone, file and image access is limited to the picked Places at runtime, and a CSP is set (Amit, 2026-12-13).
 
 - **T86** `chore` **Narrow file access or record why**
 
@@ -446,7 +446,7 @@
 
   (from audit) The PRD says arrows open notes, a refresh button exists, every row shows tokens, the sidebar is 180–480 px, autosave is 800 ms and About reads 1.0. The code does none of these (`AUTOSAVE_DELAY` is 1000, width is 200–440, version is 1.1).
 
-  Done when: each point is changed in code or in `docs/prd.md` and `docs/decisions.md`, as Amit chooses.
+  Done when: the PRD and decisions match the code as Amit chose (2026-12-13): arrows move and Enter opens, Enter on a folder opens its page, no refresh button, tokens only in search results, sidebar 200–440 px, autosave 1000 ms, and About shows the `package.json` version.
 
 - **T89** `chore` **Add tests for untested risky logic**
 
