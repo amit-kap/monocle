@@ -14,7 +14,7 @@
 
   Amit: a note in a git repository must always show its branch. Today the branch shows only in the Changes tab's header, so it is hidden while another tab is open.
 
-  Done when: a note in a repository shows its branch wherever Amit decides (to be settled when opened), and a note outside a repository shows none.
+  Done when: a note in a repository shows its branch in the status bar whichever right-pane tab is open (Amit, 2026-12-13), and a note outside a repository shows none.
 
 ---
 
