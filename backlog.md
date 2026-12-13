@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T9** `bug` **Second outside edit hides the first**
-
-  When a note is edited outside Monocle twice before it is reviewed, Changes shows only the second edit and Revert only undoes that one, because the second notice replaces the first and takes its "before" from the first edit's result.
-
-  Done when: two outside edits in a row show as one change from the original text, and Revert restores the original.
-
 - **T10** `feat` **Show the git branch for git notes**
 
   Amit: a note in a git repository must always show its branch. Today the branch shows only in the Changes tab's header, so it is hidden while another tab is open.

@@ -1184,6 +1184,8 @@ export const useStore = create<State>((set, get) => ({
     if (shown.length === 0) return;
     await get().refreshDirs(dirsToRescan(shown));
     const notices: Record<string, ChangeNotice> = {};
+    // Notes edited back to the text they had before any unreviewed edit.
+    const cleared = new Set<string>();
     let reload: { path: string; text: string } | null = null;
     const notes = paths.filter((p) => /\.(md|markdown)$/i.test(p));
     let inGit: boolean[] = notes.map(() => false);
@@ -1212,24 +1214,36 @@ export const useStore = create<State>((set, get) => ({
           reload = { path, text };
           continue;
         }
-        notices[path] = { before: state.diskText, after: text, at: Date.now() };
+        // A change still under review keeps its first "before": edits stack
+        // into one change from the original text.
+        const earlier = state.changes[path];
+        const before = earlier ? earlier.before : state.diskText;
+        if (before === text) cleared.add(path);
+        else notices[path] = { before, after: text, at: Date.now() };
         // Untouched in the editor: show the new text. With unsaved edits the
         // buffer stays, and the notice offers the choice.
         if (state.status !== "dirty" && state.status !== "saving") {
           reload = { path, text };
         }
       } else {
-        const before = lastSeen.get(path) ?? null;
-        if (before === text) continue;
+        const seen = lastSeen.get(path) ?? null;
+        if (seen === text) continue;
         lastSeen.set(path, text);
         if (tracked.has(path)) continue;
-        notices[path] = { before, after: text, at: Date.now() };
+        const earlier = state.changes[path];
+        const before = earlier ? earlier.before : seen;
+        if (before === text) cleared.add(path);
+        else notices[path] = { before, after: text, at: Date.now() };
       }
     }
 
-    if (Object.keys(notices).length === 0 && !reload) return;
-    if (Object.keys(notices).length > 0) {
-      set((state) => ({ changes: { ...state.changes, ...notices } }));
+    if (Object.keys(notices).length === 0 && cleared.size === 0 && !reload) return;
+    if (Object.keys(notices).length > 0 || cleared.size > 0) {
+      set((state) => {
+        const changes = { ...state.changes, ...notices };
+        for (const path of cleared) delete changes[path];
+        return { changes };
+      });
     }
     if (reload) {
       lastSeen.set(reload.path, reload.text);

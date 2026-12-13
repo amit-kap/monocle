@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T9** `bug` Second outside edit hides the first: outside edits made before a review now stack into one change from the original text, and Revert restores the original.
 - **T8** `feat` Changes pane knows about git: a note in a git repository shows its changes since the last commit, with Discard, Commit (this note alone) and Push, and a commit made anywhere clears it.
 
 ## 1.0 (2026-12-08)

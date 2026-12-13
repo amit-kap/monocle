@@ -480,6 +480,41 @@ describe("changes made outside the app", () => {
     expect(useStore.getState().changes["/notes/B.md"]).toMatchObject({ before: "b1\n", after: "b2\n" });
   });
 
+  it("stacks two outside edits to the open note into one change from the original", async () => {
+    readNote.mockResolvedValue("one\nTWO\n");
+    await useStore.getState().handleFsChange(["/notes/A.md"]);
+    readNote.mockResolvedValue("ONE\nTWO\n");
+    await useStore.getState().handleFsChange(["/notes/A.md"]);
+    expect(useStore.getState().changes["/notes/A.md"]).toMatchObject({
+      before: "one\ntwo\n",
+      after: "ONE\nTWO\n",
+    });
+    writeNote.mockClear();
+    await useStore.getState().revertChange("/notes/A.md");
+    expect(writeNote).toHaveBeenCalledWith("/notes/A.md", "one\ntwo\n");
+    expect(useStore.getState().activeContent).toBe("one\ntwo\n");
+  });
+
+  it("stacks two outside edits to a note that is not open", async () => {
+    readNote.mockResolvedValueOnce("b1\n");
+    await useStore.getState().openNote("/notes/B.md");
+    await useStore.getState().openNote("/notes/A.md");
+    readNote.mockResolvedValue("b2\n");
+    await useStore.getState().handleFsChange(["/notes/B.md"]);
+    readNote.mockResolvedValue("b3\n");
+    await useStore.getState().handleFsChange(["/notes/B.md"]);
+    expect(useStore.getState().changes["/notes/B.md"]).toMatchObject({ before: "b1\n", after: "b3\n" });
+  });
+
+  it("clears the change when a second edit puts the original text back", async () => {
+    readNote.mockResolvedValue("one\nTWO\n");
+    await useStore.getState().handleFsChange(["/notes/A.md"]);
+    readNote.mockResolvedValue("one\ntwo\n");
+    await useStore.getState().handleFsChange(["/notes/A.md"]);
+    expect(useStore.getState().changes["/notes/A.md"]).toBeUndefined();
+    expect(useStore.getState().activeContent).toBe("one\ntwo\n");
+  });
+
   it("ignores a change that leaves the text as it was", async () => {
     await useStore.getState().handleFsChange(["/notes/A.md"]);
     expect(useStore.getState().changes).toEqual({});
