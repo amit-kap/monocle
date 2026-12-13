@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 1.1 (2026-12-13)
 - **T13** `ux` Git warning in the status bar: when git can't commit or push, a warning triangle takes the branch's place and its tooltip says why and how to fix it; Monocle never triggers Apple's install prompt.
 - **T12** `ux` Folder dot for uncommitted notes inside: a closed folder or Place holding an uncommitted note shows a dot.
 - **T11** `ux` Tree dot for uncommitted git notes: every note in a git repository with uncommitted changes shows a dot in the tree, which goes once it is committed or discarded.
