@@ -259,7 +259,7 @@ type State = {
    */
   gitWarning: { kind: "missing" | "action"; text: string } | null;
   /** The git action running now, so its buttons wait. */
-  gitBusy: "commit" | "discard" | "push" | null;
+  gitBusy: "commit" | "discard" | "push" | "pull" | null;
   headingRequest: HeadingRequest;
   /** The open tabs, in strip order. There is always at least one. */
   tabs: Tab[];
@@ -344,6 +344,8 @@ type State = {
   /** Put one hunk of the open note back to its last commit. */
   discardGitHunk: (index: number) => Promise<void>;
   pushNote: () => Promise<void>;
+  /** Save the open note, then bring the remote's new commits in and reload it. */
+  pullNote: () => Promise<void>;
 };
 
 function readRightTab(store: Storage): RightTab {
@@ -437,6 +439,27 @@ function isWithin(path: string | null, dir: string): boolean {
 function noteLabel(path: string | null): string | null {
   if (!path) return null;
   return path.split(/[\\/]/).pop() || null;
+}
+
+// When each repository was last fetched, so opening notes and coming back to
+// the window fetch at most every two minutes.
+const FETCH_EVERY = 120_000;
+const lastFetch = new Map<string, number>();
+
+/**
+ * Fetch the note's repository in the background when it has not been lately,
+ * then read git again so Pull can show what the remote has. A fetch that fails
+ * (offline, no login) says nothing: Pull and Push say it when they are used.
+ */
+function fetchSoon(git: GitNote, force = false): void {
+  if (!git.remote) return;
+  const last = lastFetch.get(git.root) ?? 0;
+  if (!force && Date.now() - last < FETCH_EVERY) return;
+  lastFetch.set(git.root, Date.now());
+  void fs
+    .gitFetch(git.path)
+    .then(() => useStore.getState().refreshGit())
+    .catch(() => {});
 }
 
 /** Show why a git action failed in the status bar, never as a toast. */
@@ -1448,6 +1471,7 @@ export const useStore = create<State>((set, get) => ({
     if (missing) set({ git, gitWarning: { kind: "missing", text: MISSING_SENTENCE } });
     else if (warning?.kind === "missing") set({ git, gitWarning: null });
     else set({ git });
+    if (git) fetchSoon(git);
   },
 
   handleGitChange: async (roots) => {
@@ -1547,6 +1571,38 @@ export const useStore = create<State>((set, get) => ({
       await get().refreshGit();
     } catch (error) {
       gitFailed("push", error);
+      // Turned down because the remote moved on: fetch now, so Pull shows it.
+      fetchSoon(git, true);
+    } finally {
+      set({ gitBusy: null });
+    }
+  },
+
+  pullNote: async () => {
+    const { activePath, git } = get();
+    if (!activePath || !git || get().gitBusy) return;
+    set({ gitBusy: "pull" });
+    try {
+      // Unsaved edits are saved first, so git sees them and never overwrites them.
+      if (!(await settleEdits())) return;
+      await fs.gitPull(activePath);
+      lastFetch.set(git.root, Date.now());
+      set({ gitWarning: null });
+      const text = await fs.readNote(activePath);
+      lastSeen.set(activePath, text);
+      if (get().activePath === activePath && text !== get().diskText) {
+        set({
+          activeContent: text,
+          diskText: text,
+          liveText: text,
+          loadId: get().loadId + 1,
+          status: "idle",
+        });
+      }
+      await get().refreshGit();
+      void get().refreshGitDirty();
+    } catch (error) {
+      gitFailed("pull", error);
     } finally {
       set({ gitBusy: null });
     }

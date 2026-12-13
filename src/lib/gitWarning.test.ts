@@ -32,7 +32,7 @@ describe("the git warning", () => {
 
   it("names the remote that has newer commits", () => {
     expect(gitWarning("push", REJECTED, "github.com")).toBe(
-      "GitHub has newer commits. Pull them in Terminal, then push.",
+      "GitHub has newer commits. Pull them first, then push.",
     );
   });
 
@@ -50,6 +50,26 @@ describe("the git warning", () => {
     expect(gitWarning("push", HTTPS_LOGIN, "github.com")).toBe(sentence);
     expect(gitWarning("push", SSH_LOGIN, "github.com")).toBe(sentence);
     expect(gitWarning("push", FORBIDDEN, "github.com")).toBe(sentence);
+  });
+
+  it("says why a pull changed nothing", () => {
+    expect(
+      gitWarning(
+        "pull",
+        "error: Your local changes to the following files would be overwritten by merge:\n\ta.md",
+        "github.com",
+      ),
+    ).toBe("Commit or discard your changes first, then pull.");
+    expect(gitWarning("pull", "CONFLICT (content): Merge conflict in a.md\nerror: could not apply 1a2b3c... Mine", "github.com")).toBe(
+      "Your commits and GitHub's change the same lines. Pull in Terminal to combine them.",
+    );
+    expect(gitWarning("pull", "There is no tracking information for the current branch.", "github.com")).toBe(
+      "This branch isn't on GitHub yet. Push it first.",
+    );
+    expect(gitWarning("pull", OFFLINE, "github.com")).toBe("Can't reach GitHub. Pull again when you're online.");
+    expect(gitWarning("pull", HTTPS_LOGIN, "github.com")).toBe(
+      "GitHub didn't let Monocle pull. Pull once from Terminal to save your login.",
+    );
   });
 
   it("falls back to git's first line, cleaned", () => {

@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T14** `feat` **Pull button for git notes**
-
-  Monocle can push but not pull, so when an agent pushes from another machine, the remote gets ahead and Push is turned down until Amit pulls in Terminal. A Pull button beside Push would bring those commits in.
-
-  Done when: a branch behind its remote shows Pull with the count, Pull brings the commits in and reloads the note, and a pull that can't merge cleanly says why in the status bar warning.
-
 ---
 
 ## Needs input

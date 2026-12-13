@@ -244,6 +244,16 @@ export function gitDiscard(path: string): Promise<void> {
   return invoke("git_discard", { path });
 }
 
+/** Bring the remote's commits up to date so `behind` counts them. Changes no file. */
+export function gitFetch(path: string): Promise<void> {
+  return invoke("git_fetch", { path });
+}
+
+/** Bring the remote's new commits into the note's branch, or change nothing. */
+export function gitPull(path: string): Promise<void> {
+  return invoke("git_pull", { path });
+}
+
 /** Push the note's branch to its remote. */
 export function gitPush(path: string): Promise<void> {
   return invoke("git_push", { path });

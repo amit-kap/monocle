@@ -254,6 +254,18 @@ async fn git_push(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn git_fetch(path: String) -> Result<(), String> {
+    off_thread(move || git::fetch(Path::new(&path))).await
+}
+
+/// Pull the branch. The files it changes are git's, not an outside edit the
+/// user made, but the UI reloads the note itself, so no notice is needed.
+#[tauri::command]
+async fn git_pull(path: String) -> Result<(), String> {
+    off_thread(move || git::pull(Path::new(&path))).await
+}
+
+#[tauri::command]
 fn stop_watch(state: tauri::State<WatchState>) {
     *state.0.lock().unwrap() = None;
 }
@@ -316,7 +328,9 @@ pub fn run() {
             git_dirty,
             git_commit,
             git_discard,
-            git_push
+            git_push,
+            git_fetch,
+            git_pull
         ])
         .on_menu_event(menu::on_event)
         .setup(|app| {

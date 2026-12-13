@@ -5,7 +5,7 @@
 /** The error Rust gives a note in a repository on a Mac without git. */
 export const GIT_MISSING = "git-missing";
 
-export type GitAction = "commit" | "push" | "discard";
+export type GitAction = "commit" | "push" | "pull" | "discard";
 
 /** "GitHub" for `github.com`, the host itself for others, or "The remote". */
 export function remoteName(host: string | null | undefined): string {
@@ -34,14 +34,28 @@ export function gitWarning(
   if (/Please tell me who you are|Author identity unknown|empty ident name|unable to auto-detect email/i.test(text)) {
     return "Git needs your name and email to commit. Set them once in Terminal.";
   }
+  if (action === "pull") {
+    if (/would be overwritten|You have unstaged changes|commit or stash|Please commit your changes/i.test(text)) {
+      return "Commit or discard your changes first, then pull.";
+    }
+    if (/CONFLICT|could not apply|Not possible to fast-forward|diverging/i.test(text)) {
+      return `Your commits and ${remote}'s change the same lines. Pull in Terminal to combine them.`;
+    }
+    if (/no tracking information/i.test(text)) {
+      return `This branch isn't on ${remote === "The remote" ? "the remote" : remote} yet. Push it first.`;
+    }
+  }
   if (/\[rejected\]|fetch first|non-fast-forward|Updates were rejected/i.test(text)) {
-    return `${remote} has newer commits. Pull them in Terminal, then push.`;
+    return `${remote} has newer commits. Pull them first, then push.`;
   }
   if (/could not read Username|terminal prompts disabled|Authentication failed|Permission denied|Could not read from remote|Repository not found|Host key verification failed|returned error: 40[13]/i.test(text)) {
-    return `${remote} didn't accept the push. Push once from Terminal to save your login.`;
+    return action === "pull"
+      ? `${remote} didn't let Monocle pull. Pull once from Terminal to save your login.`
+      : `${remote} didn't accept the push. Push once from Terminal to save your login.`;
   }
   if (/Could not resolve host|Network is unreachable|Connection refused|timed out|took too long/i.test(text)) {
-    return `Can't reach ${remote === "The remote" ? "the remote" : remote}. Push again when you're online.`;
+    const verb = action === "pull" ? "Pull" : "Push";
+    return `Can't reach ${remote === "The remote" ? "the remote" : remote}. ${verb} again when you're online.`;
   }
   const first = firstLine(text);
   return `Git couldn't ${action}${first ? `: ${first}` : "."}`;

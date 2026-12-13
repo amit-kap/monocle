@@ -24,6 +24,8 @@ vi.mock("../lib/fs", async (importOriginal) => {
     gitCommit: vi.fn(async () => {}),
     gitDiscard: vi.fn(async () => {}),
     gitPush: vi.fn(async () => {}),
+    gitFetch: vi.fn(async () => {}),
+    gitPull: vi.fn(async () => {}),
   };
 });
 
@@ -620,6 +622,7 @@ describe("notes git tracks", () => {
     branch: "main",
     remote: true,
     ahead: 0,
+    behind: 0,
     host: "github.com",
   };
 
@@ -715,7 +718,7 @@ describe("notes git tracks", () => {
     gitPush.mockRejectedValueOnce(" ! [rejected]        main -> main (fetch first)");
     await useStore.getState().pushNote();
     expect(useStore.getState().gitWarning?.text).toBe(
-      "GitHub has newer commits. Pull them in Terminal, then push.",
+      "GitHub has newer commits. Pull them first, then push.",
     );
     await useStore.getState().refreshGit();
     expect(useStore.getState().gitWarning).not.toBeNull();
@@ -761,6 +764,31 @@ describe("notes git tracks", () => {
     expect(gitDirty).toHaveBeenLastCalledWith(["/notes", "/notes/app"]);
     expect(useStore.getState().gitDirty.has("/notes/A.md")).toBe(true);
     gitDirty.mockResolvedValue([]);
+  });
+
+  it("saves, pulls, reloads the note and reads git again", async () => {
+    const gitPull = vi.mocked(fs.gitPull);
+    gitPull.mockClear();
+    setBufferSerializer(() => "one\nmine\n");
+    useStore.getState().markDirty();
+    readNote.mockResolvedValue("one\nmine\nagent\n");
+    gitNote.mockResolvedValue({ ...committed, head: "one\nmine\nagent\n", behind: 0 });
+    await useStore.getState().pullNote();
+    expect(writeNote).toHaveBeenCalledWith("/notes/A.md", "one\nmine\n");
+    expect(gitPull).toHaveBeenCalledWith("/notes/A.md");
+    const state = useStore.getState();
+    expect(state.activeContent).toBe("one\nmine\nagent\n");
+    expect(state.git?.behind).toBe(0);
+    expect(state.gitBusy).toBeNull();
+  });
+
+  it("says why a pull changed nothing", async () => {
+    vi.mocked(fs.gitPull).mockRejectedValueOnce(
+      "error: Your local changes to the following files would be overwritten by merge:",
+    );
+    await useStore.getState().pullNote();
+    expect(useStore.getState().gitWarning?.text).toBe("Commit or discard your changes first, then pull.");
+    expect(useStore.getState().error).toBeNull();
   });
 
   it("pushes and reads the new count", async () => {

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.
 
 ## 1.1 (2026-12-13)
 - **T13** `ux` Git warning in the status bar: when git can't commit or push, a warning triangle takes the branch's place and its tooltip says why and how to fix it; Monocle never triggers Apple's install prompt.

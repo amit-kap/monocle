@@ -49,6 +49,8 @@ export type GitNote = {
   remote: boolean;
   /** Commits on this branch that the remote does not have yet. */
   ahead: number;
+  /** Commits on the remote this branch does not have yet, as of the last fetch. */
+  behind: number;
   /** The first remote's host (`github.com`), to name it in messages. */
   host: string | null;
 };

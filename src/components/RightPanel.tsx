@@ -512,6 +512,7 @@ function GitChanges() {
   const discardNote = useStore((s) => s.discardNote);
   const discardGitHunk = useStore((s) => s.discardGitHunk);
   const pushNote = useStore((s) => s.pushNote);
+  const pullNote = useStore((s) => s.pullNote);
   const hunks = useHunks();
   const [message, setMessage] = useState("");
   const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set());
@@ -524,6 +525,7 @@ function GitChanges() {
   const isNew = git.head === null;
   const canCommit = changed && message.trim() !== "" && busy === null;
   const canPush = git.remote && git.ahead > 0;
+  const canPull = git.remote && git.behind > 0;
 
   async function commit() {
     if (!canCommit) return;
@@ -575,7 +577,7 @@ function GitChanges() {
         ))}
       </div>
 
-      {(changed || canPush) && (
+      {(changed || canPush || canPull) && (
         <div
           data-changes-footer
           className="flex shrink-0 flex-col gap-2 border-t border-[var(--border)] px-5 py-3"
@@ -609,6 +611,17 @@ function GitChanges() {
               </button>
             )}
             <div className="flex-1" />
+            {canPull && (
+              <button
+                type="button"
+                data-pull
+                disabled={busy !== null}
+                onClick={() => void pullNote()}
+                className={ACTION_BTN}
+              >
+                {busy === "pull" ? "Pulling…" : `Pull (${git.behind})`}
+              </button>
+            )}
             {canPush && (
               <button
                 type="button"

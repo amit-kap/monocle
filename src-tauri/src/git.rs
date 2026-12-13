@@ -14,8 +14,11 @@ use serde::Serialize;
 /// PATH, so Homebrew's git would otherwise never be found.
 const EXTRA_PATH: &str = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
 
-/// A push that hears nothing back for this long is stopped.
+/// A push or pull that hears nothing back for this long is stopped.
 const PUSH_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// A fetch runs in the background, so it gives up sooner.
+const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The error a note in a repository gets when this Mac has no git. The UI
 /// matches on it.
@@ -39,6 +42,9 @@ pub struct GitNote {
     pub remote: bool,
     /// Commits on this branch that are not on the remote yet.
     pub ahead: u32,
+    /// Commits on the remote that this branch does not have yet, as of the
+    /// last fetch.
+    pub behind: u32,
     /// The first remote's host (`github.com`), to name it in messages.
     pub host: Option<String>,
 }
@@ -114,6 +120,9 @@ fn git(root: &Path) -> Result<Command, String> {
         // Reading must not take locks an agent's git is waiting on.
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("LC_ALL", "C")
+        // Nothing may wait on an editor: there is no one to close it.
+        .env("GIT_EDITOR", ":")
+        .env("GIT_MERGE_AUTOEDIT", "no")
         .stdin(Stdio::null());
     if std::env::var_os("GIT_SSH_COMMAND").is_none() {
         cmd.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
@@ -203,12 +212,17 @@ pub fn note(path: &Path) -> Result<Option<GitNote>, String> {
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(0)
     };
+    let behind = run_ok(&root, &["rev-list", "--count", "HEAD..@{upstream}"])
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(0);
     Ok(Some(GitNote {
         root: root.to_string_lossy().into_owned(),
         head,
         branch,
         remote,
         ahead,
+        behind,
         host,
     }))
 }
@@ -313,8 +327,14 @@ pub fn push(path: &Path) -> Result<(), String> {
             .ok_or("This repository has no remote to push to")?;
         vec!["push".into(), "--set-upstream".into(), remote, "HEAD".into()]
     };
-    let mut child = git(&root)?
-        .args(&args)
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    run_timed(&root, &args, PUSH_TIMEOUT, "Push")
+}
+
+/// Run git that talks to a remote, stopping it after `limit`.
+fn run_timed(root: &Path, args: &[&str], limit: Duration, what: &str) -> Result<(), String> {
+    let mut child = git(root)?
+        .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -323,9 +343,9 @@ pub fn push(path: &Path) -> Result<(), String> {
     loop {
         match child.try_wait().map_err(|e| e.to_string())? {
             Some(_) => break,
-            None if start.elapsed() > PUSH_TIMEOUT => {
+            None if start.elapsed() > limit => {
                 let _ = child.kill();
-                return Err("Push took too long and was stopped".into());
+                return Err(format!("{what} took too long and was stopped"));
             }
             None => std::thread::sleep(Duration::from_millis(100)),
         }
@@ -336,6 +356,46 @@ pub fn push(path: &Path) -> Result<(), String> {
     } else {
         Err(message(&out))
     }
+}
+
+/// Bring the remote's commits for this branch up to date, so `behind` counts
+/// them. Nothing in the working folder changes.
+pub fn fetch(path: &Path) -> Result<(), String> {
+    let (root, _) = tracked_root(path).ok_or("This note is not in a git repository")?;
+    run_timed(&root, &["fetch", "--quiet"], FETCH_TIMEOUT, "Fetch")
+}
+
+/// Bring the remote's new commits into this branch, never leaving the
+/// repository half-merged. With no commits of our own it only fast-forwards,
+/// which works around uncommitted changes the commits don't touch. With commits
+/// on both sides ours are replayed on top; if they clash, everything is put
+/// back as it was and git's message says why.
+pub fn pull(path: &Path) -> Result<(), String> {
+    let (root, _) = tracked_root(path).ok_or("This note is not in a git repository")?;
+    run_ok(&root, &["rev-parse", "--abbrev-ref", "@{upstream}"])
+        .map_err(|_| "There is no tracking information for the current branch.".to_string())?;
+    let ahead: u32 = run_ok(&root, &["rev-list", "--count", "@{upstream}..HEAD"])?
+        .trim()
+        .parse()
+        .unwrap_or(0);
+    let args: &[&str] = if ahead == 0 {
+        &["pull", "--quiet", "--ff-only"]
+    } else {
+        &["pull", "--quiet", "--rebase", "--no-autostash"]
+    };
+    let result = run_timed(&root, args, PUSH_TIMEOUT, "Pull");
+    if result.is_err() && rebasing(&root) {
+        let _ = run(&root, &["rebase", "--abort"]);
+    }
+    result
+}
+
+/// Whether a rebase stopped half-way in this repository.
+fn rebasing(root: &Path) -> bool {
+    run_ok(root, &["rev-parse", "--git-path", "rebase-merge"])
+        .into_iter()
+        .chain(run_ok(root, &["rev-parse", "--git-path", "rebase-apply"]))
+        .any(|p| root.join(p.trim()).exists())
 }
 
 /// Whether a changed path inside `.git` can change what the Changes pane shows:
@@ -518,6 +578,97 @@ mod tests {
     fn parses_renames_and_skips_deleted_notes() {
         let status = "R  new.md\0old.md\0 M a b.md\0 D gone.md\0?? x.md\0";
         assert_eq!(parse_status(status), vec!["new.md", "a b.md", "x.md"]);
+    }
+
+    /// A bare remote, our clone of it with one committed note, and a second
+    /// clone standing in for an agent on another machine.
+    fn two_clones(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+        let remote = scratch(&format!("{name}-remote"));
+        run_ok(&remote, &["init", "-q", "--bare", "-b", "main"]).unwrap();
+        let ours = repo(&format!("{name}-ours"));
+        run_ok(&ours, &["remote", "add", "origin", &remote.to_string_lossy()]).unwrap();
+        fs::write(ours.join("a.md"), "one\ntwo\nthree\n").unwrap();
+        commit(&ours.join("a.md"), "Add a").unwrap();
+        push(&ours.join("a.md")).unwrap();
+        let theirs = scratch(&format!("{name}-theirs"));
+        fs::remove_dir_all(&theirs).unwrap();
+        run_ok(&remote, &["clone", "-q", &remote.to_string_lossy(), &theirs.to_string_lossy()]).unwrap();
+        for args in [vec!["config", "user.name", "Agent"], vec!["config", "user.email", "agent@example.com"]] {
+            run_ok(&theirs, &args).unwrap();
+        }
+        (remote, ours, theirs)
+    }
+
+    fn agent_commits(theirs: &Path, name: &str, text: &str) {
+        fs::write(theirs.join(name), text).unwrap();
+        run_ok(theirs, &["add", "."]).unwrap();
+        run_ok(theirs, &["commit", "-q", "-m", "Agent edit"]).unwrap();
+        run_ok(theirs, &["push", "-q"]).unwrap();
+    }
+
+    fn clean_up(dirs: &[&PathBuf]) {
+        for d in dirs {
+            let _ = fs::remove_dir_all(d);
+        }
+    }
+
+    #[test]
+    fn fetch_counts_what_the_remote_has_and_pull_brings_it_in() {
+        let (remote, ours, theirs) = two_clones("pull");
+        let a = ours.join("a.md");
+        agent_commits(&theirs, "a.md", "one\nTWO\nthree\n");
+        assert_eq!(note(&a).unwrap().unwrap().behind, 0);
+        fetch(&a).unwrap();
+        assert_eq!(note(&a).unwrap().unwrap().behind, 1);
+        // Uncommitted work elsewhere does not stop a fast-forward.
+        fs::write(ours.join("draft.md"), "mine\n").unwrap();
+        pull(&a).unwrap();
+        assert_eq!(fs::read_to_string(&a).unwrap(), "one\nTWO\nthree\n");
+        assert_eq!(note(&a).unwrap().unwrap().behind, 0);
+        clean_up(&[&remote, &ours, &theirs]);
+    }
+
+    #[test]
+    fn pull_replays_our_commits_on_top_of_theirs() {
+        let (remote, ours, theirs) = two_clones("rebase");
+        agent_commits(&theirs, "b.md", "agent note\n");
+        let a = ours.join("a.md");
+        fs::write(&a, "one\ntwo\nthree\nfour\n").unwrap();
+        commit(&a, "Add four").unwrap();
+        fetch(&a).unwrap();
+        pull(&a).unwrap();
+        assert!(ours.join("b.md").exists());
+        assert_eq!(fs::read_to_string(&a).unwrap(), "one\ntwo\nthree\nfour\n");
+        let fresh = note(&a).unwrap().unwrap();
+        assert_eq!((fresh.ahead, fresh.behind), (1, 0));
+        clean_up(&[&remote, &ours, &theirs]);
+    }
+
+    #[test]
+    fn a_clashing_pull_puts_everything_back() {
+        let (remote, ours, theirs) = two_clones("clash");
+        agent_commits(&theirs, "a.md", "one\nAGENT\nthree\n");
+        let a = ours.join("a.md");
+        fs::write(&a, "one\nMINE\nthree\n").unwrap();
+        commit(&a, "Mine").unwrap();
+        let err = pull(&a).unwrap_err();
+        assert!(err.contains("CONFLICT") || err.contains("could not apply"), "{err}");
+        assert!(!rebasing(&ours));
+        assert_eq!(fs::read_to_string(&a).unwrap(), "one\nMINE\nthree\n");
+        assert_eq!(run_ok(&ours, &["status", "--porcelain"]).unwrap(), "");
+        clean_up(&[&remote, &ours, &theirs]);
+    }
+
+    #[test]
+    fn a_pull_that_would_overwrite_uncommitted_work_is_refused() {
+        let (remote, ours, theirs) = two_clones("dirty");
+        agent_commits(&theirs, "a.md", "one\nAGENT\nthree\n");
+        let a = ours.join("a.md");
+        fs::write(&a, "one\nunsaved\nthree\n").unwrap();
+        let err = pull(&a).unwrap_err();
+        assert!(err.contains("would be overwritten"), "{err}");
+        assert_eq!(fs::read_to_string(&a).unwrap(), "one\nunsaved\nthree\n");
+        clean_up(&[&remote, &ours, &theirs]);
     }
 
     #[test]

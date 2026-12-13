@@ -1277,16 +1277,22 @@ describe("T8 git changes", () => {
   let ahead: number;
   let calls: [string, unknown][];
   let pushFails = "";
+  let behind = 0;
 
   beforeEach(() => {
     pushFails = "";
+    behind = 0;
     head = CLAUDE;
     ahead = 0;
     calls = [];
     invoke.mockImplementation(async (cmd: string, args?: unknown) => {
       calls.push([cmd, args]);
       if (cmd === "git_note")
-        return { root: ROOT, head, branch: "main", remote: true, ahead, host: "github.com" };
+        return { root: ROOT, head, branch: "main", remote: true, ahead, behind, host: "github.com" };
+      if (cmd === "git_pull") {
+        head = TEXTS[path] = CLAUDE.replace("Run tests.", "Run tests.\nAgent line.");
+        behind = 0;
+      }
       if (cmd === "git_push" && pushFails) throw new Error(pushFails);
       if (cmd === "git_in_repo") return (args as { paths: string[] }).paths.map(() => true);
       if (cmd === "git_dirty") return TEXTS[path] !== head ? [path] : [];
@@ -1381,6 +1387,21 @@ describe("T8 git changes", () => {
     await tick(30);
     expect(q("footer [data-git-warning]")).toBeNull();
     expect(q("footer [data-git-branch]")!.textContent).toBe("main");
+  });
+
+  it("shows Pull with the remote's new commits, and pulling reloads the note", async () => {
+    behind = 2;
+    await boot();
+    await openClaude();
+    click(q("[data-tab='changes']"));
+    await tick(30);
+    expect(q("[data-pull]")!.textContent).toBe("Pull (2)");
+    click(q("[data-pull]"));
+    await tick(30);
+    expect(calls).toContainEqual(["git_pull", { path }]);
+    expect(useStore.getState().diskText).toContain("Agent line.");
+    expect(q("[data-pull]")).toBeNull();
+    expect(q("[data-git-summary]")!.textContent).toBe("No changes since the last commit.");
   });
 
   it("clears on its own when a commit is made elsewhere", async () => {
