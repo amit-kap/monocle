@@ -148,6 +148,61 @@ pub fn in_repo(paths: &[String]) -> Vec<bool> {
         .collect()
 }
 
+/// Every note with uncommitted changes (staged, unstaged or never committed)
+/// in the repositories that hold `paths`. Each path may be a repository's top
+/// folder or any folder inside one; ignored notes are left out.
+pub fn dirty(paths: &[String]) -> Vec<String> {
+    let mut roots: Vec<PathBuf> = paths
+        .iter()
+        .filter_map(|p| repo_root(Path::new(p)))
+        .collect();
+    roots.sort();
+    roots.dedup();
+    let mut out = Vec::new();
+    for root in roots {
+        let Ok(status) = run_ok(
+            &root,
+            &[
+                "status",
+                "--porcelain=v1",
+                "-z",
+                "--untracked-files=all",
+                "--",
+                ":(icase)*.md",
+                ":(icase)*.markdown",
+            ],
+        ) else {
+            continue;
+        };
+        out.extend(parse_status(&status).into_iter().map(|rel| {
+            root.join(rel).to_string_lossy().into_owned()
+        }));
+    }
+    out
+}
+
+/// The paths in `git status --porcelain=v1 -z` output. A rename or copy is
+/// followed by its old path, which is skipped; a deleted note is left out.
+fn parse_status(status: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut entries = status.split('\0').filter(|e| !e.is_empty());
+    while let Some(entry) = entries.next() {
+        if entry.len() < 4 {
+            continue;
+        }
+        let (code, path) = entry.split_at(3);
+        let code = code.as_bytes();
+        if code[0] == b'R' || code[0] == b'C' {
+            entries.next();
+        }
+        if code[0] == b'D' || code[1] == b'D' {
+            continue;
+        }
+        out.push(path.to_string());
+    }
+    out
+}
+
 /// Commit this one note, whatever else is staged. Other staged files stay staged.
 pub fn commit(path: &Path, message: &str) -> Result<(), String> {
     let message = message.trim();
@@ -339,6 +394,39 @@ mod tests {
 
         fs::remove_dir_all(&dir).unwrap();
         fs::remove_dir_all(&remote).unwrap();
+    }
+
+    #[test]
+    fn lists_uncommitted_notes_only() {
+        let dir = repo("dirty");
+        fs::create_dir_all(dir.join("docs")).unwrap();
+        fs::write(dir.join(".gitignore"), "skip.md\n").unwrap();
+        for (name, text) in [("a.md", "a\n"), ("docs/b.md", "b\n"), ("code.rs", "x\n")] {
+            fs::write(dir.join(name), text).unwrap();
+        }
+        run_ok(&dir, &["add", "."]).unwrap();
+        run_ok(&dir, &["commit", "-q", "-m", "init"]).unwrap();
+        let place = dir.join("docs").to_string_lossy().into_owned();
+        assert!(dirty(&[place.clone()]).is_empty());
+
+        fs::write(dir.join("docs/b.md"), "edited\n").unwrap();
+        fs::write(dir.join("New Note.MD"), "new\n").unwrap();
+        fs::write(dir.join("skip.md"), "ignored\n").unwrap();
+        fs::write(dir.join("code.rs"), "changed\n").unwrap();
+        let mut found = dirty(&[place, dir.to_string_lossy().into_owned()]);
+        found.sort();
+        let root = dir.to_string_lossy();
+        assert_eq!(found, vec![format!("{root}/New Note.MD"), format!("{root}/docs/b.md")]);
+
+        commit(&dir.join("docs/b.md"), "Edit b").unwrap();
+        assert_eq!(dirty(&[root.to_string()]), vec![format!("{root}/New Note.MD")]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn parses_renames_and_skips_deleted_notes() {
+        let status = "R  new.md\0old.md\0 M a b.md\0 D gone.md\0?? x.md\0";
+        assert_eq!(parse_status(status), vec!["new.md", "a b.md", "x.md"]);
     }
 
     #[test]

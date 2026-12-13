@@ -7,6 +7,8 @@ export type TreeNode = {
   size?: number;
   /** Folders: whether a note sits inside, at any depth. Folders without are dimmed. */
   hasNotes?: boolean;
+  /** Folders: the top of a git repository. */
+  repo?: boolean;
   /** Top-level rows only: a Place, one of the folders the sidebar is built from. */
   place?: boolean;
   /** Places: the parent folder, shown when two Places share a name. */

@@ -229,6 +229,11 @@ export function gitInRepo(paths: string[]): Promise<boolean[]> {
   return invoke<boolean[]>("git_in_repo", { paths });
 }
 
+/** Notes with uncommitted changes in the repositories holding these folders. */
+export function gitDirty(paths: string[]): Promise<string[]> {
+  return invoke<string[]>("git_dirty", { paths });
+}
+
 /** Commit this one note; other staged files are left as they are. */
 export function gitCommit(path: string, message: string): Promise<void> {
   return invoke("git_commit", { path, message });

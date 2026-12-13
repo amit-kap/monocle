@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T11** `ux` **Tree dot for uncommitted git notes**
-
-  Since T8, a note in a git repository gets no dot in the file tree when an agent edits it: only the Changes tab shows the edit. A dot on every note with uncommitted changes would show at a glance what is waiting to be committed.
-
-  Done when: a note with uncommitted changes shows a dot in the tree, and the dot goes when the note is committed or discarded.
-
 ---
 
 ## Needs input

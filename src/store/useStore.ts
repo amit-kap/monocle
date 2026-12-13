@@ -250,6 +250,8 @@ type State = {
   changes: Record<string, ChangeNotice>;
   /** What git knows about the open note, or null when it is not in a repository. */
   git: GitNote | null;
+  /** Notes in a git repository with uncommitted changes, for the tree's dot. */
+  gitDirty: Set<string>;
   /** The git action running now, so its buttons wait. */
   gitBusy: "commit" | "discard" | "push" | null;
   headingRequest: HeadingRequest;
@@ -322,6 +324,8 @@ type State = {
   keepHunk: (path: string, index: number) => void;
   /** Undo one hunk of an outside edit on disk; the rest stay under review. */
   revertHunk: (path: string, index: number) => Promise<void>;
+  /** Ask git again which notes under the Places have uncommitted changes. */
+  refreshGitDirty: () => Promise<void>;
   /** Read again what git knows about the open note. */
   refreshGit: () => Promise<void>;
   /** A commit, checkout or push moved HEAD in these repositories. */
@@ -427,6 +431,20 @@ function isWithin(path: string | null, dir: string): boolean {
 function noteLabel(path: string | null): string | null {
   if (!path) return null;
   return path.split(/[\\/]/).pop() || null;
+}
+
+// The git status ask in flight, and whether another was asked for meanwhile.
+let dirtyRun: Promise<void> | null = null;
+let dirtyAgain = false;
+
+/** Folders in the tree that are the top of a git repository. */
+function repoFolders(nodes: TreeNode[], out: string[] = []): string[] {
+  for (const node of nodes) {
+    if (node.kind !== "dir") continue;
+    if (node.repo) out.push(node.path);
+    if (node.children) repoFolders(node.children, out);
+  }
+  return out;
 }
 
 // What each note held the last time we read or wrote it, so an outside edit to
@@ -560,6 +578,7 @@ export const useStore = create<State>((set, get) => ({
   diskText: "",
   changes: {},
   git: null,
+  gitDirty: new Set<string>(),
   gitBusy: null,
   headingRequest: { line: 0, index: 0, n: 0 },
   ...(() => {
@@ -1157,6 +1176,8 @@ export const useStore = create<State>((set, get) => ({
       await fs.writeNote(activePath, markdown);
       lastSeen.set(activePath, markdown);
       set({ status: "saved", error: null, diskText: markdown });
+      // Our own saves never reach the watcher, so the tree's dot is asked here.
+      if (get().git) void get().refreshGitDirty();
     } catch (error) {
       set({ status: "error", error: String(error) });
     }
@@ -1196,6 +1217,7 @@ export const useStore = create<State>((set, get) => ({
       // No git to ask: every note is a plain note.
     }
     const tracked = new Set(notes.filter((_, i) => inGit[i]));
+    if (tracked.size > 0) void get().refreshGitDirty();
 
     for (const path of notes) {
       let text: string;
@@ -1363,6 +1385,36 @@ export const useStore = create<State>((set, get) => ({
     }
   },
 
+  refreshGitDirty: async () => {
+    // One ask at a time; asks that arrive meanwhile fold into one more.
+    if (dirtyRun) {
+      dirtyAgain = true;
+      return dirtyRun;
+    }
+    dirtyRun = (async () => {
+      do {
+        dirtyAgain = false;
+        const { places, tree } = get();
+        const folders = [...places, ...repoFolders(tree)];
+        let found: string[] = [];
+        try {
+          const answer = await fs.gitDirty(folders);
+          if (Array.isArray(answer)) found = answer;
+        } catch {
+          // No git to ask: no note shows as uncommitted.
+        }
+        const now = get().gitDirty;
+        const same = found.length === now.size && found.every((p) => now.has(p));
+        if (!same) set({ gitDirty: new Set(found) });
+      } while (dirtyAgain);
+    })();
+    try {
+      await dirtyRun;
+    } finally {
+      dirtyRun = null;
+    }
+  },
+
   refreshGit: async () => {
     const path = get().activePath;
     if (!path) {
@@ -1382,6 +1434,7 @@ export const useStore = create<State>((set, get) => ({
   handleGitChange: async (roots) => {
     const { git } = get();
     if (git && roots.includes(git.root)) await get().refreshGit();
+    await get().refreshGitDirty();
   },
 
   commitNote: async (message) => {
@@ -1394,6 +1447,7 @@ export const useStore = create<State>((set, get) => ({
       if (!(await settleEdits())) return false;
       await fs.gitCommit(activePath, message);
       await get().refreshGit();
+      void get().refreshGitDirty();
       return true;
     } catch (error) {
       set({ error: String(error) });
@@ -1416,6 +1470,7 @@ export const useStore = create<State>((set, get) => ({
     set({ gitBusy: "discard" });
     try {
       await fs.gitDiscard(activePath);
+      void get().refreshGitDirty();
       const text = await fs.readNote(activePath);
       lastSeen.set(activePath, text);
       const rest = { ...get().changes };
@@ -1448,6 +1503,7 @@ export const useStore = create<State>((set, get) => ({
     try {
       await fs.writeNote(activePath, text);
       lastSeen.set(activePath, text);
+      void get().refreshGitDirty();
       set({
         activeContent: text,
         diskText: text,
@@ -1512,4 +1568,10 @@ useStore.subscribe((state, prev) => {
   if (state.tabs !== prev.tabs || state.activeTab !== prev.activeTab) {
     storeTabs(state.tabs, state.activeTab);
   }
+});
+
+// The tree is rescanned whenever files change on disk (an agent's edit among
+// them), so each new tree asks git which notes are uncommitted.
+useStore.subscribe((state, prev) => {
+  if (state.tree !== prev.tree) void useStore.getState().refreshGitDirty();
 });

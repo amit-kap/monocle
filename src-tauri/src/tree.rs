@@ -78,6 +78,9 @@ pub struct Node {
     pub size: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_notes: Option<bool>,
+    /// Folders: set when the folder is the top of a git repository.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo: Option<bool>,
 }
 
 pub fn is_markdown(name: &str) -> bool {
@@ -138,6 +141,7 @@ pub fn scan(dir: &str, show_hidden: bool) -> Result<Vec<Node>, String> {
                 continue;
             }
             let children = scan(&path, show_hidden).unwrap_or_default();
+            let repo = Path::new(&path).join(".git").exists().then_some(true);
             let has_notes = children
                 .iter()
                 .any(|c| c.kind == "file" || c.has_notes == Some(true));
@@ -148,6 +152,7 @@ pub fn scan(dir: &str, show_hidden: bool) -> Result<Vec<Node>, String> {
                 children: Some(children),
                 size: None,
                 has_notes: Some(has_notes),
+                repo,
             });
         } else if kind.is_file() && is_markdown(&name) {
             if name.starts_with('.') && !show_hidden {
@@ -161,6 +166,7 @@ pub fn scan(dir: &str, show_hidden: bool) -> Result<Vec<Node>, String> {
                 children: None,
                 size,
                 has_notes: None,
+                repo: None,
             });
         }
     }

@@ -20,6 +20,7 @@ vi.mock("../lib/fs", async (importOriginal) => {
     renameDirectory: vi.fn(async () => "/notes/papers"),
     gitNote: vi.fn(async () => null),
     gitInRepo: vi.fn(async (paths: string[]) => paths.map(() => false)),
+    gitDirty: vi.fn(async () => []),
     gitCommit: vi.fn(async () => {}),
     gitDiscard: vi.fn(async () => {}),
     gitPush: vi.fn(async () => {}),
@@ -707,6 +708,32 @@ describe("notes git tracks", () => {
     writeNote.mockClear();
     await useStore.getState().discardGitHunk(0);
     expect(writeNote).toHaveBeenCalledWith("/notes/A.md", "one\ntwo\nthree\n");
+  });
+
+  it("asks git about every Place and every repository in the tree", async () => {
+    const gitDirty = vi.mocked(fs.gitDirty);
+    gitDirty.mockClear();
+    // Setting the tree asks too, so every ask answers the same.
+    gitDirty.mockResolvedValue(["/notes/A.md"]);
+    useStore.setState({
+      places: ["/notes"],
+      tree: [
+        {
+          name: "notes",
+          path: "/notes",
+          kind: "dir",
+          place: true,
+          children: [
+            { name: "app", path: "/notes/app", kind: "dir", repo: true, children: [] },
+            { name: "A.md", path: "/notes/A.md", kind: "file" },
+          ],
+        },
+      ],
+    });
+    await useStore.getState().refreshGitDirty();
+    expect(gitDirty).toHaveBeenLastCalledWith(["/notes", "/notes/app"]);
+    expect(useStore.getState().gitDirty.has("/notes/A.md")).toBe(true);
+    gitDirty.mockResolvedValue([]);
   });
 
   it("pushes and reads the new count", async () => {

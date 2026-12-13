@@ -1286,6 +1286,7 @@ describe("T8 git changes", () => {
       if (cmd === "git_note")
         return { root: ROOT, head, branch: "main", remote: true, ahead };
       if (cmd === "git_in_repo") return (args as { paths: string[] }).paths.map(() => true);
+      if (cmd === "git_dirty") return TEXTS[path] !== head ? [path] : [];
       if (cmd === "git_commit") {
         head = TEXTS[path];
         ahead += 1;
@@ -1310,13 +1311,18 @@ describe("T8 git changes", () => {
     expect(q("[data-git-summary]")!.textContent).toBe("No changes since the last commit.");
     expect(q("[data-changes-footer]")).toBeNull();
 
-    // An agent edits the note: no tree dot or notice, git shows it.
+    expect(row(path)!.querySelector("[data-changed-dot]")).toBeNull();
+
+    // An agent edits the note: no notice, git shows it, and the tree dot says
+    // it is uncommitted.
     TEXTS[path] = CLAUDE.replace("Run tests.", "Run all tests.");
     await act(async () => {
       await useStore.getState().handleFsChange([path]);
     });
     await tick(30);
-    expect(row(path)!.querySelector("[data-changed-dot]")).toBeNull();
+    expect(row(path)!.querySelector("[data-changed-dot]")!.getAttribute("title")).toBe(
+      "Uncommitted changes",
+    );
     expect(q("[data-change-notice]")).toBeNull();
     expect(q("[data-git-changes]")!.textContent).toContain("main");
     expect(qa("[data-diff-line='add']").map((l) => l.textContent)).toEqual(["+ Run all tests."]);
@@ -1333,6 +1339,7 @@ describe("T8 git changes", () => {
     await tick(30);
     expect(calls).toContainEqual(["git_commit", { path, message: "Run all tests" }]);
     expect(q("[data-git-summary]")!.textContent).toBe("No changes since the last commit.");
+    expect(row(path)!.querySelector("[data-changed-dot]")).toBeNull();
     expect(q("[data-push]")!.textContent).toBe("Push (1)");
 
     click(q("[data-push]"));

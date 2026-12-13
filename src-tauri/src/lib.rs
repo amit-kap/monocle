@@ -229,6 +229,12 @@ async fn git_in_repo(paths: Vec<String>) -> Result<Vec<bool>, String> {
     off_thread(move || Ok(git::in_repo(&paths))).await
 }
 
+/// Notes with uncommitted changes in the repositories holding these folders.
+#[tauri::command]
+async fn git_dirty(paths: Vec<String>) -> Result<Vec<String>, String> {
+    off_thread(move || Ok(git::dirty(&paths))).await
+}
+
 #[tauri::command]
 async fn git_commit(path: String, message: String) -> Result<(), String> {
     off_thread(move || git::commit(Path::new(&path), &message)).await
@@ -307,6 +313,7 @@ pub fn run() {
             scan_tree,
             git_note,
             git_in_repo,
+            git_dirty,
             git_commit,
             git_discard,
             git_push

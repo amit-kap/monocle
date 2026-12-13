@@ -61,6 +61,7 @@ function App() {
       // Git may have moved while the window was away (a repository above
       // every Place is not watched). It is one quick call, so always ask.
       void useStore.getState().refreshGit();
+      void useStore.getState().refreshGitDirty();
       if (Date.now() - last < 10_000) return;
       last = Date.now();
       void useStore.getState().refresh(true);

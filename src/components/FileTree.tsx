@@ -158,7 +158,9 @@ function Row({
   const isDir = node.kind === "dir";
   const target = renameTarget(node);
   const renaming = handlers.renamingPath === target;
-  const changed = !isDir && Boolean(handlers.changes[node.path]);
+  const outside = !isDir && Boolean(handlers.changes[node.path]);
+  const uncommitted = useStore((s) => !isDir && s.gitDirty.has(node.path));
+  const changed = outside || uncommitted;
   const tone = selected
     ? "bg-[var(--bg-active)] text-[var(--text)]"
     : `text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]${
@@ -261,7 +263,7 @@ function Row({
       {changed && !renaming && (
         <span
           className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]"
-          title="Changed on disk"
+          title={outside ? "Changed on disk" : "Uncommitted changes"}
           data-changed-dot
         />
       )}
