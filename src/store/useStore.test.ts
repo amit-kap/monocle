@@ -18,6 +18,11 @@ vi.mock("../lib/fs", async (importOriginal) => {
     startWatch: vi.fn(async () => {}),
     renameNoteFile: vi.fn(async () => "/notes/Renamed.md"),
     renameDirectory: vi.fn(async () => "/notes/papers"),
+    gitNote: vi.fn(async () => null),
+    gitInRepo: vi.fn(async (paths: string[]) => paths.map(() => false)),
+    gitCommit: vi.fn(async () => {}),
+    gitDiscard: vi.fn(async () => {}),
+    gitPush: vi.fn(async () => {}),
   };
 });
 
@@ -563,6 +568,117 @@ describe("changes made outside the app", () => {
       expect(writeNote).not.toHaveBeenCalled();
       expect(useStore.getState().changes["/notes/A.md"]?.before).toBe(before);
     });
+  });
+});
+
+describe("notes git tracks", () => {
+  const readNote = vi.mocked(fs.readNote);
+  const gitNote = vi.mocked(fs.gitNote);
+  const gitInRepo = vi.mocked(fs.gitInRepo);
+  const gitCommit = vi.mocked(fs.gitCommit);
+  const gitPush = vi.mocked(fs.gitPush);
+  const committed = {
+    path: "/notes/A.md",
+    root: "/notes",
+    head: "one\ntwo\n",
+    branch: "main",
+    remote: true,
+    ahead: 0,
+  };
+
+  beforeEach(async () => {
+    resetStore();
+    readNote.mockReset();
+    readNote.mockResolvedValue("one\ntwo\n");
+    gitNote.mockReset();
+    gitNote.mockResolvedValue(committed);
+    gitInRepo.mockReset();
+    gitInRepo.mockImplementation(async (paths) => paths.map(() => true));
+    gitCommit.mockClear();
+    gitPush.mockClear();
+    useStore.setState({ changes: {}, git: null, gitBusy: null });
+    await useStore.getState().openNote("/notes/A.md");
+    await useStore.getState().refreshGit();
+  });
+
+  afterEach(() => {
+    readNote.mockReset();
+    readNote.mockImplementation(async () => "original");
+    gitNote.mockReset();
+    gitNote.mockResolvedValue(null);
+    gitInRepo.mockReset();
+    gitInRepo.mockImplementation(async (paths) => paths.map(() => false));
+  });
+
+  it("reads what git knows about the open note", () => {
+    expect(useStore.getState().git).toMatchObject({ root: "/notes", branch: "main" });
+  });
+
+  it("shows an outside edit to the open note without a notice: git shows it", async () => {
+    readNote.mockResolvedValue("one\nTWO\n");
+    await useStore.getState().handleFsChange(["/notes/A.md"]);
+    const state = useStore.getState();
+    expect(state.diskText).toBe("one\nTWO\n");
+    expect(state.changes["/notes/A.md"]).toBeUndefined();
+  });
+
+  it("still asks when an outside edit meets unsaved edits", async () => {
+    useStore.getState().markDirty();
+    readNote.mockResolvedValue("one\nTWO\n");
+    await useStore.getState().handleFsChange(["/notes/A.md"]);
+    expect(useStore.getState().changes["/notes/A.md"]).toBeDefined();
+  });
+
+  it("gives a tracked note that is not open no notice", async () => {
+    readNote.mockResolvedValue("b\n");
+    await useStore.getState().handleFsChange(["/notes/B.md"]);
+    expect(useStore.getState().changes["/notes/B.md"]).toBeUndefined();
+  });
+
+  it("asks git again when HEAD moves in the note's repository, and only then", async () => {
+    gitNote.mockClear();
+    await useStore.getState().handleGitChange(["/elsewhere"]);
+    expect(gitNote).not.toHaveBeenCalled();
+    gitNote.mockResolvedValue({ ...committed, ahead: 1 });
+    await useStore.getState().handleGitChange(["/notes"]);
+    expect(useStore.getState().git?.ahead).toBe(1);
+  });
+
+  it("saves unsaved edits, then commits the note alone", async () => {
+    setBufferSerializer(() => "one\nthree\n");
+    useStore.getState().markDirty();
+    gitNote.mockResolvedValue({ ...committed, head: "one\nthree\n", ahead: 1 });
+    const done = await useStore.getState().commitNote("Edit A");
+    expect(done).toBe(true);
+    expect(writeNote).toHaveBeenCalledWith("/notes/A.md", "one\nthree\n");
+    expect(gitCommit).toHaveBeenCalledWith("/notes/A.md", "Edit A");
+    expect(useStore.getState().git?.head).toBe("one\nthree\n");
+    expect(useStore.getState().gitBusy).toBeNull();
+  });
+
+  it("never commits without a message", async () => {
+    expect(await useStore.getState().commitNote("   ")).toBe(false);
+    expect(gitCommit).not.toHaveBeenCalled();
+  });
+
+  it("shows a failed commit as an error", async () => {
+    gitCommit.mockRejectedValueOnce("nothing to commit");
+    expect(await useStore.getState().commitNote("Edit A")).toBe(false);
+    expect(useStore.getState().error).toBe("nothing to commit");
+  });
+
+  it("discards one hunk back to the last commit", async () => {
+    useStore.setState({ diskText: "ONE\ntwo\nthree\n" });
+    writeNote.mockClear();
+    await useStore.getState().discardGitHunk(0);
+    expect(writeNote).toHaveBeenCalledWith("/notes/A.md", "one\ntwo\nthree\n");
+  });
+
+  it("pushes and reads the new count", async () => {
+    gitNote.mockResolvedValue({ ...committed, ahead: 0 });
+    await useStore.getState().pushNote();
+    expect(gitPush).toHaveBeenCalledWith("/notes/A.md");
+    expect(useStore.getState().git?.ahead).toBe(0);
   });
 });
 

@@ -2,7 +2,7 @@ import { exists, readTextFile, rename } from "@tauri-apps/plugin-fs";
 import { invoke } from "@tauri-apps/api/core";
 import { dirname, join } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { NoteFile, TreeNode } from "../types";
+import type { GitNote, NoteFile, TreeNode } from "../types";
 
 const MD_EXT = /\.(md|markdown)$/i;
 
@@ -216,6 +216,32 @@ export async function saveAsset(
 /** Watch every Place at once; one change event covers them all. */
 export function startWatch(roots: string[]): Promise<void> {
   return invoke("start_watch", { roots });
+}
+
+/** What git knows about a note, or null when it is not in a repository. */
+export async function gitNote(path: string): Promise<GitNote | null> {
+  const found = await invoke<Omit<GitNote, "path"> | null>("git_note", { path });
+  return found ? { ...found, path } : null;
+}
+
+/** For each path, whether git tracks it (in a repository and not ignored). */
+export function gitInRepo(paths: string[]): Promise<boolean[]> {
+  return invoke<boolean[]>("git_in_repo", { paths });
+}
+
+/** Commit this one note; other staged files are left as they are. */
+export function gitCommit(path: string, message: string): Promise<void> {
+  return invoke("git_commit", { path, message });
+}
+
+/** Put the note back to its last commit, on disk and in the index. */
+export function gitDiscard(path: string): Promise<void> {
+  return invoke("git_discard", { path });
+}
+
+/** Push the note's branch to its remote. */
+export function gitPush(path: string): Promise<void> {
+  return invoke("git_push", { path });
 }
 
 export function stopWatch(): Promise<void> {

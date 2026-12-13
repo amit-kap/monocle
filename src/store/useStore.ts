@@ -3,6 +3,7 @@ import { homeDir } from "@tauri-apps/api/path";
 import {
   RIGHT_TABS,
   type ChangeNotice,
+  type GitNote,
   type NoteFile,
   type RightTab,
   type SaveStatus,
@@ -245,8 +246,12 @@ type State = {
   liveText: string;
   /** What the open note's file held when we last read or wrote it. */
   diskText: string;
-  /** Outside edits not yet reviewed, by path. */
+  /** Outside edits not yet reviewed, by path. Notes git tracks get none: git shows their changes. */
   changes: Record<string, ChangeNotice>;
+  /** What git knows about the open note, or null when it is not in a repository. */
+  git: GitNote | null;
+  /** The git action running now, so its buttons wait. */
+  gitBusy: "commit" | "discard" | "push" | null;
   headingRequest: HeadingRequest;
   /** The open tabs, in strip order. There is always at least one. */
   tabs: Tab[];
@@ -317,6 +322,18 @@ type State = {
   keepHunk: (path: string, index: number) => void;
   /** Undo one hunk of an outside edit on disk; the rest stay under review. */
   revertHunk: (path: string, index: number) => Promise<void>;
+  /** Read again what git knows about the open note. */
+  refreshGit: () => Promise<void>;
+  /** A commit, checkout or push moved HEAD in these repositories. */
+  handleGitChange: (roots: string[]) => Promise<void>;
+  /** Save the open note, then commit it alone with `message`. */
+  /** Resolves true when the commit was made. */
+  commitNote: (message: string) => Promise<boolean>;
+  /** Put the open note back to its last commit, after asking. */
+  discardNote: () => Promise<void>;
+  /** Put one hunk of the open note back to its last commit. */
+  discardGitHunk: (index: number) => Promise<void>;
+  pushNote: () => Promise<void>;
 };
 
 function readRightTab(store: Storage): RightTab {
@@ -542,6 +559,8 @@ export const useStore = create<State>((set, get) => ({
   liveText: "",
   diskText: "",
   changes: {},
+  git: null,
+  gitBusy: null,
   headingRequest: { line: 0, index: 0, n: 0 },
   ...(() => {
     const tab = makeTab();
@@ -1166,9 +1185,17 @@ export const useStore = create<State>((set, get) => ({
     await get().refreshDirs(dirsToRescan(shown));
     const notices: Record<string, ChangeNotice> = {};
     let reload: { path: string; text: string } | null = null;
+    const notes = paths.filter((p) => /\.(md|markdown)$/i.test(p));
+    let inGit: boolean[] = notes.map(() => false);
+    try {
+      const answer = await fs.gitInRepo(notes);
+      if (Array.isArray(answer) && answer.length === notes.length) inGit = answer;
+    } catch {
+      // No git to ask: every note is a plain note.
+    }
+    const tracked = new Set(notes.filter((_, i) => inGit[i]));
 
-    for (const path of paths) {
-      if (!/\.(md|markdown)$/i.test(path)) continue;
+    for (const path of notes) {
       let text: string;
       try {
         text = await fs.readNote(path);
@@ -1178,6 +1205,13 @@ export const useStore = create<State>((set, get) => ({
       const state = get();
       if (path === state.activePath) {
         if (text === state.diskText) continue;
+        const busy = state.status === "dirty" || state.status === "saving";
+        // Git shows a tracked note's changes. A notice is left only when the
+        // outside edit meets unsaved edits, so the user picks which wins.
+        if (tracked.has(path) && !busy) {
+          reload = { path, text };
+          continue;
+        }
         notices[path] = { before: state.diskText, after: text, at: Date.now() };
         // Untouched in the editor: show the new text. With unsaved edits the
         // buffer stays, and the notice offers the choice.
@@ -1187,13 +1221,16 @@ export const useStore = create<State>((set, get) => ({
       } else {
         const before = lastSeen.get(path) ?? null;
         if (before === text) continue;
-        notices[path] = { before, after: text, at: Date.now() };
         lastSeen.set(path, text);
+        if (tracked.has(path)) continue;
+        notices[path] = { before, after: text, at: Date.now() };
       }
     }
 
-    if (Object.keys(notices).length === 0) return;
-    set((state) => ({ changes: { ...state.changes, ...notices } }));
+    if (Object.keys(notices).length === 0 && !reload) return;
+    if (Object.keys(notices).length > 0) {
+      set((state) => ({ changes: { ...state.changes, ...notices } }));
+    }
     if (reload) {
       lastSeen.set(reload.path, reload.text);
       set({
@@ -1311,7 +1348,125 @@ export const useStore = create<State>((set, get) => ({
       set({ error: String(error) });
     }
   },
+
+  refreshGit: async () => {
+    const path = get().activePath;
+    if (!path) {
+      if (get().git) set({ git: null });
+      return;
+    }
+    let git: GitNote | null = null;
+    try {
+      git = await fs.gitNote(path);
+    } catch {
+      // No git to ask: treat it as a plain note.
+    }
+    // The note may have changed while git answered.
+    if (get().activePath === path) set({ git });
+  },
+
+  handleGitChange: async (roots) => {
+    const { git } = get();
+    if (git && roots.includes(git.root)) await get().refreshGit();
+  },
+
+  commitNote: async (message) => {
+    const { activePath, git } = get();
+    if (!activePath || !git || get().gitBusy) return false;
+    if (!message.trim()) return false;
+    set({ gitBusy: "commit" });
+    try {
+      // Commit what the user sees: unsaved edits are saved first.
+      if (!(await settleEdits())) return false;
+      await fs.gitCommit(activePath, message);
+      await get().refreshGit();
+      return true;
+    } catch (error) {
+      set({ error: String(error) });
+      return false;
+    } finally {
+      set({ gitBusy: null });
+    }
+  },
+
+  discardNote: async () => {
+    const { activePath, git } = get();
+    if (!activePath || !git || git.head === null || get().gitBusy) return;
+    const choice = await askModal<"discard">({
+      title: "Discard changes",
+      body: `Put "${noteLabel(activePath)}" back to its last commit? Every change since then is lost.`,
+      actions: [{ value: "discard", label: "Discard changes", tone: "danger" }],
+      dismissLabel: "Cancel",
+    });
+    if (choice !== "discard") return;
+    set({ gitBusy: "discard" });
+    try {
+      await fs.gitDiscard(activePath);
+      const text = await fs.readNote(activePath);
+      lastSeen.set(activePath, text);
+      const rest = { ...get().changes };
+      delete rest[activePath];
+      if (get().activePath === activePath) {
+        set({
+          changes: rest,
+          activeContent: text,
+          diskText: text,
+          liveText: text,
+          loadId: get().loadId + 1,
+          status: "idle",
+        });
+      }
+      await get().refreshGit();
+    } catch (error) {
+      set({ error: String(error) });
+    } finally {
+      set({ gitBusy: null });
+    }
+  },
+
+  // One hunk works only on what is saved: with unsaved edits in the way there
+  // is no single text to apply it to.
+  discardGitHunk: async (index) => {
+    const { activePath, git, diskText, status } = get();
+    if (!activePath || !git || git.head === null || get().gitBusy) return;
+    if (status === "dirty" || status === "saving") return;
+    const text = mergeHunks(git.head, diskText, (i) => (i === index ? "before" : "after"));
+    try {
+      await fs.writeNote(activePath, text);
+      lastSeen.set(activePath, text);
+      set({
+        activeContent: text,
+        diskText: text,
+        liveText: text,
+        loadId: get().loadId + 1,
+        status: "idle",
+      });
+    } catch (error) {
+      set({ error: String(error) });
+    }
+  },
+
+  pushNote: async () => {
+    const { activePath, git } = get();
+    if (!activePath || !git || get().gitBusy) return;
+    set({ gitBusy: "push" });
+    try {
+      await fs.gitPush(activePath);
+      await get().refreshGit();
+    } catch (error) {
+      set({ error: String(error) });
+    } finally {
+      set({ gitBusy: null });
+    }
+  },
 }));
+
+// Git follows the open note: a new note, or none, asks again.
+useStore.subscribe((state, prev) => {
+  if (state.activePath === prev.activePath) return;
+  if (state.git && state.git.path !== state.activePath) useStore.setState({ git: null });
+  void useStore.getState().refreshGit();
+});
 
 // Remember the open note across launches. Opening a folder page or trashing the
 // note keeps the last one; launch checks it still exists before reopening it.

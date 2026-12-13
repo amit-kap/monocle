@@ -245,22 +245,34 @@ function ContextTab() {
   );
 }
 
-/** The open note's outside edit split into hunks, or none to compare. */
+/**
+ * The open note's changes split into hunks: its outside edit, or for a note
+ * git tracks, what changed since the last commit. Empty when there is nothing
+ * to compare.
+ */
 function useHunks(): Hunk[] {
   const notice = useStore((s) =>
     s.activePath ? s.changes[s.activePath] : undefined,
   );
-  return useMemo(
-    () =>
-      notice && notice.before !== null
-        ? groupHunks(diffLines(notice.before, notice.after))
-        : [],
-    [notice],
+  const git = useStore((s) =>
+    s.git && s.git.path === s.activePath ? s.git : null,
   );
+  const diskText = useStore((s) => s.diskText);
+  return useMemo(() => {
+    if (notice) {
+      return notice.before !== null
+        ? groupHunks(diffLines(notice.before, notice.after))
+        : [];
+    }
+    if (git) return groupHunks(diffLines(git.head ?? "", diskText));
+    return [];
+  }, [notice, git, diskText]);
 }
 
 const ACTION_BTN =
   "h-[26px] rounded-md border border-[var(--border-strong)] px-2.5 text-[12px] font-semibold hover:bg-[var(--bg-hover)]";
+const PRIMARY_BTN =
+  "h-[26px] rounded-md bg-[var(--btn-primary-bg)] px-3 text-[12px] font-semibold text-[var(--btn-primary-fg)] hover:brightness-110 disabled:opacity-40 disabled:hover:brightness-100";
 const HUNK_BTN =
   "h-6 rounded-md px-2 text-[12px] font-semibold text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]";
 
@@ -297,6 +309,9 @@ function ChangesTab() {
   const revertChange = useStore((s) => s.revertChange);
   const keepHunk = useStore((s) => s.keepHunk);
   const revertHunk = useStore((s) => s.revertHunk);
+  const git = useStore((s) =>
+    s.git && s.git.path === s.activePath ? s.git : null,
+  );
   const hunks = useHunks();
   const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set());
 
@@ -304,6 +319,8 @@ function ChangesTab() {
   useEffect(() => setCollapsed(new Set()), [notice]);
 
   if (!activePath) return null;
+  // An outside edit that met unsaved edits is settled first, even in a repository.
+  if (!notice && git) return <GitChanges />;
   if (!notice) {
     return (
       <Block>
@@ -427,6 +444,196 @@ function ChangesTab() {
           Revert all
         </button>
       </div>
+    </div>
+  );
+}
+
+/** One hunk: a collapsible header with its actions, then its lines. */
+function HunkRow({
+  hunk,
+  open,
+  onToggle,
+  actions,
+}: {
+  hunk: Hunk;
+  open: boolean;
+  onToggle: () => void;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div
+      data-hunk={hunk.index}
+      className="mb-2 rounded-lg bg-[var(--bg-hover-strong)]"
+    >
+      <div className="flex h-8 items-center gap-1 pl-1 pr-1">
+        <button
+          type="button"
+          data-hunk-toggle
+          aria-expanded={open}
+          onClick={onToggle}
+          className="flex h-6 min-w-0 flex-1 items-center gap-1 rounded-md px-1 text-left text-[12px] hover:bg-[var(--bg-hover)]"
+        >
+          {open ? (
+            <ChevronDown className="size-3.5 shrink-0 text-[var(--text-muted)]" />
+          ) : (
+            <ChevronRight className="size-3.5 shrink-0 text-[var(--text-muted)]" />
+          )}
+          <span className="font-semibold">Line {hunk.line}</span>
+          <span className="ml-1 tabular-nums text-[var(--text-muted)]">
+            {hunk.added > 0 && `+${hunk.added}`}
+            {hunk.added > 0 && hunk.removed > 0 && " "}
+            {hunk.removed > 0 && `−${hunk.removed}`}
+          </span>
+        </button>
+        {actions}
+      </div>
+      {open && (
+        <div className="whitespace-pre-wrap px-3 pb-2 font-mono text-[12px] leading-5">
+          {hunk.lines.map((line, i) => (
+            <DiffLineRow key={i} line={line} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A note git tracks: what changed since the last commit, whoever changed it.
+ * Discard puts it back to the commit, Commit commits this note alone, and Push
+ * sends the branch's commits to the remote.
+ */
+function GitChanges() {
+  const git = useStore((s) => s.git)!;
+  const diskText = useStore((s) => s.diskText);
+  const status = useStore((s) => s.status);
+  const busy = useStore((s) => s.gitBusy);
+  const commitNote = useStore((s) => s.commitNote);
+  const discardNote = useStore((s) => s.discardNote);
+  const discardGitHunk = useStore((s) => s.discardGitHunk);
+  const pushNote = useStore((s) => s.pushNote);
+  const hunks = useHunks();
+  const [message, setMessage] = useState("");
+  const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set());
+
+  // Hunks renumber after each discard or commit, so folds start over.
+  useEffect(() => setCollapsed(new Set()), [git.head, diskText]);
+
+  const unsaved = status === "dirty" || status === "saving";
+  const changed = git.head !== diskText || unsaved;
+  const isNew = git.head === null;
+  const canCommit = changed && message.trim() !== "" && busy === null;
+  const canPush = git.remote && git.ahead > 0;
+
+  async function commit() {
+    if (!canCommit) return;
+    if (await commitNote(message)) setMessage("");
+  }
+
+  function toggle(index: number) {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
+  }
+
+  return (
+    <div className="flex h-full flex-col" data-git-changes>
+      <div className="shrink-0 px-5 pt-4" data-changes-header>
+        <Caption left="UNCOMMITTED" right={git.branch ?? "detached HEAD"} />
+        <p className="text-[13px] leading-5" data-git-summary>
+          {!changed
+            ? "No changes since the last commit."
+            : isNew
+              ? "New note, never committed."
+              : "Changed since the last commit."}
+        </p>
+      </div>
+
+      <div data-diff className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
+        {hunks.map((hunk) => (
+          <HunkRow
+            key={`${hunk.index}:${hunk.line}`}
+            hunk={hunk}
+            open={!collapsed.has(hunk.index)}
+            onToggle={() => toggle(hunk.index)}
+            actions={
+              !unsaved && !isNew && busy === null ? (
+                <button
+                  type="button"
+                  data-discard-hunk
+                  onClick={() => void discardGitHunk(hunk.index)}
+                  className={HUNK_BTN}
+                >
+                  Discard
+                </button>
+              ) : undefined
+            }
+          />
+        ))}
+      </div>
+
+      {(changed || canPush) && (
+        <div
+          data-changes-footer
+          className="flex shrink-0 flex-col gap-2 border-t border-[var(--border)] px-5 py-3"
+        >
+          {changed && (
+            <input
+              data-commit-message
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void commit();
+                }
+              }}
+              placeholder="Commit message"
+              aria-label="Commit message"
+              className="h-[30px] w-full rounded-md border border-[var(--border-strong)] bg-transparent px-2.5 text-[13px] text-[var(--text)] outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--accent)]"
+            />
+          )}
+          <div className="flex gap-2">
+            {changed && !isNew && (
+              <button
+                type="button"
+                data-discard-change
+                disabled={busy !== null}
+                onClick={() => void discardNote()}
+                className={ACTION_BTN}
+              >
+                Discard all
+              </button>
+            )}
+            <div className="flex-1" />
+            {canPush && (
+              <button
+                type="button"
+                data-push
+                disabled={busy !== null}
+                onClick={() => void pushNote()}
+                className={ACTION_BTN}
+              >
+                {busy === "push" ? "Pushing…" : `Push (${git.ahead})`}
+              </button>
+            )}
+            {changed && (
+              <button
+                type="button"
+                data-commit
+                disabled={!canCommit}
+                onClick={() => void commit()}
+                className={PRIMARY_BTN}
+              >
+                {busy === "commit" ? "Committing…" : "Commit"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

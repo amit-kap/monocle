@@ -49,6 +49,7 @@ What the app does now (1.0.0).
 - Images: pick from the slash menu, paste or drop. The file is copied beside the note and a relative `![]()` is inserted. Existing images display through the asset protocol; the note keeps the author's own paths.
 - The content column is resizable (default 860px, either edge, double-click resets, persisted).
 - Right pane tabs in order: Outline (headings, click to jump), Changes, Context. Changes shows `Changes (n)`, n = hunks, with a fixed summary header and Keep all / Revert all footer, and per-change keep or revert, collapsible. Per-change actions are hidden while the editor has unsaved edits.
+- A note git tracks (inside a repository, not ignored) speaks git instead. Changes shows what changed since the last commit, whoever changed it, with the branch name. Each change has Discard; the footer has a commit message, Discard all (asks first), Commit and, when the branch has commits the remote lacks, `Push (n)`. Commit saves the note, then commits this note alone; other staged files stay staged. A commit, checkout or push made anywhere (an agent, the terminal) updates the pane on its own. Outside edits to tracked notes get no tree dot or status notice, except when an outside edit meets unsaved edits: then Keep / Revert asks which wins first. Only `.md` notes, never other files in the repository. Notes outside a repository keep Keep and Revert.
 - Source and split views (CodeMirror 6), frontmatter, and the Context token estimate (chars / 3.5) were built in gap-plan steps G3 and G5.
 
 **Saving and prompts**
@@ -86,7 +87,7 @@ See `backlog.md`.
 6. Brass (`--accent`) marks state only (checks, focus rings, current block, drop line, caret), never body copy, links or icons. `--text-faint` is `#767066` light and `#938E84` dark so 11–12px labels clear 4.5:1.
 7. The sidebar focus ring shows only after a key event, never from a click or the row WebKit focuses at launch.
 8. Opening a note does not move the caret, except for a new note (`⌘N`), a picked search result, or a file opened from outside the app.
-9. Our own saves never show up as outside changes; outside edits do.
+9. Our own saves never show up as outside changes; outside edits do. For a note git tracks, Changes is the diff against the last commit, and a commit made anywhere clears it.
 10. `npm test` passes and `npm run build` passes. `npm run tauri build` produces `Monocle.app` and a `.dmg` under about 25 MB that open a real folder.
 11. Spec sections 5 and 13 of the Brief pass by hand, except 5.12 and scenarios 4, 8 and 9.
 12. Empty and error states: a Place that can't be read shows "Not found"; an unreadable subfolder is treated as empty rather than failing the scan.

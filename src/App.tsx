@@ -58,6 +58,9 @@ function App() {
   useEffect(() => {
     let last = Date.now();
     const onFocus = () => {
+      // Git may have moved while the window was away (a repository above
+      // every Place is not watched). It is one quick call, so always ask.
+      void useStore.getState().refreshGit();
       if (Date.now() - last < 10_000) return;
       last = Date.now();
       void useStore.getState().refresh(true);
@@ -70,6 +73,7 @@ function App() {
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let cancelled = false;
+    let unlistenGit: (() => void) | undefined;
     listen<string[]>("fs-change", (event) => {
       void useStore.getState().handleFsChange(event.payload);
     })
@@ -80,9 +84,21 @@ function App() {
       .catch(() => {
         // not running under Tauri
       });
+    // A commit, checkout or push anywhere (an agent, the terminal) moved HEAD.
+    listen<string[]>("git-change", (event) => {
+      void useStore.getState().handleGitChange(event.payload);
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlistenGit = fn;
+      })
+      .catch(() => {
+        // not running under Tauri
+      });
     return () => {
       cancelled = true;
       unlisten?.();
+      unlistenGit?.();
     };
   }, []);
 

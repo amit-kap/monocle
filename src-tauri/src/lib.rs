@@ -161,8 +161,10 @@ fn start_watch(
     let self_writes = writes.0.clone();
     std::thread::spawn(move || {
         let mut pending: HashSet<String> = HashSet::new();
+        // Repositories whose HEAD or refs moved: a commit, checkout or push.
+        let mut repos: HashSet<String> = HashSet::new();
         loop {
-            let wait = if pending.is_empty() {
+            let wait = if pending.is_empty() && repos.is_empty() {
                 Duration::from_secs(3600)
             } else {
                 Duration::from_millis(300)
@@ -174,7 +176,9 @@ fn start_watch(
                         EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)
                     ) {
                         for path in event.paths {
-                            if worth_reporting(&path) {
+                            if let Some(root) = git::moves_head(&path) {
+                                repos.insert(root.to_string_lossy().to_string());
+                            } else if worth_reporting(&path) {
                                 pending.insert(path.to_string_lossy().to_string());
                             }
                         }
@@ -192,12 +196,55 @@ fn start_watch(
                     if !changed.is_empty() {
                         let _ = app.emit("fs-change", changed);
                     }
+                    let moved: Vec<String> = repos.drain().collect();
+                    if !moved.is_empty() {
+                        let _ = app.emit("git-change", moved);
+                    }
                 }
                 Err(RecvTimeoutError::Disconnected) => break,
             }
         }
     });
     Ok(())
+}
+
+/// Run blocking git work off the main thread and the async workers.
+async fn off_thread<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// What git knows about a note, or null when it is not in a repository.
+#[tauri::command]
+async fn git_note(path: String) -> Result<Option<git::GitNote>, String> {
+    off_thread(move || Ok(git::note(Path::new(&path)))).await
+}
+
+/// For each path, whether git tracks it.
+#[tauri::command]
+async fn git_in_repo(paths: Vec<String>) -> Result<Vec<bool>, String> {
+    off_thread(move || Ok(git::in_repo(&paths))).await
+}
+
+#[tauri::command]
+async fn git_commit(path: String, message: String) -> Result<(), String> {
+    off_thread(move || git::commit(Path::new(&path), &message)).await
+}
+
+/// Put the note back to its last commit. The write is ours, so the watcher
+/// does not report it as an outside edit.
+#[tauri::command]
+async fn git_discard(path: String, writes: tauri::State<'_, SelfWrites>) -> Result<(), String> {
+    note_self_write(&writes, &path);
+    off_thread(move || git::discard(Path::new(&path))).await
+}
+
+#[tauri::command]
+async fn git_push(path: String) -> Result<(), String> {
+    off_thread(move || git::push(Path::new(&path))).await
 }
 
 #[tauri::command]
@@ -234,6 +281,7 @@ fn file_paths(urls: Vec<tauri::Url>) -> Vec<String> {
         .collect()
 }
 
+mod git;
 mod menu;
 mod traffic_lights;
 mod tree;
@@ -256,7 +304,12 @@ pub fn run() {
             save_asset,
             start_watch,
             stop_watch,
-            scan_tree
+            scan_tree,
+            git_note,
+            git_in_repo,
+            git_commit,
+            git_discard,
+            git_push
         ])
         .on_menu_event(menu::on_event)
         .setup(|app| {

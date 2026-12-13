@@ -12,7 +12,7 @@ Verify: `npm test && npm run build`
 5. Never mutate the document to display images; relative image paths resolve at display time only.
 6. StarterKit's underline mark stays off.
 7. Monocle reads and writes only folders the user picks. No hidden library.
-8. Add Rust only for what decision 11 in `docs/decisions.md` allows (`write`, `trash`, `watch`, `save_asset`, `create_dir`, plus the tree scan), unless Amit agrees.
+8. Add Rust only for what decisions 11 and 40 in `docs/decisions.md` allow (`write`, `trash`, `watch`, `save_asset`, `create_dir`, the tree scan, and the git commands), unless Amit agrees.
 9. The app version lives in `package.json`; `Cargo.toml`'s version is not used for the bundle.
 10. Build the `.dmg` with `CI=true`. Local builds are ad-hoc signed; releases are signed in CI from `APPLE_*` secrets.
 11. Do not build the `⌘K` overlay (decision 8 in `docs/decisions.md`).

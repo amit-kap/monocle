@@ -1262,3 +1262,108 @@ describe("search button", () => {
     expect(row(`${ROOT}/README.md`)).not.toBeNull();
   });
 });
+
+describe("T8 git changes", () => {
+  const path = `${ROOT}/CLAUDE.md`;
+  let head: string;
+  let ahead: number;
+  let calls: [string, unknown][];
+
+  beforeEach(() => {
+    head = CLAUDE;
+    ahead = 0;
+    calls = [];
+    invoke.mockImplementation(async (cmd: string, args?: unknown) => {
+      calls.push([cmd, args]);
+      if (cmd === "git_note")
+        return { root: ROOT, head, branch: "main", remote: true, ahead };
+      if (cmd === "git_in_repo") return (args as { paths: string[] }).paths.map(() => true);
+      if (cmd === "git_commit") {
+        head = TEXTS[path];
+        ahead += 1;
+      }
+      if (cmd === "git_push") ahead = 0;
+      return undefined;
+    });
+  });
+
+  afterEach(() => {
+    invoke.mockImplementation(async (cmd: string) =>
+      cmd === "save_asset" ? "assets/image-1.png" : undefined,
+    );
+    TEXTS[path] = CLAUDE;
+  });
+
+  it("shows what changed since the last commit and commits the note alone, then pushes", async () => {
+    await boot();
+    await openClaude();
+    click(q("[data-tab='changes']"));
+    await tick(30);
+    expect(q("[data-git-summary]")!.textContent).toBe("No changes since the last commit.");
+    expect(q("[data-changes-footer]")).toBeNull();
+
+    // An agent edits the note: no tree dot or notice, git shows it.
+    TEXTS[path] = CLAUDE.replace("Run tests.", "Run all tests.");
+    await act(async () => {
+      await useStore.getState().handleFsChange([path]);
+    });
+    await tick(30);
+    expect(row(path)!.querySelector("[data-changed-dot]")).toBeNull();
+    expect(q("[data-change-notice]")).toBeNull();
+    expect(q("[data-git-changes]")!.textContent).toContain("main");
+    expect(qa("[data-diff-line='add']").map((l) => l.textContent)).toEqual(["+ Run all tests."]);
+    expect(q("[data-tab='changes']")!.textContent).toBe("Changes (1)");
+    expect(q<HTMLButtonElement>("[data-commit]")!.disabled).toBe(true);
+
+    const input = q<HTMLInputElement>("[data-commit-message]")!;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(input, "Run all tests");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    click(q("[data-commit]"));
+    await tick(30);
+    expect(calls).toContainEqual(["git_commit", { path, message: "Run all tests" }]);
+    expect(q("[data-git-summary]")!.textContent).toBe("No changes since the last commit.");
+    expect(q("[data-push]")!.textContent).toBe("Push (1)");
+
+    click(q("[data-push]"));
+    await tick(30);
+    expect(calls).toContainEqual(["git_push", { path }]);
+    expect(q("[data-push]")).toBeNull();
+  });
+
+  it("clears on its own when a commit is made elsewhere", async () => {
+    await boot();
+    await openClaude();
+    click(q("[data-tab='changes']"));
+    TEXTS[path] = CLAUDE.replace("Run tests.", "Run all tests.");
+    await act(async () => {
+      await useStore.getState().handleFsChange([path]);
+    });
+    await tick(30);
+    expect(qa("[data-hunk]").length).toBe(1);
+    head = TEXTS[path];
+    await act(async () => {
+      await useStore.getState().handleGitChange([ROOT]);
+    });
+    await tick(30);
+    expect(qa("[data-hunk]").length).toBe(0);
+    expect(q("[data-tab='changes']")!.textContent).toBe("Changes");
+  });
+
+  it("discards one change back to the last commit", async () => {
+    await boot();
+    await openClaude();
+    click(q("[data-tab='changes']"));
+    TEXTS[path] = CLAUDE.replace("Run tests.", "Run all tests.");
+    await act(async () => {
+      await useStore.getState().handleFsChange([path]);
+    });
+    await tick(30);
+    fsMock.writes.length = 0;
+    click(q("[data-discard-hunk]"));
+    await tick(30);
+    expect(fsMock.writes).toEqual([[path, CLAUDE]]);
+  });
+});

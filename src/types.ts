@@ -33,6 +33,22 @@ export type ChangeNotice = {
   at: number;
 };
 
+/** What git knows about the open note, when it lives in a repository. */
+export type GitNote = {
+  /** The note this was read for. */
+  path: string;
+  /** The repository's top folder. */
+  root: string;
+  /** The note's text in the last commit, or null when it was never committed. */
+  head: string | null;
+  /** The current branch, or null on a detached HEAD. */
+  branch: string | null;
+  /** Whether the repository has a remote to push to. */
+  remote: boolean;
+  /** Commits on this branch that the remote does not have yet. */
+  ahead: number;
+};
+
 export type ViewMode = "rich" | "source" | "split";
 
 export type NoteFile = {
