@@ -13,6 +13,7 @@ import {
 import * as fs from "../lib/fs";
 import { bufferMarkdown } from "../lib/editorBuffer";
 import { mergeHunks } from "../lib/diff";
+import { GIT_MISSING, MISSING_SENTENCE, gitWarning, type GitAction } from "../lib/gitWarning";
 import {
   CONTENT,
   LEFT_OPEN_KEY,
@@ -252,6 +253,11 @@ type State = {
   git: GitNote | null;
   /** Notes in a git repository with uncommitted changes, for the tree's dot. */
   gitDirty: Set<string>;
+  /**
+   * Why git can't do its job for the open note, for the status bar's warning:
+   * git is missing, or the last commit, push or discard failed.
+   */
+  gitWarning: { kind: "missing" | "action"; text: string } | null;
   /** The git action running now, so its buttons wait. */
   gitBusy: "commit" | "discard" | "push" | null;
   headingRequest: HeadingRequest;
@@ -433,6 +439,12 @@ function noteLabel(path: string | null): string | null {
   return path.split(/[\\/]/).pop() || null;
 }
 
+/** Show why a git action failed in the status bar, never as a toast. */
+function gitFailed(action: GitAction, error: unknown): void {
+  const host = useStore.getState().git?.host ?? null;
+  useStore.setState({ gitWarning: { kind: "action", text: gitWarning(action, error, host) } });
+}
+
 // The git status ask in flight, and whether another was asked for meanwhile.
 let dirtyRun: Promise<void> | null = null;
 let dirtyAgain = false;
@@ -579,6 +591,7 @@ export const useStore = create<State>((set, get) => ({
   changes: {},
   git: null,
   gitDirty: new Set<string>(),
+  gitWarning: null,
   gitBusy: null,
   headingRequest: { line: 0, index: 0, n: 0 },
   ...(() => {
@@ -1422,13 +1435,19 @@ export const useStore = create<State>((set, get) => ({
       return;
     }
     let git: GitNote | null = null;
+    let missing = false;
     try {
       git = await fs.gitNote(path);
-    } catch {
-      // No git to ask: treat it as a plain note.
+    } catch (error) {
+      // No git to ask: treat it as a plain note, and say so if it is in a repository.
+      missing = String(error).includes(GIT_MISSING);
     }
     // The note may have changed while git answered.
-    if (get().activePath === path) set({ git });
+    if (get().activePath !== path) return;
+    const warning = get().gitWarning;
+    if (missing) set({ git, gitWarning: { kind: "missing", text: MISSING_SENTENCE } });
+    else if (warning?.kind === "missing") set({ git, gitWarning: null });
+    else set({ git });
   },
 
   handleGitChange: async (roots) => {
@@ -1446,11 +1465,12 @@ export const useStore = create<State>((set, get) => ({
       // Commit what the user sees: unsaved edits are saved first.
       if (!(await settleEdits())) return false;
       await fs.gitCommit(activePath, message);
+      set({ gitWarning: null });
       await get().refreshGit();
       void get().refreshGitDirty();
       return true;
     } catch (error) {
-      set({ error: String(error) });
+      gitFailed("commit", error);
       return false;
     } finally {
       set({ gitBusy: null });
@@ -1470,6 +1490,7 @@ export const useStore = create<State>((set, get) => ({
     set({ gitBusy: "discard" });
     try {
       await fs.gitDiscard(activePath);
+      set({ gitWarning: null });
       void get().refreshGitDirty();
       const text = await fs.readNote(activePath);
       lastSeen.set(activePath, text);
@@ -1487,7 +1508,7 @@ export const useStore = create<State>((set, get) => ({
       }
       await get().refreshGit();
     } catch (error) {
-      set({ error: String(error) });
+      gitFailed("discard", error);
     } finally {
       set({ gitBusy: null });
     }
@@ -1522,9 +1543,10 @@ export const useStore = create<State>((set, get) => ({
     set({ gitBusy: "push" });
     try {
       await fs.gitPush(activePath);
+      set({ gitWarning: null });
       await get().refreshGit();
     } catch (error) {
-      set({ error: String(error) });
+      gitFailed("push", error);
     } finally {
       set({ gitBusy: null });
     }
@@ -1534,7 +1556,9 @@ export const useStore = create<State>((set, get) => ({
 // Git follows the open note: a new note, or none, asks again.
 useStore.subscribe((state, prev) => {
   if (state.activePath === prev.activePath) return;
+  // Another note starts with no warning: git is asked afresh for it.
   if (state.git && state.git.path !== state.activePath) useStore.setState({ git: null });
+  if (state.gitWarning) useStore.setState({ gitWarning: null });
   void useStore.getState().refreshGit();
 });
 

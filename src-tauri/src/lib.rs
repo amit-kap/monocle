@@ -220,7 +220,7 @@ async fn off_thread<T: Send + 'static>(
 /// What git knows about a note, or null when it is not in a repository.
 #[tauri::command]
 async fn git_note(path: String) -> Result<Option<git::GitNote>, String> {
-    off_thread(move || Ok(git::note(Path::new(&path)))).await
+    off_thread(move || git::note(Path::new(&path))).await
 }
 
 /// For each path, whether git tracks it.

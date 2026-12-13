@@ -1276,15 +1276,18 @@ describe("T8 git changes", () => {
   let head: string;
   let ahead: number;
   let calls: [string, unknown][];
+  let pushFails = "";
 
   beforeEach(() => {
+    pushFails = "";
     head = CLAUDE;
     ahead = 0;
     calls = [];
     invoke.mockImplementation(async (cmd: string, args?: unknown) => {
       calls.push([cmd, args]);
       if (cmd === "git_note")
-        return { root: ROOT, head, branch: "main", remote: true, ahead };
+        return { root: ROOT, head, branch: "main", remote: true, ahead, host: "github.com" };
+      if (cmd === "git_push" && pushFails) throw new Error(pushFails);
       if (cmd === "git_in_repo") return (args as { paths: string[] }).paths.map(() => true);
       if (cmd === "git_dirty") return TEXTS[path] !== head ? [path] : [];
       if (cmd === "git_commit") {
@@ -1353,6 +1356,30 @@ describe("T8 git changes", () => {
     await openClaude();
     click(q("[data-tab='outline']"));
     await tick(30);
+    expect(q("footer [data-git-branch]")!.textContent).toBe("main");
+  });
+
+  it("a failed push shows a warning triangle in place of the branch, with the reason on hover", async () => {
+    ahead = 1;
+    pushFails = "fatal: could not read Username for 'https://github.com': terminal prompts disabled";
+    await boot();
+    await openClaude();
+    click(q("[data-tab='changes']"));
+    await tick(30);
+    click(q("[data-push]"));
+    await tick(30);
+    const warning = q("footer [data-git-warning]")!;
+    expect(warning.getAttribute("title")).toBe(
+      "GitHub didn't accept the push. Push once from Terminal to save your login.",
+    );
+    expect(q("footer [data-git-branch]")).toBeNull();
+    expect(useStore.getState().error).toBeNull();
+
+    // The next push that works brings the branch back.
+    pushFails = "";
+    click(q("[data-push]"));
+    await tick(30);
+    expect(q("footer [data-git-warning]")).toBeNull();
     expect(q("footer [data-git-branch]")!.textContent).toBe("main");
   });
 

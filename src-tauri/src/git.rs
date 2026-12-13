@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -15,6 +16,14 @@ const EXTRA_PATH: &str = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin";
 
 /// A push that hears nothing back for this long is stopped.
 const PUSH_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The error a note in a repository gets when this Mac has no git. The UI
+/// matches on it.
+pub const GIT_MISSING: &str = "git-missing";
+
+/// The git found last time. Only a find is kept: a Mac without git is asked
+/// again, so installing it works without a restart.
+static GIT: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// What git knows about one note.
 #[derive(Serialize, Debug, PartialEq)]
@@ -30,6 +39,55 @@ pub struct GitNote {
     pub remote: bool,
     /// Commits on this branch that are not on the remote yet.
     pub ahead: u32,
+    /// The first remote's host (`github.com`), to name it in messages.
+    pub host: Option<String>,
+}
+
+/// A real git, never Apple's `/usr/bin/git` stand-in: run without the developer
+/// tools installed, that one asks the user to install them.
+pub fn find_git() -> Option<PathBuf> {
+    if let Some(found) = GIT.lock().unwrap().clone() {
+        return Some(found);
+    }
+    let path = std::env::var("PATH").unwrap_or_default();
+    let mut dirs: Vec<PathBuf> = EXTRA_PATH
+        .split(':')
+        .chain(path.split(':'))
+        .filter(|d| !d.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    dirs.dedup();
+    let stand_in = Path::new("/usr/bin");
+    let mut found = dirs
+        .iter()
+        .filter(|d| !cfg!(target_os = "macos") || d.as_path() != stand_in)
+        .map(|d| d.join("git"))
+        .find(|g| g.is_file());
+    if found.is_none() && cfg!(target_os = "macos") {
+        // The stand-in is real when the developer tools are installed: ask
+        // xcode-select, which never prompts, where they are.
+        found = Command::new("/usr/bin/xcode-select")
+            .arg("-p")
+            .stdin(Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()).join("usr/bin/git"))
+            .filter(|g| g.is_file());
+    }
+    if let Some(git) = &found {
+        *GIT.lock().unwrap() = Some(git.clone());
+    }
+    found
+}
+
+/// `github.com` from a remote URL: `git@github.com:me/x.git`,
+/// `https://github.com/me/x` or `ssh://git@host:22/x`.
+fn url_host(url: &str) -> Option<String> {
+    let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
+    let rest = rest.rsplit_once('@').map(|(_, r)| r).unwrap_or(rest);
+    let host = rest.split(['/', ':']).next()?.trim();
+    (!host.is_empty()).then(|| host.to_lowercase())
 }
 
 /// The folder holding `.git` above `path`, if any. A `.git` file counts too:
@@ -45,8 +103,9 @@ pub fn repo_root(path: &Path) -> Option<PathBuf> {
     None
 }
 
-fn git(root: &Path) -> Command {
-    let mut cmd = Command::new("git");
+fn git(root: &Path) -> Result<Command, String> {
+    let program = find_git().ok_or(GIT_MISSING)?;
+    let mut cmd = Command::new(program);
     let path = std::env::var("PATH").unwrap_or_default();
     cmd.current_dir(root)
         .env("PATH", format!("{EXTRA_PATH}:{path}"))
@@ -59,11 +118,11 @@ fn git(root: &Path) -> Command {
     if std::env::var_os("GIT_SSH_COMMAND").is_none() {
         cmd.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
     }
-    cmd
+    Ok(cmd)
 }
 
 fn run(root: &Path, args: &[&str]) -> Result<Output, String> {
-    git(root)
+    git(root)?
         .args(args)
         .output()
         .map_err(|e| format!("Couldn't run git: {e}"))
@@ -108,8 +167,17 @@ fn tracked_root(path: &Path) -> Option<(PathBuf, String)> {
 }
 
 /// What git knows about the note, or None when it is not in a repository.
-pub fn note(path: &Path) -> Option<GitNote> {
-    let (root, rel) = tracked_root(path)?;
+/// A note in a repository on a Mac without git is `GIT_MISSING`.
+pub fn note(path: &Path) -> Result<Option<GitNote>, String> {
+    if find_git().is_none() {
+        return match repo_root(path) {
+            Some(_) => Err(GIT_MISSING.into()),
+            None => Ok(None),
+        };
+    }
+    let Some((root, rel)) = tracked_root(path) else {
+        return Ok(None);
+    };
     let head = run(&root, &["show", &format!("HEAD:{rel}")])
         .ok()
         .filter(|o| o.status.success())
@@ -118,9 +186,13 @@ pub fn note(path: &Path) -> Option<GitNote> {
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
-    let remote = run_ok(&root, &["remote"])
-        .map(|s| !s.trim().is_empty())
-        .unwrap_or(false);
+    let first_remote = run_ok(&root, &["remote"])
+        .ok()
+        .and_then(|s| s.lines().next().map(str::to_string));
+    let remote = first_remote.is_some();
+    let host = first_remote
+        .and_then(|r| run_ok(&root, &["remote", "get-url", &r]).ok())
+        .and_then(|url| url_host(url.trim()));
     let ahead = if !remote {
         0
     } else {
@@ -131,13 +203,14 @@ pub fn note(path: &Path) -> Option<GitNote> {
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(0)
     };
-    Some(GitNote {
+    Ok(Some(GitNote {
         root: root.to_string_lossy().into_owned(),
         head,
         branch,
         remote,
         ahead,
-    })
+        host,
+    }))
 }
 
 /// For each path, whether it is a note git tracks (in a repository, not ignored).
@@ -240,7 +313,7 @@ pub fn push(path: &Path) -> Result<(), String> {
             .ok_or("This repository has no remote to push to")?;
         vec!["push".into(), "--set-upstream".into(), remote, "HEAD".into()]
     };
-    let mut child = git(&root)
+    let mut child = git(&root)?
         .args(&args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -314,7 +387,7 @@ mod tests {
         let dir = scratch("plain");
         let note_path = dir.join("a.md");
         fs::write(&note_path, "x").unwrap();
-        assert_eq!(note(&note_path), None);
+        assert_eq!(note(&note_path), Ok(None));
         assert_eq!(in_repo(&[note_path.to_string_lossy().into()]), vec![false]);
         fs::remove_dir_all(&dir).unwrap();
     }
@@ -326,7 +399,7 @@ mod tests {
         fs::create_dir_all(dir.join("drafts")).unwrap();
         let note_path = dir.join("drafts/a.md");
         fs::write(&note_path, "x").unwrap();
-        assert_eq!(note(&note_path), None);
+        assert_eq!(note(&note_path), Ok(None));
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -338,16 +411,16 @@ mod tests {
         fs::write(&a, "one\n").unwrap();
         fs::write(&b, "other\n").unwrap();
 
-        let fresh = note(&a).unwrap();
+        let fresh = note(&a).unwrap().unwrap();
         assert_eq!(fresh.head, None);
         assert_eq!(fresh.root, dir.to_string_lossy());
         assert!(!fresh.remote);
 
         commit(&a, "Add a").unwrap();
-        assert_eq!(note(&a).unwrap().head.as_deref(), Some("one\n"));
-        assert_eq!(note(&a).unwrap().branch.as_deref(), Some("main"));
+        assert_eq!(note(&a).unwrap().unwrap().head.as_deref(), Some("one\n"));
+        assert_eq!(note(&a).unwrap().unwrap().branch.as_deref(), Some("main"));
         // b was never committed or staged by committing a.
-        assert_eq!(note(&b).unwrap().head, None);
+        assert_eq!(note(&b).unwrap().unwrap().head, None);
         let status = run_ok(&dir, &["status", "--porcelain"]).unwrap();
         assert!(status.contains("?? b.md"), "{status}");
 
@@ -379,18 +452,18 @@ mod tests {
         fs::write(&a, "one\n").unwrap();
         commit(&a, "Add a").unwrap();
 
-        let before = note(&a).unwrap();
+        let before = note(&a).unwrap().unwrap();
         assert!(before.remote);
         assert_eq!(before.ahead, 1);
 
         push(&a).unwrap();
-        assert_eq!(note(&a).unwrap().ahead, 0);
+        assert_eq!(note(&a).unwrap().unwrap().ahead, 0);
 
         fs::write(&a, "two\n").unwrap();
         commit(&a, "Edit a").unwrap();
-        assert_eq!(note(&a).unwrap().ahead, 1);
+        assert_eq!(note(&a).unwrap().unwrap().ahead, 1);
         push(&a).unwrap();
-        assert_eq!(note(&a).unwrap().ahead, 0);
+        assert_eq!(note(&a).unwrap().unwrap().ahead, 0);
 
         fs::remove_dir_all(&dir).unwrap();
         fs::remove_dir_all(&remote).unwrap();
@@ -421,6 +494,24 @@ mod tests {
         commit(&dir.join("docs/b.md"), "Edit b").unwrap();
         assert_eq!(dirty(&[root.to_string()]), vec![format!("{root}/New Note.MD")]);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn finds_a_real_git_and_never_apples_stand_in() {
+        let git = find_git().expect("git on the test machine");
+        assert!(git.is_file());
+        if cfg!(target_os = "macos") {
+            assert_ne!(git, PathBuf::from("/usr/bin/git"));
+        }
+    }
+
+    #[test]
+    fn names_the_remote_host() {
+        assert_eq!(url_host("git@github.com:me/x.git").as_deref(), Some("github.com"));
+        assert_eq!(url_host("https://GitHub.com/me/x").as_deref(), Some("github.com"));
+        assert_eq!(url_host("https://user@gitlab.com/me/x.git").as_deref(), Some("gitlab.com"));
+        assert_eq!(url_host("ssh://git@host.example:22/x").as_deref(), Some("host.example"));
+        assert_eq!(url_host("/local/path/remote.git"), None);
     }
 
     #[test]

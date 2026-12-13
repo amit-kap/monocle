@@ -49,6 +49,8 @@ export type GitNote = {
   remote: boolean;
   /** Commits on this branch that the remote does not have yet. */
   ahead: number;
+  /** The first remote's host (`github.com`), to name it in messages. */
+  host: string | null;
 };
 
 export type ViewMode = "rich" | "source" | "split";

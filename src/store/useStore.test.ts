@@ -620,6 +620,7 @@ describe("notes git tracks", () => {
     branch: "main",
     remote: true,
     ahead: 0,
+    host: "github.com",
   };
 
   beforeEach(async () => {
@@ -697,10 +698,36 @@ describe("notes git tracks", () => {
     expect(gitCommit).not.toHaveBeenCalled();
   });
 
-  it("shows a failed commit as an error", async () => {
-    gitCommit.mockRejectedValueOnce("nothing to commit");
+  it("shows a failed commit as a git warning, not a toast", async () => {
+    gitCommit.mockRejectedValueOnce("*** Please tell me who you are.");
     expect(await useStore.getState().commitNote("Edit A")).toBe(false);
-    expect(useStore.getState().error).toBe("nothing to commit");
+    expect(useStore.getState().error).toBeNull();
+    expect(useStore.getState().gitWarning).toEqual({
+      kind: "action",
+      text: "Git needs your name and email to commit. Set them once in Terminal.",
+    });
+    // The next commit that works clears it.
+    expect(await useStore.getState().commitNote("Edit A")).toBe(true);
+    expect(useStore.getState().gitWarning).toBeNull();
+  });
+
+  it("names the remote when a push is turned down, and keeps the warning on focus", async () => {
+    gitPush.mockRejectedValueOnce(" ! [rejected]        main -> main (fetch first)");
+    await useStore.getState().pushNote();
+    expect(useStore.getState().gitWarning?.text).toBe(
+      "GitHub has newer commits. Pull them in Terminal, then push.",
+    );
+    await useStore.getState().refreshGit();
+    expect(useStore.getState().gitWarning).not.toBeNull();
+  });
+
+  it("says git is missing for a note in a repository, and forgets it on another note", async () => {
+    gitNote.mockRejectedValueOnce("git-missing");
+    await useStore.getState().refreshGit();
+    expect(useStore.getState().git).toBeNull();
+    expect(useStore.getState().gitWarning?.kind).toBe("missing");
+    await useStore.getState().openNote("/notes/B.md");
+    expect(useStore.getState().gitWarning).toBeNull();
   });
 
   it("discards one hunk back to the last commit", async () => {
