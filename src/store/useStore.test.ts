@@ -1019,6 +1019,41 @@ describe("places", () => {
     ]);
   });
 
+  it("refresh re-arms the watcher and adding a Place keeps other missing marks", async () => {
+    const startWatch = vi.mocked(fs.startWatch);
+    startWatch.mockClear();
+    useStore.setState({ places: ["/gone", "/notes"] });
+    readTree.mockImplementation(async (root: string) => {
+      if (root === "/gone") throw new Error("No such file or directory");
+      return [{ name: "A.md", path: `\${root}/A.md`, kind: "file" }];
+    });
+    await useStore.getState().refresh();
+    expect(startWatch).toHaveBeenCalledWith(["/gone", "/notes"]);
+    expect(useStore.getState().tree[0].missing).toBe(true);
+    expect(useStore.getState().tree[1].missing).toBeUndefined();
+    await useStore.getState().addPlace("/two");
+    const afterAdd = useStore.getState().tree;
+    expect(afterAdd.find((n) => n.path === "/gone")?.missing).toBe(true);
+    expect(afterAdd.find((n) => n.path === "/notes")?.missing).toBeUndefined();
+    expect(afterAdd.find((n) => n.path === "/two")?.missing).toBeUndefined();
+    useStore.getState().removePlace("/two");
+    const afterRemove = useStore.getState().tree;
+    expect(afterRemove.find((n) => n.path === "/gone")?.missing).toBe(true);
+    expect(afterRemove.find((n) => n.path === "/notes")?.missing).toBeUndefined();
+  });
+
+  it("rescanning a folder that is there again clears its missing mark", async () => {
+    useStore.setState({
+      places: ["/gone"],
+      tree: [{ name: "gone", path: "/gone", kind: "dir", place: true, missing: true, children: [] }],
+    });
+    readTree.mockResolvedValueOnce([{ name: "A.md", path: "/gone/A.md", kind: "file" }]);
+    await useStore.getState().refreshDirs(["/gone"]);
+    expect(useStore.getState().tree[0].missing).toBeUndefined();
+    expect(useStore.getState().tree[0].children?.map((n) => n.path)).toEqual(["/gone/A.md"]);
+    readTree.mockImplementation(async () => []);
+  });
+
   it("adding a Place during a slow refresh fills every Place and stops loading", async () => {
     let release!: () => void;
     readTree.mockImplementation(async (root: string) =>

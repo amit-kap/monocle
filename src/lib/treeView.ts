@@ -145,7 +145,9 @@ export function replaceDir(
     if (node.kind !== "dir") return node;
     if (node.path === dir) {
       found = true;
-      return { ...node, children, hasNotes: holdsNotes(children) };
+      // Re-reading it succeeded, so a stale "Not found" goes.
+      const { missing: _missing, ...rest } = node;
+      return { ...rest, children, hasNotes: holdsNotes(children) };
     }
     if (node.children && dir.startsWith(`${node.path}/`)) {
       const inner = replaceDir(node.children, dir, children);

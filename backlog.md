@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T63** `bug` **Missing Places stay unwatched and mislabelled**
-
-  (from audit) A watch that fails at launch is never re-armed on refresh, so a drive mounted later gets no events. `replaceDir` keeps a stale `missing`, and adding or removing a Place drops `missing` from the others.
-
-  Done when: refresh re-arms failed watches, and a test shows `missing` correct after adding another Place.
-
 - **T64** `ux` **Missing favourite notes still shown**
 
   (from audit) Favourite notes are shown without checking the file exists, so a deleted favourite opens to a read error.

@@ -49,6 +49,7 @@
 - **T60** `bug` Rename accepts slashes and hidden names: names with `/` or `:` and leading-dot names while hidden files are off are refused with a message.
 - **T61** `bug` Ctrl shortcuts hijack text editing: app shortcuts now require ⌘, not Ctrl, and ignore key repeats, leaving Ctrl+N to move the caret.
 - **T62** `bug` ⌘P does nothing with the sidebar hidden: ⌘P now opens the sidebar first and focuses (and selects) search.
+- **T63** `bug` Missing Places stay unwatched and mislabelled: refresh re-arms watches, rescanning clears a stale missing mark, and adding or removing a Place keeps missing marks on the others.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

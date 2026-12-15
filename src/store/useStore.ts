@@ -837,9 +837,11 @@ export const useStore = create<State>((set, get) => ({
         set((state) => {
           const tree = placeNodes(
             state.places,
-            state.places.map((p) =>
-              p === path ? children : (state.tree.find((n) => n.path === p)?.children ?? []),
-            ),
+            state.places.map((p) => {
+              if (p === path) return children;
+              const old = state.tree.find((n) => n.path === p);
+              return old?.missing ? null : (old?.children ?? []);
+            }),
           );
           return { tree, notes: fs.listNotes(tree) };
         });
@@ -866,7 +868,13 @@ export const useStore = create<State>((set, get) => ({
     set({
       places,
       collapsedPlaces,
-      tree: placeNodes(places, places.map((p) => tree.find((n) => n.path === p)?.children ?? [])),
+      tree: placeNodes(
+        places,
+        places.map((p) => {
+          const old = state.tree.find((n) => n.path === p);
+          return old?.missing ? null : (old?.children ?? []);
+        }),
+      ),
       notes: fs.listNotes(tree),
       folderPage: lost(state.folderPage) ? null : state.folderPage,
       selectedDir: lost(state.selectedDir) ? null : state.selectedDir,
@@ -917,6 +925,8 @@ export const useStore = create<State>((set, get) => ({
       if (latest === places) {
         const tree = placeNodes(places, contents);
         set({ tree, notes: fs.listNotes(tree), error: null, loading: false });
+        // Re-arms a watch for a drive or folder that was not there at launch.
+        void startWatching(places);
         return;
       }
       // A Place was added (or removed) while the scan ran: scan the new set
