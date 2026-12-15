@@ -499,6 +499,17 @@ let gitAsk = 0;
 // answer or leave loading stuck.
 let refreshAsk = 0;
 
+/** Why a new name is refused, or null when it is allowed. */
+function renameProblem(name: string, showHidden: boolean): string | null {
+  const clean = name.trim();
+  if (clean === "." || clean === ".." || clean === "") return "A name can't be empty.";
+  if (/[/:]/.test(clean)) return 'A name can\'t contain "/" or ":".';
+  if (clean.startsWith(".") && !showHidden) {
+    return 'A name can\'t start with "." while hidden files are off.';
+  }
+  return null;
+}
+
 /** A root with symlinks resolved when the platform can, else the path itself. */
 async function canonicalRoot(path: string): Promise<string> {
   const normalize = (pathApi as { normalize?: (p: string) => Promise<string> }).normalize;
@@ -1126,6 +1137,11 @@ export const useStore = create<State>((set, get) => ({
   setTitleDraft: (titleDraft) => set({ titleDraft }),
 
   renameNote: async (path, name) => {
+    const problem = renameProblem(name, get().showHidden);
+    if (problem) {
+      set({ error: problem, renamingPath: null, titleDraft: null });
+      return false;
+    }
     try {
       const newPath = await fs.renameNoteFile(path, name);
       moveFolds(path, newPath);
@@ -1159,6 +1175,11 @@ export const useStore = create<State>((set, get) => ({
   },
 
   renameEntry: async (path, name) => {
+    const problem = renameProblem(name, get().showHidden);
+    if (problem) {
+      set({ error: problem, renamingPath: null });
+      return;
+    }
     const node = findNode(get().tree, path);
     if (node?.kind !== "dir") {
       await get().renameNote(path, name);

@@ -46,6 +46,7 @@
 - **T57** `bug` Adding a Place mid-scan strands the sidebar: a refresh whose Place set changes rescans the new set instead of returning with loading stuck.
 - **T58** `bug` Linked notes are hidden; save breaks links: linked markdown files are listed while folder links stay skipped, and saves write through to the target keeping the link, permissions and Finder tags.
 - **T59** `bug` Case-only rename fails: a note or folder rename that changes only capitalization now keeps the typed name instead of adding a number or refusing it.
+- **T60** `bug` Rename accepts slashes and hidden names: names with `/` or `:` and leading-dot names while hidden files are off are refused with a message.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

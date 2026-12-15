@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T60** `bug` **Rename accepts slashes and hidden names**
-
-  (from audit) Rename checks only empty and unchanged names, so `a/b` moves the item into a sibling folder with a wrong tree, and `.x` hides the open note.
-
-  Done when: names with `/` or `:`, and a leading dot while hidden files are off, are refused with a message.
-
 - **T61** `bug` **Ctrl shortcuts hijack text editing**
 
   (from audit) `App.tsx` and `Sidebar.tsx` accept `metaKey || ctrlKey` and key repeats, so Ctrl+N (next line on macOS) creates a note, Ctrl+P opens search, and holding ⌘N creates a stream of notes.

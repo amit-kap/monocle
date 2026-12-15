@@ -98,6 +98,25 @@ describe("useStore", () => {
     expect(state.status).toBe("dirty");
   });
 
+  it("refuses slashes, colons and leading dots while hidden files are off", async () => {
+    const renameNoteFile = vi.mocked(fs.renameNoteFile);
+    renameNoteFile.mockClear();
+    await useStore.getState().openNote("/notes/A.md");
+    for (const [name, expected] of [
+      ["a/b", 'A name can\'t contain "/" or ":".'],
+      ["a:b", 'A name can\'t contain "/" or ":".'],
+      [".hidden", 'A name can\'t start with "." while hidden files are off.'],
+    ] as const) {
+      expect(await useStore.getState().renameNote("/notes/A.md", name)).toBe(false);
+      expect(useStore.getState().error).toBe(expected);
+      expect(useStore.getState().activePath).toBe("/notes/A.md");
+      expect(useStore.getState().renamingPath).toBeNull();
+    }
+    expect(renameNoteFile).not.toHaveBeenCalled();
+    useStore.setState({ showHidden: true, error: null });
+    expect(await useStore.getState().renameNote("/notes/A.md", ".hidden")).toBe(true);
+  });
+
   it("rescans when 'Open With' names a file the list doesn't know", async () => {
     readTree.mockResolvedValueOnce([
       { name: "New.md", path: "/notes/New.md", kind: "file" },
