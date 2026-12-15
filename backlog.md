@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T50** `bug` **Git commands can hang or deadlock**
-
-  (from audit) `run_timed` in `git.rs` reads stdout and stderr only after exit, so more than about 64 KB of output blocks until the 60 s kill, and the killed child is not reaped. `commit` and `discard` have no timeout, so a hanging hook keeps the panel busy forever.
-
-  Done when: output is drained while running, killed children are reaped, and commit has a timeout.
-
 - **T51** `bug` **Overlapping git refreshes show stale state**
 
   (from audit) `refreshGit` has no sequencing, so an older answer from before a commit can land last and show the old head, diff and counts.

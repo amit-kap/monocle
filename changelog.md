@@ -36,6 +36,7 @@
 - **T47** `ux` Nothing to commit gives a vague warning: committing with no changes now says "Nothing has changed since the last commit." instead of quoting git.
 - **T48** `ux` Push shown on a detached HEAD: ahead is zero without a branch, and the Push button is hidden on a detached HEAD.
 - **T49** `bug` Git warnings blame the login wrongly: login and network sentences now apply only to push and pull, so a commit failing on a locked index gets git's own first line.
+- **T50** `bug` Git commands can hang or deadlock: git output is drained while running, killed children are reaped, and Commit and Discard have time limits.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

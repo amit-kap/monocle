@@ -3,6 +3,7 @@
 //! a note's committed text, commit that one note, put it back to the last
 //! commit, and push. Decision 40 in `docs/decisions.md`.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::Mutex;
@@ -19,6 +20,10 @@ const PUSH_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// A fetch runs in the background, so it gives up sooner.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Local commands (add, commit, restore) must not hold the panel busy forever
+/// if a user's own hook or a slow disk stalls them.
+const LOCAL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The error a note in a repository gets when this Mac has no git. The UI
 /// matches on it.
@@ -363,8 +368,13 @@ pub fn commit(path: &Path, message: &str) -> Result<(), String> {
     }
     let (root, rel) = tracked_root(path).ok_or("This note is not in a git repository")?;
     let spec = literal_pathspec(&rel);
-    run_ok(&root, &["add", "--", &spec])?;
-    run_ok(&root, &["commit", "--quiet", "-m", message, "--only", "--", &spec])?;
+    run_timed(&root, &["add", "--", &spec], LOCAL_TIMEOUT, "Commit")?;
+    run_timed(
+        &root,
+        &["commit", "--quiet", "-m", message, "--only", "--", &spec],
+        LOCAL_TIMEOUT,
+        "Commit",
+    )?;
     Ok(())
 }
 
@@ -372,9 +382,11 @@ pub fn commit(path: &Path, message: &str) -> Result<(), String> {
 pub fn discard(path: &Path) -> Result<(), String> {
     let (root, rel) = tracked_root(path).ok_or("This note is not in a git repository")?;
     let spec = literal_pathspec(&rel);
-    run_ok(
+    run_timed(
         &root,
         &["restore", "--source=HEAD", "--staged", "--worktree", "--", &spec],
+        LOCAL_TIMEOUT,
+        "Discard",
     )?;
     Ok(())
 }
@@ -400,7 +412,9 @@ pub fn push(path: &Path) -> Result<(), String> {
     run_timed(&root, &args, PUSH_TIMEOUT, "Push")
 }
 
-/// Run git that talks to a remote, stopping it after `limit`.
+/// Run git, draining stdout and stderr while it runs so a command with more
+/// output than a pipe buffer cannot deadlock. A killed child is waited for so
+/// it is reaped, and the call stops after `limit`.
 fn run_timed(root: &Path, args: &[&str], limit: Duration, what: &str) -> Result<(), String> {
     let mut child = git(root)?
         .args(args)
@@ -408,18 +422,37 @@ fn run_timed(root: &Path, args: &[&str], limit: Duration, what: &str) -> Result<
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("Couldn't run git: {e}"))?;
+    let mut stdout = child.stdout.take().ok_or("Couldn't read git output")?;
+    let mut stderr = child.stderr.take().ok_or("Couldn't read git output")?;
+    let out_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stdout.read_to_end(&mut buf);
+        buf
+    });
+    let err_thread = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stderr.read_to_end(&mut buf);
+        buf
+    });
     let start = Instant::now();
-    loop {
+    let status = loop {
         match child.try_wait().map_err(|e| e.to_string())? {
-            Some(_) => break,
+            Some(status) => break status,
             None if start.elapsed() > limit => {
                 let _ = child.kill();
+                let _ = child.wait();
                 return Err(format!("{what} took too long and was stopped"));
             }
-            None => std::thread::sleep(Duration::from_millis(100)),
+            None => std::thread::sleep(Duration::from_millis(20)),
         }
-    }
-    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    };
+    let stdout = out_thread.join().unwrap_or_default();
+    let stderr = err_thread.join().unwrap_or_default();
+    let out = Output {
+        status,
+        stdout,
+        stderr,
+    };
     if out.status.success() {
         Ok(())
     } else {
@@ -678,6 +711,30 @@ mod tests {
 
         commit(&dir.join("docs/b.md"), "Edit b").unwrap();
         assert_eq!(dirty(&[root.to_string()]), vec![format!("{root}/New Note.MD")]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn timed_commands_drain_large_output_and_stop_on_time() {
+        let dir = repo("timed");
+        let big = dir.join("big.md");
+        fs::write(&big, "x".repeat(300_000)).unwrap();
+        commit(&big, "Add big").unwrap();
+        let started = Instant::now();
+        run_timed(
+            &dir,
+            &["show", "HEAD:big.md"],
+            Duration::from_millis(500),
+            "Show",
+        )
+        .unwrap();
+        assert!(started.elapsed() < Duration::from_millis(450));
+
+        run_ok(&dir, &["config", "alias.hang", "!sleep 1"]).unwrap();
+        let started = Instant::now();
+        let err = run_timed(&dir, &["hang"], Duration::from_millis(80), "Hang").unwrap_err();
+        assert!(err.contains("took too long"), "{err}");
+        assert!(started.elapsed() < Duration::from_millis(500));
         fs::remove_dir_all(&dir).unwrap();
     }
 
