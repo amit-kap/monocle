@@ -719,6 +719,14 @@ describe("notes git tracks", () => {
     expect(useStore.getState().changes["/notes/B.md"]).toBeUndefined();
   });
 
+  it("surfaces a failed git status instead of dropping dots silently", async () => {
+    const gitDirty = vi.mocked(fs.gitDirty);
+    gitDirty.mockRejectedValueOnce(new Error("fatal: not a git repository"));
+    await useStore.getState().refreshGitDirty();
+    expect(useStore.getState().gitWarning?.text).toContain("Git couldn't check changes");
+    gitDirty.mockResolvedValue([]);
+  });
+
   it("matches git-change roots through a symlinked Place", async () => {
     useStore.setState({ git: { ...committed, root: "/real" } });
     gitNote.mockClear();

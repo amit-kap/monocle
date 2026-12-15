@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T54** `bug` **Git edge cases in status and host**
-
-  (from audit) A decomposed (NFD) file name is not recomposed before `git show`, so the note looks never committed. `url_host` misreads a URL with `@` in its path. `parse_status` mishandles `R` in the second column. A failed `git status` silently drops that repo's dots.
-
-  Done when: each case has a Rust test and a failed status is surfaced.
-
 - **T55** `bug` **Watcher ignores Places under Library or build**
 
   (from audit) `worth_reporting` in `lib.rs` tests every part of the absolute path with `skip_dir`, so a Place inside `~/Library` (iCloud Drive), `build`, `dist` or `target` gets no outside-edit notices, rescans or dots.

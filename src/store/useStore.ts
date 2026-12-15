@@ -1516,8 +1516,10 @@ export const useStore = create<State>((set, get) => ({
         try {
           const answer = await fs.gitDirty(folders);
           if (Array.isArray(answer)) found = answer;
-        } catch {
-          // No git to ask: no note shows as uncommitted.
+        } catch (error) {
+          // A failed status check is surfaced, and the dots stay as they were.
+          const host = get().git?.host ?? null;
+          set({ gitWarning: { kind: "action", text: gitWarning("status", error, host) } });
         }
         const now = get().gitDirty;
         const same = found.length === now.size && found.every((p) => now.has(p));

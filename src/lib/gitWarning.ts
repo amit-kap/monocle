@@ -5,7 +5,7 @@
 /** The error Rust gives a note in a repository on a Mac without git. */
 export const GIT_MISSING = "git-missing";
 
-export type GitAction = "commit" | "push" | "pull" | "discard";
+export type GitAction = "commit" | "push" | "pull" | "discard" | "status";
 
 /** "GitHub" for `github.com`, the host itself for others, or "The remote". */
 export function remoteName(host: string | null | undefined): string {
@@ -75,7 +75,8 @@ export function gitWarning(
     return `Can't reach ${remote === "The remote" ? "the remote" : remote}. ${verb} again when you're online.`;
   }
   const first = firstLine(text);
-  return `Git couldn't ${action}${first ? `: ${first}` : "."}`;
+  const verb = action === "status" ? "check changes" : action;
+  return `Git couldn't ${verb}${first ? `: ${first}` : "."}`;
 }
 
 /** Git's first line that says something, without `fatal:` or `error:`. */

@@ -97,9 +97,35 @@ pub fn find_git() -> Option<PathBuf> {
 /// `https://github.com/me/x` or `ssh://git@host:22/x`.
 fn url_host(url: &str) -> Option<String> {
     let rest = url.split_once("://").map(|(_, r)| r).unwrap_or(url);
-    let rest = rest.rsplit_once('@').map(|(_, r)| r).unwrap_or(rest);
-    let host = rest.split(['/', ':']).next()?.trim();
+    let authority = if url.contains("://") {
+        rest.split(['/', '?', '#']).next()?
+    } else {
+        if rest.starts_with('/') {
+            return None;
+        }
+        let end = rest.find([':', '/']).unwrap_or(rest.len());
+        &rest[..end]
+    };
+    // Userinfo sits before the authority's last `@`; an `@` in the path must
+    // not be mistaken for it.
+    let authority = authority.rsplit_once('@').map(|(_, host)| host).unwrap_or(authority);
+    let host = authority.split(':').next()?.trim();
     (!host.is_empty()).then(|| host.to_lowercase())
+}
+
+/// Canonical composition for a file name: macOS stores names decomposed, while
+/// git stores them composed by default, so `git show HEAD:<path>` needs NFC.
+#[cfg(target_os = "macos")]
+fn precomposed(name: &str) -> String {
+    use objc2_foundation::NSString;
+    NSString::from_str(name)
+        .precomposedStringWithCanonicalMapping()
+        .to_string()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn precomposed(name: &str) -> String {
+    name.to_string()
 }
 
 /// The remote a branch records in its own config (`branch.<name>.remote`),
@@ -261,10 +287,20 @@ pub fn note(path: &Path) -> Result<Option<GitNote>, String> {
         return Ok(None);
     };
     let root = fs::canonicalize(&root).unwrap_or(root);
-    let head = run(&root, &["show", &format!("HEAD:{rel}")])
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    let composed = precomposed(&rel);
+    let show = |path: &str| {
+        run(&root, &["show", &format!("HEAD:{path}")])
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    let head = show(&composed).or_else(|| {
+        if composed == rel {
+            None
+        } else {
+            show(&rel)
+        }
+    });
     let branch = run_ok(&root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
         .ok()
         .map(|s| s.trim().to_string())
@@ -310,7 +346,7 @@ pub fn in_repo(paths: &[String]) -> Vec<bool> {
 /// Every note with uncommitted changes (staged, unstaged or never committed)
 /// in the repositories that hold `paths`. Each path may be a repository's top
 /// folder or any folder inside one; ignored notes are left out.
-pub fn dirty(paths: &[String]) -> Vec<String> {
+pub fn dirty(paths: &[String]) -> Result<Vec<String>, String> {
     let mut roots: Vec<PathBuf> = paths
         .iter()
         .filter_map(|p| repo_root(Path::new(p)))
@@ -319,7 +355,7 @@ pub fn dirty(paths: &[String]) -> Vec<String> {
     roots.dedup();
     let mut out = Vec::new();
     for root in roots {
-        let Ok(status) = run_ok(
+        let status = run_ok(
             &root,
             &[
                 "status",
@@ -330,14 +366,12 @@ pub fn dirty(paths: &[String]) -> Vec<String> {
                 ":(icase)*.md",
                 ":(icase)*.markdown",
             ],
-        ) else {
-            continue;
-        };
+        )?;
         out.extend(parse_status(&status).into_iter().map(|rel| {
             root.join(rel).to_string_lossy().into_owned()
         }));
     }
-    out
+    Ok(out)
 }
 
 /// The paths in `git status --porcelain=v1 -z` output. A rename or copy is
@@ -351,7 +385,7 @@ fn parse_status(status: &str) -> Vec<String> {
         }
         let (code, path) = entry.split_at(3);
         let code = code.as_bytes();
-        if code[0] == b'R' || code[0] == b'C' {
+        if matches!(code[0], b'R' | b'C') || matches!(code[1], b'R' | b'C') {
             entries.next();
         }
         if code[0] == b'D' || code[1] == b'D' {
@@ -764,19 +798,19 @@ mod tests {
         run_ok(&dir, &["add", "."]).unwrap();
         run_ok(&dir, &["commit", "-q", "-m", "init"]).unwrap();
         let place = dir.join("docs").to_string_lossy().into_owned();
-        assert!(dirty(&[place.clone()]).is_empty());
+        assert!(dirty(&[place.clone()]).unwrap().is_empty());
 
         fs::write(dir.join("docs/b.md"), "edited\n").unwrap();
         fs::write(dir.join("New Note.MD"), "new\n").unwrap();
         fs::write(dir.join("skip.md"), "ignored\n").unwrap();
         fs::write(dir.join("code.rs"), "changed\n").unwrap();
-        let mut found = dirty(&[place, dir.to_string_lossy().into_owned()]);
+        let mut found = dirty(&[place, dir.to_string_lossy().into_owned()]).unwrap();
         found.sort();
         let root = dir.to_string_lossy();
         assert_eq!(found, vec![format!("{root}/New Note.MD"), format!("{root}/docs/b.md")]);
 
         commit(&dir.join("docs/b.md"), "Edit b").unwrap();
-        assert_eq!(dirty(&[root.to_string()]), vec![format!("{root}/New Note.MD")]);
+        assert_eq!(dirty(&[root.to_string()]).unwrap(), vec![format!("{root}/New Note.MD")]);
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -819,7 +853,35 @@ mod tests {
         assert_eq!(url_host("https://GitHub.com/me/x").as_deref(), Some("github.com"));
         assert_eq!(url_host("https://user@gitlab.com/me/x.git").as_deref(), Some("gitlab.com"));
         assert_eq!(url_host("ssh://git@host.example:22/x").as_deref(), Some("host.example"));
+        assert_eq!(url_host("https://example.com/me/@user/x").as_deref(), Some("example.com"));
+        assert_eq!(url_host("git@github.com:me/x@y.git").as_deref(), Some("github.com"));
         assert_eq!(url_host("/local/path/remote.git"), None);
+    }
+
+    #[test]
+    fn parses_a_worktree_rename_and_finds_a_composed_name() {
+        let status = "R  new.md\0old.md\0 R b.md\0b-old.md\0 D gone.md\0?? x.md\0";
+        assert_eq!(parse_status(status), vec!["new.md", "b.md", "x.md"]);
+
+        let nfd = format!("cafe{}", '\u{301}');
+        assert_eq!(precomposed(&format!("{nfd}.md")), "café.md");
+
+        let dir = repo("nfd");
+        let name = format!("{nfd}.md");
+        fs::write(dir.join(&name), "text\n").unwrap();
+        commit(&dir.join(&name), "Add cafe").unwrap();
+        let found = note(&dir.join(&name)).unwrap().unwrap();
+        assert_eq!(found.head.as_deref(), Some("text\n"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_failed_status_is_an_error_not_an_empty_answer() {
+        let dir = scratch("bad-status");
+        fs::create_dir_all(dir.join(".git")).unwrap();
+        let result = dirty(&[dir.to_string_lossy().into_owned()]);
+        assert!(result.is_err());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

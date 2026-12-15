@@ -40,6 +40,7 @@
 - **T51** `bug` Overlapping git refreshes show stale state: each git refresh has a sequence number, so only the latest answer is applied.
 - **T52** `ux` Commit message carries over between notes: the git changes view is remounted per note, clearing a half-typed commit message on switch.
 - **T53** `bug` Outside commits missed in some repos: git-dir changes in linked worktrees and submodules resolve to their worktree root, and root matching resolves symlinked Places.
+- **T54** `bug` Git edge cases in status and host: NFD note names are recomposed for HEAD, `@` in a URL path no longer breaks the host, worktree renames parse, and a failed status shows in the git warning.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.
