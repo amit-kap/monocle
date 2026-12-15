@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T57** `bug` **Adding a Place mid-scan strands the sidebar**
-
-  (from audit) `refresh` returns early when `places` changed but leaves `loading: true`, and `addPlace` fills other Places from an empty tree. The sidebar shows "Scanning…" with empty Places until a focus rescan.
-
-  Done when: a store test starts a slow refresh, adds a Place, and ends with `loading: false` and every Place filled.
-
 - **T58** `bug` **Linked notes are hidden; save breaks links**
 
   (from audit) `tree.rs` skips every symlink, so `CLAUDE.md -> AGENTS.md` is missing from the tree. Opened from Finder and saved, the atomic write replaces the link with a file and resets permissions and Finder tags.

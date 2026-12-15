@@ -43,6 +43,7 @@
 - **T54** `bug` Git edge cases in status and host: NFD note names are recomposed for HEAD, `@` in a URL path no longer breaks the host, worktree renames parse, and a failed status shows in the git warning.
 - **T55** `bug` Watcher ignores Places under Library or build: the watcher now strips the Place root before checking skipped folders, so an iCloud Drive or build-folder Place reports edits.
 - **T56** `bug` Watcher misses dotted folders and bursts: a removed folder like `v1.0` is reported, and the watcher flushes at most one second after the first pending event.
+- **T57** `bug` Adding a Place mid-scan strands the sidebar: a refresh whose Place set changes rescans the new set instead of returning with loading stuck.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

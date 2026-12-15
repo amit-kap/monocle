@@ -1000,6 +1000,32 @@ describe("places", () => {
     ]);
   });
 
+  it("adding a Place during a slow refresh fills every Place and stops loading", async () => {
+    let release!: () => void;
+    readTree.mockImplementation(async (root: string) =>
+      root === "/notes"
+        ? [{ name: "A.md", path: "/notes/A.md", kind: "file" }]
+        : [{ name: "B.md", path: "/two/B.md", kind: "file" }],
+    );
+    readTree.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () =>
+            resolve([{ name: "A.md", path: "/notes/A.md", kind: "file" }]);
+        }),
+    );
+    const scanning = useStore.getState().refresh();
+    expect(useStore.getState().loading).toBe(true);
+    await useStore.getState().addPlace("/two");
+    release();
+    await scanning;
+    const state = useStore.getState();
+    expect(state.loading).toBe(false);
+    expect(state.tree.map((n) => n.path)).toEqual(["/notes", "/two"]);
+    expect(state.notes.map((n) => n.path)).toEqual(["/notes/A.md", "/two/B.md"]);
+    readTree.mockImplementation(async () => []);
+  });
+
   it("adds a place once, removes it, and moves it", async () => {
     await useStore.getState().addPlace("/two");
     await useStore.getState().addPlace("/two");

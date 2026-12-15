@@ -495,6 +495,10 @@ let dirtyAgain = false;
 // land after a newer one.
 let gitAsk = 0;
 
+// Which tree refresh is the latest; a superseded scan must not write its
+// answer or leave loading stuck.
+let refreshAsk = 0;
+
 /** A root with symlinks resolved when the platform can, else the path itself. */
 async function canonicalRoot(path: string): Promise<string> {
   const normalize = (pathApi as { normalize?: (p: string) => Promise<string> }).normalize;
@@ -883,7 +887,8 @@ export const useStore = create<State>((set, get) => ({
   },
 
   refresh: async (silent = false) => {
-    const { places, showHidden } = get();
+    const ask = ++refreshAsk;
+    let places = get().places;
     if (places.length === 0) {
       set({ tree: [], notes: [], loading: false });
       return;
@@ -891,12 +896,26 @@ export const useStore = create<State>((set, get) => ({
     if (!silent) set({ loading: true });
     // Every Place is read at once. One that can't be read stays in the list,
     // marked missing, rather than failing the others.
-    const contents = await Promise.all(
-      places.map((place) => fs.readTree(place, showHidden).catch(() => null)),
-    );
-    if (get().places !== places) return;
-    const tree = placeNodes(places, contents);
-    set({ tree, notes: fs.listNotes(tree), error: null, loading: false });
+    while (ask === refreshAsk) {
+      const { showHidden } = get();
+      const contents = await Promise.all(
+        places.map((place) => fs.readTree(place, showHidden).catch(() => null)),
+      );
+      if (ask !== refreshAsk) return;
+      const latest = get().places;
+      if (latest === places) {
+        const tree = placeNodes(places, contents);
+        set({ tree, notes: fs.listNotes(tree), error: null, loading: false });
+        return;
+      }
+      // A Place was added (or removed) while the scan ran: scan the new set
+      // under the same refresh so loading ends and every Place is filled.
+      places = latest;
+      if (places.length === 0) {
+        set({ tree: [], notes: [], error: null, loading: false });
+        return;
+      }
+    }
   },
 
   // Rescan only the folders that changed and splice them into the tree. A
