@@ -682,6 +682,32 @@ describe("G3 editor views", () => {
     expect(q("[data-source-pane] .cm-content")!.textContent).not.toContain("Agent guide");
   });
 
+  it("a properties edit soon after a source edit keeps the source edit", async () => {
+    const { EditorView } = await import("@codemirror/view");
+    await boot();
+    await openClaude();
+    click(q("button[data-view='split']"));
+    await tick();
+    const cm = EditorView.findFromDOM(q("[data-source-pane] .cm-editor")!);
+    expect(cm).not.toBeNull();
+    act(() => {
+      cm!.dispatch({
+        changes: { from: cm!.state.doc.length, insert: "\nSource edit.\n" },
+      });
+    });
+    // Before the 250 ms source-to-rich timer fires, edit a property.
+    const field = q<HTMLInputElement>("input[aria-label='description']")!;
+    act(() => {
+      field.focus();
+      field.value = "Changed";
+      field.blur();
+    });
+    await tick(320);
+    expect(q("[data-source-pane] .cm-content")!.textContent).toContain("Source edit.");
+    expect(q("[data-source-pane] .cm-content")!.textContent).toContain("description: Changed");
+    expect(q(".tiptap")!.textContent).toContain("Source edit.");
+  });
+
   it("shows YAML frontmatter as a properties block with editable values", async () => {
     await boot();
     await openClaude();

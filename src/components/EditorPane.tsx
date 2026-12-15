@@ -176,7 +176,12 @@ export function EditorPane() {
   // Autosave about a second after the last edit, and when focus leaves the
   // editor. ⌘S still saves on demand.
   const saveTimer = useRef<number | null>(null);
-  const syncTimer = useRef<number | null>(null);
+  // Rich -> source and source -> rich keep separate timers: a rich edit must
+  // not cancel a pending source edit's catch-up (and overwrite it with stale
+  // rich text), or the other way round.
+  const sourceSyncTimer = useRef<number | null>(null);
+  const richSyncTimer = useRef<number | null>(null);
+  const pendingSourceText = useRef<string | null>(null);
   const liveTimer = useRef<number | null>(null);
 
   function cancelAutosave() {
@@ -210,7 +215,8 @@ export function EditorPane() {
   useEffect(
     () => () => {
       cancelAutosave();
-      if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
+      if (sourceSyncTimer.current !== null) window.clearTimeout(sourceSyncTimer.current);
+      if (richSyncTimer.current !== null) window.clearTimeout(richSyncTimer.current);
       if (liveTimer.current !== null) window.clearTimeout(liveTimer.current);
     },
     [],
@@ -226,11 +232,21 @@ export function EditorPane() {
 
   /** The rich view changed: the source view catches up. */
   function syncSourceFromRich() {
-    if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
-    syncTimer.current = window.setTimeout(() => {
-      syncTimer.current = null;
+    if (sourceSyncTimer.current !== null) window.clearTimeout(sourceSyncTimer.current);
+    sourceSyncTimer.current = window.setTimeout(() => {
+      sourceSyncTimer.current = null;
       sourceRef.current?.setText(composeText());
     }, SYNC_DELAY);
+  }
+
+  /** Apply a pending source edit to the rich view now, before a rich edit. */
+  function flushRichFromSource() {
+    if (richSyncTimer.current === null) return;
+    window.clearTimeout(richSyncTimer.current);
+    richSyncTimer.current = null;
+    const pending = pendingSourceText.current;
+    pendingSourceText.current = null;
+    if (pending !== null) syncRichFromSource(pending);
   }
 
   /** The source view changed: the rich view catches up, and takes over from it. */
@@ -475,14 +491,20 @@ export function EditorPane() {
     markDirty();
     scheduleAutosave();
     setLiveText(text);
-    if (syncTimer.current !== null) window.clearTimeout(syncTimer.current);
-    syncTimer.current = window.setTimeout(() => {
-      syncTimer.current = null;
-      syncRichFromSource(text);
+    pendingSourceText.current = text;
+    if (richSyncTimer.current !== null) window.clearTimeout(richSyncTimer.current);
+    richSyncTimer.current = window.setTimeout(() => {
+      richSyncTimer.current = null;
+      const pending = pendingSourceText.current;
+      pendingSourceText.current = null;
+      if (pending !== null) syncRichFromSource(pending);
     }, SYNC_DELAY);
   }
 
   function onPropertiesChange(next: string) {
+    // A source edit still waiting for its catch-up is part of the body the
+    // new frontmatter is composed with.
+    flushRichFromSource();
     const d = doc.current;
     d.frontmatter = next;
     setFrontmatter(next);
@@ -564,6 +586,7 @@ export function EditorPane() {
               }
               onFocusCapture={() => {
                 lastFocus.current = "rich";
+                flushRichFromSource();
               }}
             >
               <div

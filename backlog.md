@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T36** `bug` **Split view sync can drop a source edit**
-
-  (from audit) Both sync directions share `syncTimer` in `EditorPane.tsx`. A rich or properties edit within 250 ms of a source edit cancels the source-to-rich sync, and the source edit is overwritten.
-
-  Done when: each direction has its own timer or flushes the other first, with a test.
-
 - **T37** `bug` **Image drop and paste misplace images**
 
   (from audit) A dropped image is inserted at the caret, not the drop point. A clipboard with both image and text is taken as an image and the text is lost. `insertImage` awaits the file write and then inserts into whatever note is open by then.
