@@ -89,3 +89,27 @@ describe("markdown shortcuts keep their syntax on disk", () => {
     expect(toMarkdown(makeTestEditor(input)).trim()).toBe(expected);
   });
 });
+
+describe("typing links and URLs", () => {
+  function typeText(editor: ReturnType<typeof makeTestEditor>, text: string) {
+    const view = editor.view;
+    for (const ch of text) {
+      const at = view.state.selection.from;
+      const handled = view.someProp("handleTextInput", (f) =>
+        f(view, at, at, ch, () => view.state.tr.insertText(ch)),
+      );
+      if (!handled) view.dispatch(view.state.tr.insertText(ch));
+    }
+  }
+
+  it.each([
+    ["https://x.com/a_b ", "https://x.com/a_b \n"],
+    ["me@x.com ", "me@x.com \n"],
+    ["[a](http://x.com) ", "[a](http://x.com) \n"],
+    ["[a](url) ", "[a](url) \n"],
+  ])("saves %j as typed", (typed, expected) => {
+    const editor = makeTestEditor();
+    typeText(editor, typed);
+    expect(toMarkdown(editor)).toBe(expected);
+  });
+});

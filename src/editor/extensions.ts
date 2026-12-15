@@ -35,6 +35,9 @@ export const appExtensions = [
     listItem: false,
     // Replaced by MarkdownText, which escapes only the `<` that would open a tag.
     text: false,
+    // Typing a URL or email must stay the text the author typed, not become a
+    // link mark that saves as `<url>` or `[email](mailto:...)`.
+    link: { autolink: false, markdownLinks: true },
   }),
   MarkdownText,
   RawHtmlInline,

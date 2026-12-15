@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T29** `bug` **Typed links and URLs are rewritten**
-
-  (from audit) StarterKit's Link autolinks while typing: `https://x.com/a_b ` saves as `<https://x.com/a_b>`, `me@x.com ` as a mailto link, and a typed `[a](http://x.com) ` saves escaped as `\[a\](http://x.com)`.
-
-  Done when: typed URLs and `[a](url)` save as typed, with a test.
-
 - **T30** `bug` **Editing a line rewrites its inline syntax**
 
   (from audit) Any edit re-serialises the whole line: `[b](<http://x y.com>)` and `![a](<my pic.png>)` become percent-encoded, `<https://x.com>` becomes `[..](..)`, `[a][ref]` is inlined, `__b__` becomes `**b**` and `&nbsp;` a literal character.
