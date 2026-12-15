@@ -20,6 +20,7 @@ import { Folding } from "./extensions/Folding";
 import { FootnoteDef, FootnoteRef } from "./extensions/Footnotes";
 import { ListItemBlocks } from "./extensions/ListBlocks";
 import { MarkdownLink } from "./extensions/MarkdownLink";
+import { MarkdownHardBreak } from "./extensions/MarkdownHardBreak";
 
 // The one extension stack the app ships with, shared by the editor pane and
 // the round-trip fixtures so the tests cannot drift from what runs.
@@ -38,6 +39,8 @@ export const appExtensions = [
     text: false,
     // Replaced by MarkdownLink, which keeps angle-bracket destinations.
     link: false,
+    // Replaced by MarkdownHardBreak, which writes `<br>` inside a table cell.
+    hardBreak: false,
   }),
   MarkdownText,
   RawHtmlInline,
@@ -52,6 +55,7 @@ export const appExtensions = [
   // Without these, a markdown table is parsed as loose text and rewritten as
   // the paragraph "ab" on the next save, destroying the table.
   MarkdownTable,
+  MarkdownHardBreak,
   // Typing a URL or email stays the text the author typed; a typed Markdown
   // link becomes one, and angle-bracket destinations are written back as-is.
   MarkdownLink.configure({ autolink: false, markdownLinks: true }),

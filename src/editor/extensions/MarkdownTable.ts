@@ -20,7 +20,7 @@ type Cell = PMNode;
 
 // prosemirror-markdown's published type omits the `out` buffer that
 // tiptap-markdown's state subclass exposes.
-type TableState = MarkdownSerializerState & { out: string };
+type TableState = MarkdownSerializerState & { out: string; inTable?: boolean };
 
 const DELIMITER: Record<string, string> = {
   left: ":---",
@@ -88,7 +88,13 @@ export const MarkdownTable = Table.extend({
             if (!content) return;
 
             const from = out.out.length;
-            out.renderInline(content);
+            const previous = out.inTable;
+            out.inTable = true;
+            try {
+              out.renderInline(content);
+            } finally {
+              out.inTable = previous;
+            }
             const rendered = out.out
               .slice(from)
               .split(/(\\\|)/)

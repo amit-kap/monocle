@@ -139,3 +139,24 @@ describe("angle-bracket links and paths keep their form after an edit", () => {
     expect(composeNote(note, toMarkdown(editor))).toBe(expected);
   });
 });
+
+describe("table cell hard breaks", () => {
+  it("a hard break typed in a cell saves as <br>", () => {
+    const original = "| a | b |\n| --- | --- |\n| 1 | 2 |\n";
+    const { editor, note } = open(original);
+    let at = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (at < 0 && node.isText && node.text === "1") at = pos + 1;
+    });
+    editor.chain().setTextSelection(at).setHardBreak().insertContent("z").run();
+    expect(composeNote(note, toMarkdown(editor))).toBe(
+      "| a | b |\n| --- | --- |\n| 1<br>z | 2 |\n",
+    );
+  });
+
+  it("an existing <br> in a cell stays as written", () => {
+    const original = "| a | b |\n| --- | --- |\n| x<br>y | 2 |\n";
+    const { editor, note } = open(original);
+    expect(composeNote(note, toMarkdown(editor))).toBe(original);
+  });
+});

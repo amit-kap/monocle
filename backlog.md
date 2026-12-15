@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T31** `bug` **Table cell hard break writes a backslash**
-
-  (from audit) Shift+Enter in a cell saves as `| 1\ z |`: the break is lost and a literal backslash stays (`MarkdownTable.ts`).
-
-  Done when: a hard break in a cell saves as `<br>`, with a fixture.
-
 - **T32** `bug` **Block after an unclosed fence becomes code**
 
   (from audit) For a note ending in an unclosed fence (```js\ncode), a paragraph typed after the block is saved with no closing fence, so it becomes code (`patch.ts`).
