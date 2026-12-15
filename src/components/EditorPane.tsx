@@ -573,24 +573,26 @@ export function EditorPane() {
             </>
           )}
           <div className="relative flex min-h-0 flex-1">
-            {showSource && (
-              <div
-                className={`relative flex min-h-0 min-w-0 flex-1 ${
-                  split ? "border-r border-[var(--border)]" : ""
-                }`}
-              >
-                <SourcePane
-                  ref={sourceRef}
-                  initial={composeText()}
-                  noteKey={activePath}
-                  onChange={onSourceChange}
-                  onFocusChange={(focused) => {
-                    if (focused) lastFocus.current = "source";
-                    else flushSave();
-                  }}
-                />
-              </div>
-            )}
+            {/* Kept mounted while rich view hides it, so the source pane keeps
+                its caret, scroll and undo history across view switches. */}
+            <div
+              className={`relative flex min-h-0 min-w-0 flex-1 ${
+                split ? "border-r border-[var(--border)]" : ""
+              }`}
+              style={{ display: showSource ? undefined : "none" }}
+            >
+              <SourcePane
+                ref={sourceRef}
+                visible={showSource}
+                initial={composeText()}
+                noteKey={activePath}
+                onChange={onSourceChange}
+                onFocusChange={(focused) => {
+                  if (focused) lastFocus.current = "source";
+                  else flushSave();
+                }}
+              />
+            </div>
             <div
               className="editor-scroll relative min-w-0 flex-1 overflow-y-auto"
               style={{ display: showRich ? undefined : "none" }}

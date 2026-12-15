@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T81** `ux` **View switch resets the source pane**
-
-  (from audit) Toggling the view remounts `SourcePane`, so its caret, scroll and undo are lost on every switch.
-
-  Done when: switching views keeps the source caret, scroll and undo.
-
 - **T82** `bug` **Undo menu items may bypass the editor**
 
   (from audit) The Edit menu uses native Undo and Redo items, which in WKWebView may go to the native undo manager instead of ProseMirror or CodeMirror history. Not verified.

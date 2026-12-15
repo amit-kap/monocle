@@ -1066,6 +1066,39 @@ describe("G3 editor views", () => {
     expect(q("[data-source-pane]")).toBeNull();
   });
 
+  it("switching views keeps source caret, scroll and undo", async () => {
+    const { EditorView } = await import("@codemirror/view");
+    await boot();
+    await openClaude();
+    click(q("button[data-view='source']"));
+    await tick();
+    const view = EditorView.findFromDOM(q("[data-source-pane] .cm-editor")!)!;
+    expect(view).not.toBeNull();
+    act(() => {
+      view.dispatch({ changes: { from: 0, insert: "X" }, selection: { anchor: 8 } });
+    });
+    const scroller = q<HTMLElement>("[data-source-pane] .cm-scroller")!;
+    scroller.scrollTop = 42;
+    click(q("button[data-view='rich']"));
+    await tick();
+    click(q("button[data-view='source']"));
+    await tick();
+    const again = EditorView.findFromDOM(q("[data-source-pane] .cm-editor")!)!;
+    expect(again).toBe(view);
+    expect(again.state.selection.main.head).toBe(8);
+    expect(q<HTMLElement>("[data-source-pane] .cm-scroller")!.scrollTop).toBe(42);
+    const content = q<HTMLElement>("[data-source-pane] .cm-content")!;
+    expect(content.textContent).toContain("X");
+    act(() => {
+      content.focus();
+      content.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "z", ctrlKey: true, code: "KeyZ", bubbles: true, cancelable: true }),
+      );
+    });
+    await tick();
+    expect(q("[data-source-pane] .cm-content")!.textContent).not.toContain("X");
+  });
+
   it("source undo after a note switch changes nothing", async () => {
     await boot();
     await openClaude();

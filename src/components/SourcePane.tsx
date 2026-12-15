@@ -46,12 +46,14 @@ export const SourcePane = forwardRef<
   SourceHandle,
   {
     initial: string;
+    /** False while the rich view hides this pane (it stays mounted for state). */
+    visible?: boolean;
     /** Changes when another note opens; a new note starts a fresh undo history. */
     noteKey?: string | null;
     onChange: (text: string) => void;
     onFocusChange?: (focused: boolean) => void;
   }
->(function SourcePane({ initial, noteKey, onChange, onFocusChange }, ref) {
+>(function SourcePane({ initial, visible = true, noteKey, onChange, onFocusChange }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const change = useRef(onChange);
@@ -132,5 +134,11 @@ export const SourcePane = forwardRef<
     focus: () => view.current?.focus(),
   }));
 
-  return <div ref={host} data-source-pane className="h-full min-w-0 flex-1 overflow-hidden" />;
+  return (
+    <div
+      ref={host}
+      {...(visible ? { "data-source-pane": "" } : {})}
+      className="h-full min-w-0 flex-1 overflow-hidden"
+    />
+  );
 });
