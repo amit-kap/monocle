@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T17** `bug` **Source undo crosses into another note**
-
-  (from audit) In Source or Split view, open note A then note B and press ⌘Z: CodeMirror undoes the external `setText`, B shows A's text, and autosave writes it into B. `setText` in `SourcePane.tsx` is recorded in the undo history.
-
-  Done when: after a note switch, ⌘Z in the source pane changes nothing, with a test.
-
 - **T18** `bug` **Git reads note names as patterns**
 
   (from audit) `git add`, `commit --only`, `restore` and `check-ignore` in `git.rs` get note paths as pathspecs, so `[WIP] plan.md`, `Why?.md` or `a*.md` also match sibling notes. Commit can include other notes and Discard all can revert another note's work.

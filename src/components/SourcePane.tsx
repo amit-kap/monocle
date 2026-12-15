@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
-import { EditorState, Annotation } from "@codemirror/state";
+import { EditorState, Annotation, Transaction } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
@@ -46,10 +46,12 @@ export const SourcePane = forwardRef<
   SourceHandle,
   {
     initial: string;
+    /** Changes when another note opens; a new note starts a fresh undo history. */
+    noteKey?: string | null;
     onChange: (text: string) => void;
     onFocusChange?: (focused: boolean) => void;
   }
->(function SourcePane({ initial, onChange, onFocusChange }, ref) {
+>(function SourcePane({ initial, noteKey, onChange, onFocusChange }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const change = useRef(onChange);
@@ -57,27 +59,31 @@ export const SourcePane = forwardRef<
   change.current = onChange;
   focusChange.current = onFocusChange;
 
+  function makeState(doc: string): EditorState {
+    return EditorState.create({
+      doc,
+      extensions: [
+        history(),
+        keymap.of([...defaultKeymap, ...historyKeymap]),
+        markdown(),
+        EditorView.lineWrapping,
+        theme,
+        EditorView.contentAttributes.of({ "aria-label": "Markdown source", spellcheck: "false" }),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged && !update.transactions.some((t) => t.annotation(external))) {
+            change.current(update.state.doc.toString());
+          }
+          if (update.focusChanged) focusChange.current?.(update.view.hasFocus);
+        }),
+      ],
+    });
+  }
+
   useEffect(() => {
     if (!host.current) return;
     const editor = new EditorView({
       parent: host.current,
-      state: EditorState.create({
-        doc: initial,
-        extensions: [
-          history(),
-          keymap.of([...defaultKeymap, ...historyKeymap]),
-          markdown(),
-          EditorView.lineWrapping,
-          theme,
-          EditorView.contentAttributes.of({ "aria-label": "Markdown source", spellcheck: "false" }),
-          EditorView.updateListener.of((update) => {
-            if (update.docChanged && !update.transactions.some((t) => t.annotation(external))) {
-              change.current(update.state.doc.toString());
-            }
-            if (update.focusChanged) focusChange.current?.(update.view.hasFocus);
-          }),
-        ],
-      }),
+      state: makeState(initial),
     });
     view.current = editor;
     return () => {
@@ -88,13 +94,24 @@ export const SourcePane = forwardRef<
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const shown = useRef(noteKey);
+  useEffect(() => {
+    const editor = view.current;
+    if (!editor || shown.current === noteKey) return;
+    shown.current = noteKey;
+    // Fresh history for the new note; its text arrives through setText, which
+    // is not recorded, so ⌘Z cannot bring the previous note's text back.
+    editor.setState(makeState(editor.state.doc.toString()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noteKey]);
+
   useImperativeHandle(ref, () => ({
     setText(text) {
       const editor = view.current;
       if (!editor || editor.state.doc.toString() === text) return;
       editor.dispatch({
         changes: { from: 0, to: editor.state.doc.length, insert: text },
-        annotations: external.of(true),
+        annotations: [external.of(true), Transaction.addToHistory.of(false)],
       });
     },
     getText: () => view.current?.state.doc.toString() ?? "",

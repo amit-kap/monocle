@@ -658,6 +658,30 @@ describe("G3 editor views", () => {
     expect(q("[data-source-pane]")).toBeNull();
   });
 
+  it("source undo after a note switch changes nothing", async () => {
+    await boot();
+    await openClaude();
+    click(q("button[data-view='source']"));
+    await tick();
+    expect(q("[data-source-pane] .cm-content")!.textContent).toContain("Agent guide");
+    await act(async () => {
+      await useStore.getState().openNote(`${ROOT}/README.md`);
+    });
+    await tick(30);
+    const content = q<HTMLElement>("[data-source-pane] .cm-content")!;
+    expect(content.textContent).toContain("See [guide](CLAUDE.md).");
+    act(() => {
+      content.focus();
+      // jsdom reports a non-Mac platform, so CodeMirror binds undo to Ctrl+Z.
+      content.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "z", ctrlKey: true, code: "KeyZ", bubbles: true, cancelable: true }),
+      );
+    });
+    await tick();
+    expect(q("[data-source-pane] .cm-content")!.textContent).toContain("See [guide](CLAUDE.md).");
+    expect(q("[data-source-pane] .cm-content")!.textContent).not.toContain("Agent guide");
+  });
+
   it("shows YAML frontmatter as a properties block with editable values", async () => {
     await boot();
     await openClaude();

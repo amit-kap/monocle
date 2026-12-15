@@ -519,6 +519,7 @@ export function EditorPane() {
                 <SourcePane
                   ref={sourceRef}
                   initial={composeText()}
+                  noteKey={activePath}
                   onChange={onSourceChange}
                   onFocusChange={(focused) => {
                     if (focused) lastFocus.current = "source";
