@@ -264,17 +264,24 @@ export function EditorPane() {
     };
   }
 
-  async function insertImage(file: File) {
-    const { activePath } = useStore.getState();
+  async function insertImage(file: File, options: { at?: number } = {}) {
+    const { activePath, loadId } = useStore.getState();
     if (!editor || !activePath) return;
     try {
       const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
       const src = await saveAsset(activePath, bytes, imageExtension(file));
-      editor
-        .chain()
-        .focus()
-        .setImage({ src, alt: altFromName(file.name) })
-        .run();
+      // The note may have changed while the file was being written: the image
+      // belongs to the note it was dropped or pasted into, not whichever is
+      // open now.
+      const now = useStore.getState();
+      if (now.activePath !== activePath || now.loadId !== loadId) return;
+      const attrs = { src, alt: altFromName(file.name) };
+      if (options.at !== undefined) {
+        const pos = Math.max(0, Math.min(options.at, editor.state.doc.content.size));
+        editor.chain().focus().insertContentAt(pos, { type: "image", attrs }).run();
+      } else {
+        editor.chain().focus().setImage(attrs).run();
+      }
     } catch (error) {
       useStore.getState().setError(`Couldn't save the image: ${String(error)}`);
     }
@@ -304,15 +311,19 @@ export function EditorPane() {
       handlePaste: (_view, event) => {
         const file = Array.from(event.clipboardData?.files ?? []).find(isImageFile);
         if (!file) return false;
+        // A clipboard carrying words as well as an image pastes the words; the
+        // image is only taken when there is no text to keep.
+        if (event.clipboardData?.getData("text/plain")?.trim()) return false;
         event.preventDefault();
         void insertImage(file);
         return true;
       },
-      handleDrop: (_view, event) => {
+      handleDrop: (view, event) => {
         const file = Array.from(event.dataTransfer?.files ?? []).find(isImageFile);
         if (!file) return false;
         event.preventDefault();
-        void insertImage(file);
+        const pos = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+        void insertImage(file, pos === undefined ? {} : { at: pos });
         return true;
       },
     },

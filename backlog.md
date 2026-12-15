@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T37** `bug` **Image drop and paste misplace images**
-
-  (from audit) A dropped image is inserted at the caret, not the drop point. A clipboard with both image and text is taken as an image and the text is lost. `insertImage` awaits the file write and then inserts into whatever note is open by then.
-
-  Done when: drops land at the drop point, text wins when present, and the note is rechecked after the await.
-
 - **T38** `bug` **Failed title rename keeps the typed title**
 
   (from audit) When `renameNote` fails, the editor title keeps the typed text while the tree and breadcrumb show the old name.

@@ -23,6 +23,7 @@
 - **T34** `bug` Empty tags list cannot be edited: an empty list is now an editable property field, and duplicate tag chips render without a key warning.
 - **T35** `bug` Outside edit jumps the note to the top: reloading the open note now keeps its scroll position and the caret where the text allows.
 - **T36** `bug` Split view sync can drop a source edit: rich-to-source and source-to-rich sync now have separate timers, and a properties edit flushes a pending source edit first.
+- **T37** `bug` Image drop and paste misplace images: drops insert at the drop point, text wins when a clipboard holds both, and an image finished after a note switch is not inserted.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

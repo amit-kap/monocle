@@ -747,6 +747,107 @@ describe("G4 editing", () => {
     expect(q(".tiptap")!.innerHTML).toContain("assets/image-1.png");
   });
 
+  it("a dropped image lands at the drop point", async () => {
+    await boot();
+    await openClaude();
+    const editorEl = q(".tiptap")!;
+    const ed = (editorEl as unknown as {
+      editor: {
+        state: {
+          doc: {
+            descendants: (f: (n: { isText: boolean; text?: string }, p: number) => void) => void;
+            toJSON: () => { content?: { content?: { type: string }[] }[] };
+          };
+        };
+        view: { posAtCoords: (p: { left: number; top: number }) => { pos: number; inside: number } | null };
+      };
+    }).editor;
+    let anchor = -1;
+    ed.state.doc.descendants((node, pos) => {
+      if (anchor >= 0 || !node.isText) return;
+      if (node.text?.includes("Intro with")) anchor = pos;
+    });
+    expect(anchor).toBeGreaterThan(0);
+    const spy = vi.spyOn(ed.view, "posAtCoords").mockReturnValue({ pos: anchor, inside: -1 });
+    const file = new File([new Uint8Array([1, 2, 3])], "Dropped.png", { type: "image/png" });
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", {
+      value: { files: [file], types: ["Files"], getData: () => "" },
+    });
+    await act(async () => {
+      editorEl.dispatchEvent(event);
+    });
+    await tick(30);
+    expect(invoke).toHaveBeenCalledWith(
+      "save_asset",
+      expect.objectContaining({ filePath: `${ROOT}/CLAUDE.md` }),
+    );
+    const para = ed.state.doc
+      .toJSON()
+      .content?.find((n) => JSON.stringify(n).includes("Intro with"));
+    expect(para?.content?.slice(0, 2).map((n) => n.type)).toEqual(["image", "text"]);
+    spy.mockRestore();
+  });
+
+  it("a paste carrying text and an image pastes the text and leaves the image", async () => {
+    await boot();
+    await openClaude();
+    const before = invoke.mock.calls.length;
+    const editorEl = q(".tiptap")!;
+    const file = new File([new Uint8Array([1, 2, 3])], "Shot.png", { type: "image/png" });
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: {
+        files: [file],
+        types: ["Files", "text/plain"],
+        getData: (type: string) => (type === "text/plain" ? "Pasted words" : ""),
+        items: [],
+      },
+    });
+    await act(async () => {
+      editorEl.dispatchEvent(event);
+    });
+    await tick(40);
+    expect(invoke.mock.calls.length).toBe(before);
+    expect(q(".tiptap")!.textContent).toContain("Pasted words");
+  });
+
+  it("an image whose save finishes after a note switch is not inserted into the new note", async () => {
+    await boot();
+    await openClaude();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const before = invoke.mock.calls.length;
+    invoke.mockImplementationOnce(async (cmd: string) => {
+      if (cmd === "save_asset") {
+        await gate;
+        return "assets/late.png";
+      }
+      return undefined;
+    });
+    const editorEl = q(".tiptap")!;
+    const file = new File([new Uint8Array([1, 2, 3])], "Late.png", { type: "image/png" });
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: { files: [file], types: ["Files"], getData: () => "", items: [] },
+    });
+    await act(async () => {
+      editorEl.dispatchEvent(event);
+    });
+    for (let i = 0; i < 20 && invoke.mock.calls.length === before; i += 1) await tick(10);
+    expect(invoke.mock.calls.length).toBeGreaterThan(before);
+    await act(async () => {
+      await useStore.getState().openNote(`${ROOT}/README.md`);
+    });
+    await tick(20);
+    release();
+    await tick(50);
+    expect(q(".tiptap")!.textContent).toContain("Readme");
+    expect(q(".tiptap")!.innerHTML).not.toContain("assets/late.png");
+  });
+
   it("the selection toolbar offers turn into, bold, italic, strikethrough, code, link and clear", async () => {
     const { SelectionToolbar } = await import("./components/SelectionToolbar");
     const calls: string[] = [];
