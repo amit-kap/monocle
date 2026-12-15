@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T56** `bug` **Watcher misses dotted folders and bursts**
-
-  (from audit) A deleted folder named like `v1.0` is not reported, and the watcher flushes only after 300 ms of quiet, so a steady stream of events delays it indefinitely.
-
-  Done when: the flush has a maximum wait, and dotted-folder removal has a Rust test.
-
 - **T57** `bug` **Adding a Place mid-scan strands the sidebar**
 
   (from audit) `refresh` returns early when `places` changed but leaves `loading: true`, and `addPlace` fills other Places from an empty tree. The sidebar shows "Scanning…" with empty Places until a focus rescan.

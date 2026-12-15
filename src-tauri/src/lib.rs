@@ -6,11 +6,17 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use notify::event::{CreateKind, RemoveKind};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tauri::{Emitter, Manager, RunEvent};
 
 /// How long after our own write a file event is taken to be that write.
 const SELF_WRITE_WINDOW: Duration = Duration::from_millis(1500);
+
+/// Quiet time before a batch of watcher events is emitted, and the longest a
+/// steady stream may delay it.
+const WATCH_QUIET: Duration = Duration::from_millis(300);
+const WATCH_MAX_WAIT: Duration = Duration::from_millis(1000);
 
 /// Paths this app wrote itself, so the watcher can tell an agent's edit from
 /// our own save.
@@ -110,29 +116,88 @@ fn store_asset(note: &Path, bytes: &[u8], ext: &str) -> Result<(String, std::pat
     Ok((format!("assets/{name}"), full))
 }
 
+fn inside_skipped(root: &Path, path: &Path) -> bool {
+    let relative = path.strip_prefix(root).unwrap_or(path);
+    relative.components().any(|part| {
+        part.as_os_str()
+            .to_str()
+            .is_some_and(|name| tree::skip_dir(name, true))
+    })
+}
+
 /// Whether a changed path could change the tree: a note, or a folder. Paths
 /// inside skipped folders (dependencies, caches, packages) never are — but
 /// only below the Place root: a Place can itself live in `~/Library` (iCloud
 /// Drive), `build`, `dist` or `target`.
 fn worth_reporting(root: &Path, path: &Path) -> bool {
-    let relative = path.strip_prefix(root).unwrap_or(path);
-    for part in relative.components() {
-        if let Some(name) = part.as_os_str().to_str() {
-            // Hidden folders are filtered by the UI, which knows the toggle.
-            if tree::skip_dir(name, true) {
-                return false;
-            }
-        }
+    if inside_skipped(root, path) {
+        return false;
     }
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     if tree::is_markdown(name) {
         return true;
     }
     // A folder that exists now, whatever its name (`notes.v2` included). A
-    // path that is gone and has no extension was probably a folder.
+    // path that is gone and has no extension, or a version-like extension
+    // (`v1.0`), was probably a folder.
     match fs::metadata(path) {
         Ok(meta) => meta.is_dir(),
-        Err(_) => path.extension().is_none(),
+        Err(_) => match path.extension().and_then(|e| e.to_str()) {
+            None => true,
+            // No ordinary file is named with an all-digit extension.
+            Some(ext) => !ext.is_empty() && ext.chars().all(|c| c.is_ascii_digit()),
+        },
+    }
+}
+
+/// A removed folder is worth reporting even when its name looks like a file
+/// with an extension (`v1.0`), because the event itself says it was a folder.
+fn worth_reporting_event(root: &Path, path: &Path, kind: EventKind) -> bool {
+    if inside_skipped(root, path) {
+        return false;
+    }
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if tree::is_markdown(name) {
+        return true;
+    }
+    match kind {
+        EventKind::Remove(RemoveKind::Folder) | EventKind::Create(CreateKind::Folder) => {
+            true
+        }
+        EventKind::Remove(RemoveKind::File) => false,
+        _ => worth_reporting(root, path),
+    }
+}
+
+fn wait_for_flush(first_event: Option<Instant>, now: Instant) -> Duration {
+    match first_event {
+        Some(first) => {
+            let remaining = (first + WATCH_MAX_WAIT).saturating_duration_since(now);
+            remaining.min(WATCH_QUIET)
+        }
+        None => WATCH_QUIET,
+    }
+}
+
+fn flush_watch(
+    app: &tauri::AppHandle,
+    self_writes: &Arc<Mutex<HashMap<String, Instant>>>,
+    pending: &mut HashSet<String>,
+    repos: &mut HashSet<String>,
+) {
+    let mut own = self_writes.lock().unwrap();
+    own.retain(|_, at| at.elapsed() < SELF_WRITE_WINDOW);
+    let changed: Vec<String> = pending
+        .drain()
+        .filter(|p| !own.contains_key(p))
+        .collect();
+    drop(own);
+    if !changed.is_empty() {
+        let _ = app.emit("fs-change", changed);
+    }
+    let moved: Vec<String> = repos.drain().collect();
+    if !moved.is_empty() {
+        let _ = app.emit("git-change", moved);
     }
 }
 
@@ -177,11 +242,20 @@ fn start_watch(
         let mut pending: HashSet<String> = HashSet::new();
         // Repositories whose HEAD or refs moved: a commit, checkout or push.
         let mut repos: HashSet<String> = HashSet::new();
+        let mut first_event: Option<Instant> = None;
         loop {
-            let wait = if pending.is_empty() && repos.is_empty() {
-                Duration::from_secs(3600)
+            let busy = !pending.is_empty() || !repos.is_empty();
+            if busy
+                && first_event.is_some_and(|first| first.elapsed() >= WATCH_MAX_WAIT)
+            {
+                flush_watch(&app, &self_writes, &mut pending, &mut repos);
+                first_event = None;
+                continue;
+            }
+            let wait = if busy {
+                wait_for_flush(first_event, Instant::now())
             } else {
-                Duration::from_millis(300)
+                Duration::from_secs(3600)
             };
             match rx.recv_timeout(wait) {
                 Ok(Ok(event)) => {
@@ -189,34 +263,30 @@ fn start_watch(
                         event.kind,
                         EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_)
                     ) {
+                        let mut added = false;
                         for path in event.paths {
                             if let Some(root) = git::moves_head(&path) {
-                                repos.insert(root.to_string_lossy().to_string());
+                                added |= repos.insert(root.to_string_lossy().to_string());
                             } else {
                                 let root = place_root(&watch_roots, &path);
-                                if worth_reporting(root.unwrap_or(Path::new("")), &path) {
-                                    pending.insert(path.to_string_lossy().to_string());
+                                if worth_reporting_event(
+                                    root.unwrap_or(Path::new("")),
+                                    &path,
+                                    event.kind,
+                                ) {
+                                    added |= pending.insert(path.to_string_lossy().to_string());
                                 }
                             }
+                        }
+                        if added && first_event.is_none() {
+                            first_event = Some(Instant::now());
                         }
                     }
                 }
                 Ok(Err(_)) => {}
                 Err(RecvTimeoutError::Timeout) => {
-                    let mut own = self_writes.lock().unwrap();
-                    own.retain(|_, at| at.elapsed() < SELF_WRITE_WINDOW);
-                    let changed: Vec<String> = pending
-                        .drain()
-                        .filter(|p| !own.contains_key(p))
-                        .collect();
-                    drop(own);
-                    if !changed.is_empty() {
-                        let _ = app.emit("fs-change", changed);
-                    }
-                    let moved: Vec<String> = repos.drain().collect();
-                    if !moved.is_empty() {
-                        let _ = app.emit("git-change", moved);
-                    }
+                    flush_watch(&app, &self_writes, &mut pending, &mut repos);
+                    first_event = None;
                 }
                 Err(RecvTimeoutError::Disconnected) => break,
             }
@@ -435,6 +505,36 @@ mod tests {
         assert_eq!(
             place_root(&nested, &icloud.join("CLAUDE.md")),
             Some(icloud)
+        );
+    }
+
+    #[test]
+    fn reports_a_removed_dotted_folder_and_caps_a_burst() {
+        let dir = scratch("dotted");
+        let folder = dir.join("v1.0");
+        fs::create_dir(&folder).unwrap();
+        fs::remove_dir_all(&folder).unwrap();
+        assert!(worth_reporting(
+            &dir,
+            &dir.join("v1.0")
+        ));
+        assert!(worth_reporting_event(
+            &dir,
+            &dir.join("v1.0"),
+            EventKind::Remove(RemoveKind::Folder)
+        ));
+        assert!(!worth_reporting(&dir, &dir.join("image.png")));
+        fs::remove_dir_all(&dir).unwrap();
+
+        let start = Instant::now();
+        assert_eq!(wait_for_flush(Some(start), start), WATCH_QUIET);
+        assert_eq!(
+            wait_for_flush(Some(start), start + Duration::from_millis(900)),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            wait_for_flush(Some(start), start + Duration::from_millis(2000)),
+            Duration::ZERO
         );
     }
 
