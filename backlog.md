@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T68** `bug` **Closing the window on the last tab fails**
-
-  (from audit) ⌘W on the last tab calls `getCurrentWindow().close()`, but the capability grants `allow-destroy`, not `allow-close`, and the rejection is uncaught.
-
-  Done when: ⌘W on the last tab closes the window in the built app, guarding unsaved edits.
-
 - **T69** `bug` **Side panes crowd out the editor**
 
   (from audit) Both side panes keep their saved width with no clamp, so at the 720 px minimum window both panes can leave the editor and top bar 0–200 px and clip the right panel.

@@ -120,7 +120,11 @@ function App() {
       }
       if (event.payload === "close-tab") {
         void state.closeTab().then((closed) => {
-          if (!closed) void getCurrentWindow().close();
+          if (!closed) {
+            void getCurrentWindow()
+              .close()
+              .catch((error) => useStore.getState().setError(String(error)));
+          }
         });
       }
     })

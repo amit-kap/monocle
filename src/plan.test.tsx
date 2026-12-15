@@ -72,6 +72,7 @@ vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
     setTitle: vi.fn(async () => {}),
     onCloseRequested: vi.fn(async () => () => {}),
+    close: vi.fn(async () => {}),
     destroy: vi.fn(async () => {}),
   }),
 }));
@@ -1413,6 +1414,18 @@ describe("sidebar search", () => {
 });
 
 describe("window chrome", () => {
+  it("grants window close (not only destroy) so ⌘W on the last tab can close", async () => {
+    const conf = Object.values(
+      import.meta.glob("../src-tauri/capabilities/default.json", {
+        query: "?raw",
+        import: "default",
+        eager: true,
+      }) as Record<string, string>,
+    )[0];
+    expect(conf).toContain('"core:window:allow-close"');
+    expect(conf).toContain('"core:window:allow-destroy"');
+  });
+
   it("reserves the traffic lights' room in a div of its own", async () => {
     await boot();
     const slot = q("[data-traffic-lights]") as HTMLElement;
