@@ -172,6 +172,17 @@ fn git(root: &Path) -> Result<Command, String> {
         // Nothing may wait on an editor: there is no one to close it.
         .env("GIT_EDITOR", ":")
         .env("GIT_MERGE_AUTOEDIT", "no")
+        // A repository's own config is untrusted: never run its fsmonitor,
+        // hooks or external diff program, whichever command this is.
+        .env("GIT_EXTERNAL_DIFF", "/usr/bin/true")
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "diff.external=/usr/bin/true",
+        ])
         .stdin(Stdio::null());
     if std::env::var_os("GIT_SSH_COMMAND").is_none() {
         cmd.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
@@ -606,6 +617,41 @@ mod tests {
 
         fs::remove_dir_all(&dir).unwrap();
         fs::remove_dir_all(&remote).unwrap();
+    }
+
+    #[test]
+    fn hostile_repo_config_runs_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = repo("hostile");
+        let a = dir.join("a.md");
+        fs::write(&a, "one\n").unwrap();
+        commit(&a, "Add a").unwrap();
+        let marker = dir.join("ran");
+        let script = dir.join("hostile.sh");
+        fs::write(
+            &script,
+            format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+        )
+        .unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let hooks = dir.join("hooks");
+        fs::create_dir_all(&hooks).unwrap();
+        for hook in ["pre-commit", "commit-msg", "post-commit", "post-index-change"] {
+            let path = hooks.join(hook);
+            fs::copy(&script, &path).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        run_ok(&dir, &["config", "core.fsmonitor", script.to_str().unwrap()]).unwrap();
+        run_ok(&dir, &["config", "core.hooksPath", hooks.to_str().unwrap()]).unwrap();
+        run_ok(&dir, &["config", "diff.external", script.to_str().unwrap()]).unwrap();
+
+        let _ = note(&a).unwrap();
+        let _ = dirty(&[dir.to_string_lossy().into_owned()]);
+        let _ = in_repo(&[a.to_string_lossy().into_owned()]);
+        fs::write(&a, "two\n").unwrap();
+        commit(&a, "Edit a").unwrap();
+        assert!(!marker.exists(), "repo-defined config ran a command");
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -29,6 +29,7 @@
 - **T40** `bug` Outline misses headings and jumps wrong: the outline now parses headings with the same markdown parser as the editor, covering `C#`, setext, indented, quoted and CRLF headings.
 - **T41** `bug` Diff freezes the UI on large notes: diff trims unchanged ends, the hidden panel skips hunk computation, and the status bar caches its change summary across keystrokes.
 - **T42** `bug` Push picks the first remote alphabetically: push now uses `origin` when present, otherwise the branch's configured remote, and the warning host follows it.
+- **T43** `bug` Opening a folder runs repo-defined commands: git calls now disable the repository's fsmonitor, hooks and external diff, so a hostile `.git/config` cannot run a command.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

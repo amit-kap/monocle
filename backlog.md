@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T43** `bug` **Opening a folder runs repo-defined commands**
-
-  (from audit) `git status` and the other reads run with the repo's own config, so a downloaded folder whose `.git/config` sets `core.fsmonitor` runs that command as soon as the tree loads.
-
-  Done when: read-only git calls pass `-c core.fsmonitor=false` and neutralise hooks and external diff, with a hostile-config test.
-
 - **T44** `bug` **Discarding every hunk can leave a diff**
 
   (from audit) `mergeHunks` takes the trailing newline from the new text, so when HEAD has no final newline, discarding all hunks leaves a file that still differs. The pane shows changes with zero hunks and the dot stays.
