@@ -1,9 +1,10 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { useStore } from "../store/useStore";
 import { AppearanceControls } from "./AppearanceMenu";
 import { XIcon } from "./icons";
 import { versionLabel } from "../lib/version";
+import { useModalFocus } from "../lib/modalFocus";
 
 type Section = "files" | "appearance" | "about";
 
@@ -37,30 +38,22 @@ export function SettingsModal() {
   const showHidden = useStore((s) => s.showHidden);
   const setShowHidden = useStore((s) => s.setShowHidden);
   const [section, setSection] = useState<Section>("files");
-
-  useEffect(() => {
-    if (!open) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        close();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, close]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocus(open, dialogRef, close);
 
   if (!open) return null;
 
   return (
     <div className="modal-backdrop" data-settings-backdrop onMouseDown={close}>
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
         data-settings
+        tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
-        className="flex h-[420px] max-h-[calc(100%-48px)] w-[720px] max-w-[calc(100%-48px)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)] shadow-[var(--shadow-modal)]"
+        className="flex h-[420px] max-h-[calc(100%-48px)] w-[720px] max-w-[calc(100%-48px)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--bg)] shadow-[var(--shadow-modal)] outline-none"
       >
         <nav className="flex w-[180px] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)] px-2 py-5">
           <h2 className="mx-2 mb-3.5 text-[20px] font-semibold text-[var(--text)]">Settings</h2>

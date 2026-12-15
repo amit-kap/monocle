@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T72** `ux` **Modals do not hold focus**
-
-  (from audit) Settings never moves focus in, traps Tab or restores focus, so typing still edits the note and ⌘N, ⌘T and ⌘W still act. `ModalHost` has no Tab trap, and two window Escape handlers close stacked dialogs together.
-
-  Done when: opening a modal focuses it, Tab stays inside, Escape closes only the top one and restores focus, and app shortcuts are off meanwhile.
-
 - **T73** `ux` **Tab strips are not keyboard operable**
 
   (from audit) The top tab strip and the right panel tabs have `role=tab` but no arrow keys, roving tabindex or `aria-controls`; the top strip's tabs are wrapped in divs, and inactive close buttons are invisible and out of tab order.

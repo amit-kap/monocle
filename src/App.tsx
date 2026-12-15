@@ -12,6 +12,7 @@ import { RightPanel } from "./components/RightPanel";
 import { StatusBar } from "./components/StatusBar";
 import { bufferMarkdown } from "./lib/editorBuffer";
 import { openNextInNewTab, useStore } from "./store/useStore";
+import { modalOpen } from "./lib/modalFocus";
 import {
   DISMISS,
   askUnsavedChanges,
@@ -112,12 +113,17 @@ function App() {
     listen<string>("menu", (event) => {
       if (useModalPrompt.getState().pending) return;
       const state = useStore.getState();
-      if (event.payload === "new-tab") void state.newTab();
       // Settings… (⌘,) in the app menu: opens Settings, or closes it if open.
+      // With Settings open, other app shortcuts are off; modal dialogs own the keyboard.
       if (event.payload === "settings") {
+        if (useModalPrompt.getState().pending) return;
+        const state = useStore.getState();
         if (state.settingsOpen) state.closeSettings();
         else state.openSettings();
+        return;
       }
+      if (useStore.getState().settingsOpen || useModalPrompt.getState().pending) return;
+      if (event.payload === "new-tab") void state.newTab();
       if (event.payload === "close-tab") {
         void state.closeTab().then((closed) => {
           if (!closed) {
@@ -159,10 +165,14 @@ function App() {
       if (!event.metaKey || event.ctrlKey) return;
       // In the app the menu's Settings… item owns ⌘,; this serves the browser build.
       if (!isTauri() && event.key === ",") {
+        if (useModalPrompt.getState().pending) return;
         event.preventDefault();
         const state = useStore.getState();
         if (state.settingsOpen) state.closeSettings();
         else state.openSettings();
+        return;
+      }
+      if (modalOpen() || useModalPrompt.getState().pending || useStore.getState().settingsOpen) {
         return;
       }
       // ⌘\ hides the sidebar, ⌥⌘\ the right panel. `code`, not `key`: with

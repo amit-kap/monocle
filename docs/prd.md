@@ -58,7 +58,7 @@ What the app does now (1.0.0).
 **Saving and prompts**
 - Explicit save (`⌘S`) with debounced autosave behind it. There is no visible "unsaved changes" label; save failures show in a bottom-right error toast (concept.md, 2026-10-29).
 - Unsaved-changes prompt (Save / Discard changes; ✕, Esc and backdrop keep editing) on switch, quit, or trashing the open note. It names the note and can save the buffer. Trashing the open note cancels autosave first, so a late save cannot write it back. A failed save holds the note open.
-- Every modal is one shell (`ModalHost`). Changing the root folder is guarded too.
+- Every modal focuses inside itself on open, traps Tab, restores focus when it closes, and Escape closes only the top-most dialog. App shortcuts are off while any modal is open. Changing the root folder is guarded too.
 
 **Settings and appearance**
 - Settings modal (Monocle › Settings…, `⌘,`) with three sections: Files (hidden-files toggle, start-folder note), Appearance (Theme, Page tint, Page width) and About. About reads "Monocle 1.0 (build N)": the version is `MAJOR.MINOR` from `package.json`, N is the git commit count at build time (never stored in a file; left out when git is unavailable). It also has GitHub and Releases links, which open in the system browser. The native About box shows the same version.

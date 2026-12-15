@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { EditorState } from "@tiptap/pm/state";
 import { useStore } from "../store/useStore";
+import { modalOpen } from "../lib/modalFocus";
 import { toMarkdown } from "../lib/markdown";
 import { saveAsset, stripExt } from "../lib/fs";
 import {
@@ -459,7 +460,13 @@ export function EditorPane() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.metaKey && !event.ctrlKey && !event.repeat && event.key.toLowerCase() === "s") {
+      if (
+        event.metaKey &&
+        !event.ctrlKey &&
+        !event.repeat &&
+        event.key.toLowerCase() === "s" &&
+        !modalOpen()
+      ) {
         event.preventDefault();
         if (editor && activePath) void save(composeText());
       }

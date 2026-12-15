@@ -126,7 +126,7 @@ vi.mock("./lib/fs", async (importOriginal) => {
 
 const { default: App } = await import("./App");
 const { useStore } = await import("./store/useStore");
-const { useModalPrompt } = await import("./store/useModalPrompt");
+const { askModal, useModalPrompt } = await import("./store/useModalPrompt");
 
 class RO {
   observe() {}
@@ -254,6 +254,99 @@ describe("G0 decisions are honoured", () => {
     expect(text()).toContain("Theme");
     expect(text()).toContain("Page tint");
     expect(text()).toContain("Page width");
+  });
+  it("Settings focuses in, traps Tab, turns shortcuts off and restores focus on Esc", async () => {
+    await boot();
+    await openClaude();
+    const opener = q<HTMLButtonElement>("[data-tab='outline']")!;
+    const tabsBefore = useStore.getState().tabs.length;
+    act(() => {
+      opener.focus();
+      useStore.getState().openSettings();
+    });
+    await tick();
+    const dialog = q<HTMLElement>("[data-settings]")!;
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    const items = Array.from(
+      dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    expect(items.length).toBeGreaterThan(1);
+    act(() => {
+      items[items.length - 1].focus();
+      items[items.length - 1].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(document.activeElement).toBe(items[0]);
+    act(() => {
+      items[0].focus();
+      items[0].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true }),
+      );
+    });
+    expect(document.activeElement).toBe(items[items.length - 1]);
+
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "n", metaKey: true, bubbles: true, cancelable: true }),
+      );
+    });
+    await tick(20);
+    expect(useStore.getState().tabs.length).toBe(tabsBefore);
+
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    await tick();
+    expect(useStore.getState().settingsOpen).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("Escape closes only the top stacked dialog", async () => {
+    await boot();
+    await openClaude();
+    const opener = q<HTMLButtonElement>("[data-tab='outline']")!;
+    act(() => {
+      opener.focus();
+      useStore.getState().openSettings();
+    });
+    await tick();
+    let answer = "";
+    act(() => {
+      void askModal({
+        title: "Test prompt",
+        body: "Body",
+        actions: [{ value: "ok", label: "OK", tone: "primary" }],
+      }).then((value) => {
+        answer = value;
+      });
+    });
+    await tick();
+    expect(q("[data-settings]")).not.toBeNull();
+    const prompt = q<HTMLElement>(".modal-card")!;
+    expect(prompt.contains(document.activeElement)).toBe(true);
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    await tick();
+    expect(answer).toBe("dismiss");
+    expect(q(".modal-card")).toBeNull();
+    expect(useStore.getState().settingsOpen).toBe(true);
+    expect(q("[data-settings]")).not.toBeNull();
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    await tick();
+    expect(useStore.getState().settingsOpen).toBe(false);
+    expect(document.activeElement).toBe(opener);
   });
 });
 

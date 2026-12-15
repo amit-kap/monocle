@@ -9,6 +9,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { RECENTS_SHOWN, useStore, type Favorite } from "../store/useStore";
+import { modalOpen } from "../lib/modalFocus";
 import { SEARCH_LIMIT, SEARCH_MIN, searchTree } from "../lib/fs";
 import { SIDEBAR, clampWidth, fitPaneWidths } from "../lib/layout";
 import { useWindowWidth } from "../lib/useWindowWidth";
@@ -218,7 +219,13 @@ export function Sidebar() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.metaKey && !event.ctrlKey && !event.repeat && event.key.toLowerCase() === "p") {
+      if (
+        event.metaKey &&
+        !event.ctrlKey &&
+        !event.repeat &&
+        event.key.toLowerCase() === "p" &&
+        !modalOpen()
+      ) {
         event.preventDefault();
         // A hidden sidebar would leave the search box inert; show it first.
         const state = useStore.getState();

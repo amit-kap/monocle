@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { X } from "lucide-react";
 import { DISMISS, answerModal, useModalPrompt } from "../store/useModalPrompt";
+import { useModalFocus } from "../lib/modalFocus";
 
 function XIcon() {
   return <X size={16} aria-hidden />;
@@ -16,24 +17,19 @@ export function ModalHost() {
   const pending = useModalPrompt((s) => s.pending);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const dismissRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!pending) return;
-    const hasPrimary = pending.actions.some((action) => action.tone === "primary");
-    (hasPrimary ? primaryRef.current : dismissRef.current)?.focus();
-  }, [pending]);
-
-  useEffect(() => {
-    if (!pending) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        answerModal(DISMISS);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [pending]);
+  useModalFocus(
+    pending !== null,
+    dialogRef,
+    () => answerModal(DISMISS),
+    pending,
+    () => {
+      if (!pending) return null;
+      const hasPrimary = pending.actions.some((action) => action.tone === "primary");
+      return hasPrimary ? primaryRef.current : dismissRef.current;
+    },
+  );
 
   if (!pending) return null;
 
@@ -42,6 +38,7 @@ export function ModalHost() {
   return (
     <div className="modal-backdrop" onMouseDown={() => answerModal(DISMISS)}>
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
