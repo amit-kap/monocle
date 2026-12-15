@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T79** `ux` **Folder page order differs from the sidebar**
-
-  (from audit) `FolderPage` sorts with `localeCompare` while the tree uses Rust's lowercase code-point order, so accented names order differently.
-
-  Done when: both use one sort, with a test.
-
 - **T80** `ux` **Folded heading moves without its section**
 
   (from audit) Moving, duplicating or deleting a folded heading touches only the heading, so its hidden section stays behind under the previous heading.

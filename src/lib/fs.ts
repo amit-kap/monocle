@@ -15,11 +15,18 @@ export async function pickFolder(): Promise<string | null> {
   return typeof selected === "string" ? selected : null;
 }
 
-/** Files first, then folders, each A to Z. There is no other order. */
+/**
+ * Files first, then folders, each A to Z ignoring case. Matches the Rust
+ * tree scan's order (`src-tauri/src/tree.rs`): lowercased code-point order,
+ * then original name, so accented names sort the same on both sides.
+ */
 export function sortNodes(nodes: TreeNode[]): TreeNode[] {
   return nodes.sort((a, b) => {
     if (a.kind !== b.kind) return a.kind === "file" ? -1 : 1;
-    return a.name.localeCompare(b.name);
+    const al = a.name.toLowerCase();
+    const bl = b.name.toLowerCase();
+    if (al !== bl) return al < bl ? -1 : 1;
+    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
   });
 }
 

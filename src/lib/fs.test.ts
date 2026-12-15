@@ -34,15 +34,16 @@ describe("readTree", () => {
 });
 
 describe("sortNodes", () => {
-  it("puts files before folders, each A to Z", async () => {
+  it("puts files before folders, each in lowercase code-point order like the Rust scan", async () => {
     const { sortNodes } = await import("./fs");
     const sorted = sortNodes([
       { name: "zeta", path: "/z", kind: "dir" },
+      { name: "ápple.md", path: "/ápple.md", kind: "file" },
       { name: "b.md", path: "/b.md", kind: "file" },
-      { name: "alpha", path: "/a", kind: "dir" },
+      { name: "Alpha", path: "/a", kind: "dir" },
       { name: "a.md", path: "/a.md", kind: "file" },
     ]);
-    expect(sorted.map((n) => n.name)).toEqual(["a.md", "b.md", "alpha", "zeta"]);
+    expect(sorted.map((n) => n.name)).toEqual(["a.md", "b.md", "ápple.md", "Alpha", "zeta"]);
   });
 });
 

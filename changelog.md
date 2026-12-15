@@ -65,6 +65,7 @@
 - **T76** `ux` Errors and warnings are not announced: the error toast is an alert with an accessible name, the git warning is focusable, and hunk buttons name their line.
 - **T77** `bug` Copy menu flashes wrong and copies stale path: the flash timer resets on each copy and Copy path computes the reference for the note open at click time.
 - **T78** `ux` Folder rename selects part of the name: folder rename now selects the whole name, while notes still select their name without the extension.
+- **T79** `ux` Folder page order differs from the sidebar: `sortNodes` now uses the Rust scan's lowercase code-point order, so folder pages and the sidebar list accented names the same way.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.
