@@ -45,7 +45,7 @@ pub struct GitNote {
     /// Commits on the remote that this branch does not have yet, as of the
     /// last fetch.
     pub behind: u32,
-    /// The first remote's host (`github.com`), to name it in messages.
+    /// The chosen remote's host (`github.com`), to name it in messages.
     pub host: Option<String>,
 }
 
@@ -94,6 +94,55 @@ fn url_host(url: &str) -> Option<String> {
     let rest = rest.rsplit_once('@').map(|(_, r)| r).unwrap_or(rest);
     let host = rest.split(['/', ':']).next()?.trim();
     (!host.is_empty()).then(|| host.to_lowercase())
+}
+
+/// The remote a branch records in its own config (`branch.<name>.remote`),
+/// unless it points at the local repository itself.
+fn configured_remote(root: &Path, branch: &str) -> Option<String> {
+    run_ok(root, &["config", "--get", &format!("branch.{branch}.remote")])
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|r| !r.is_empty() && r != ".")
+}
+
+/// The branch's upstream remote, when it has one.
+fn upstream_remote(root: &Path, branch: &str) -> Option<String> {
+    run_ok(root, &["rev-parse", "--abbrev-ref", "@{upstream}"])
+        .ok()
+        .and_then(|_| configured_remote(root, branch))
+}
+
+/// The remote to use for a branch: its upstream when it has one, otherwise
+/// `origin` when present, otherwise the branch's configured remote, and only
+/// then the first listed remote.
+fn choose_remote(root: &Path, branch: Option<&str>) -> Option<String> {
+    let remotes: Vec<String> = run_ok(root, &["remote"])
+        .ok()?
+        .lines()
+        .map(str::to_string)
+        .filter(|r| !r.is_empty())
+        .collect();
+    if remotes.is_empty() {
+        return None;
+    }
+    if let Some(branch) = branch {
+        if let Some(upstream) = upstream_remote(root, branch) {
+            if remotes.contains(&upstream) {
+                return Some(upstream);
+            }
+        }
+    }
+    if remotes.iter().any(|r| r == "origin") {
+        return Some("origin".to_string());
+    }
+    if let Some(branch) = branch {
+        if let Some(configured) = configured_remote(root, branch) {
+            if remotes.contains(&configured) {
+                return Some(configured);
+            }
+        }
+    }
+    remotes.into_iter().next()
 }
 
 /// The folder holding `.git` above `path`, if any. A `.git` file counts too:
@@ -202,11 +251,9 @@ pub fn note(path: &Path) -> Result<Option<GitNote>, String> {
         .ok()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
-    let first_remote = run_ok(&root, &["remote"])
-        .ok()
-        .and_then(|s| s.lines().next().map(str::to_string));
-    let remote = first_remote.is_some();
-    let host = first_remote
+    let chosen_remote = choose_remote(&root, branch.as_deref());
+    let remote = chosen_remote.is_some();
+    let host = chosen_remote
         .and_then(|r| run_ok(&root, &["remote", "get-url", &r]).ok())
         .and_then(|url| url_host(url.trim()));
     let ahead = if !remote {
@@ -321,18 +368,20 @@ pub fn discard(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Push the current branch. A branch with no upstream yet is pushed to the
-/// first remote and set to track it.
+/// Push the current branch. A branch with no upstream yet is pushed to its
+/// chosen remote (`origin` when present, otherwise its configured remote) and
+/// set to track it.
 pub fn push(path: &Path) -> Result<(), String> {
     let (root, _) = tracked_root(path).ok_or("This note is not in a git repository")?;
     let has_upstream = run_ok(&root, &["rev-parse", "--abbrev-ref", "@{upstream}"]).is_ok();
+    let branch = run_ok(&root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
     let args: Vec<String> = if has_upstream {
         vec!["push".into()]
     } else {
-        let remote = run_ok(&root, &["remote"])?
-            .lines()
-            .next()
-            .map(str::to_string)
+        let remote = choose_remote(&root, branch.as_deref())
             .ok_or("This repository has no remote to push to")?;
         vec!["push".into(), "--set-upstream".into(), remote, "HEAD".into()]
     };
@@ -640,6 +689,47 @@ mod tests {
         for d in dirs {
             let _ = fs::remove_dir_all(d);
         }
+    }
+
+    #[test]
+    fn push_uses_origin_when_present_and_the_branch_remote_otherwise() {
+        let backup = scratch("tworemote-backup");
+        run_ok(&backup, &["init", "-q", "--bare", "-b", "main"]).unwrap();
+        let origin = scratch("tworemote-origin");
+        run_ok(&origin, &["init", "-q", "--bare", "-b", "main"]).unwrap();
+        let dir = repo("tworemote");
+        // `backup` sorts first, but `origin` is the one to push to.
+        run_ok(&dir, &["remote", "add", "backup", "https://backup.example/me/x.git"]).unwrap();
+        run_ok(&dir, &["remote", "add", "origin", &origin.to_string_lossy()]).unwrap();
+        let a = dir.join("a.md");
+        fs::write(&a, "one\n").unwrap();
+        commit(&a, "Add a").unwrap();
+        let info = note(&a).unwrap().unwrap();
+        assert!(info.remote);
+        assert_eq!(info.host, None, "host should come from origin, a local path");
+        push(&a).unwrap();
+        assert_eq!(
+            run_ok(&dir, &["config", "--get", "branch.main.remote"]).unwrap().trim(),
+            "origin"
+        );
+
+        // Without origin, the branch's configured remote is used, not the
+        // alphabetically first one.
+        let alpha = scratch("tworemote-alpha");
+        run_ok(&alpha, &["init", "-q", "--bare", "-b", "main"]).unwrap();
+        let dir2 = repo("tworemote-configured");
+        run_ok(&dir2, &["remote", "add", "alpha", &alpha.to_string_lossy()]).unwrap();
+        run_ok(&dir2, &["remote", "add", "backup", &backup.to_string_lossy()]).unwrap();
+        run_ok(&dir2, &["config", "branch.main.remote", "backup"]).unwrap();
+        let b = dir2.join("b.md");
+        fs::write(&b, "one\n").unwrap();
+        commit(&b, "Add b").unwrap();
+        push(&b).unwrap();
+        assert_eq!(
+            run_ok(&dir2, &["rev-parse", "--abbrev-ref", "@{upstream}"]).unwrap().trim(),
+            "backup/main"
+        );
+        clean_up(&[&backup, &origin, &alpha, &dir, &dir2]);
     }
 
     #[test]

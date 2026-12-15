@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T42** `bug` **Push picks the first remote alphabetically**
-
-  (from audit) `git.rs` takes the first line of `git remote`, so with `backup` and `origin` and no upstream, Push sets upstream to `backup`, and warnings name its host.
-
-  Done when: `origin` is used when present, otherwise the branch's configured remote, with a two-remote test.
-
 - **T43** `bug` **Opening a folder runs repo-defined commands**
 
   (from audit) `git status` and the other reads run with the repo's own config, so a downloaded folder whose `.git/config` sets `core.fsmonitor` runs that command as soon as the tree loads.
