@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T16** `bug` **Commit row overflows the right panel**
-
-  (from Duet) In the git Changes view, the Discard all, Pull, Push and Commit row is wider than the 280px panel, so Commit is cut off.
-
-  Done when: at the 280px panel width every button in the row shows in full, with none clipped.
-
 - **T17** `bug` **Source undo crosses into another note**
 
   (from audit) In Source or Split view, open note A then note B and press ⌘Z: CodeMirror undoes the external `setText`, B shows A's text, and autosave writes it into B. `setText` in `SourcePane.tsx` is recorded in the undo history.

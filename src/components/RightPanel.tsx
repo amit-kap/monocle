@@ -270,9 +270,9 @@ function useHunks(): Hunk[] {
 }
 
 const ACTION_BTN =
-  "h-[26px] rounded-md border border-[var(--border-strong)] px-2.5 text-[12px] font-semibold hover:bg-[var(--bg-hover)]";
+  "h-[26px] shrink-0 whitespace-nowrap rounded-md border border-[var(--border-strong)] px-2.5 text-[12px] font-semibold hover:bg-[var(--bg-hover)]";
 const PRIMARY_BTN =
-  "h-[26px] rounded-md bg-[var(--btn-primary-bg)] px-3 text-[12px] font-semibold text-[var(--btn-primary-fg)] hover:brightness-110 disabled:opacity-40 disabled:hover:brightness-100";
+  "h-[26px] shrink-0 whitespace-nowrap rounded-md bg-[var(--btn-primary-bg)] px-3 text-[12px] font-semibold text-[var(--btn-primary-fg)] hover:brightness-110 disabled:opacity-40 disabled:hover:brightness-100";
 const HUNK_BTN =
   "h-6 rounded-md px-2 text-[12px] font-semibold text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]";
 
@@ -598,7 +598,7 @@ function GitChanges() {
               className="h-[30px] w-full rounded-md border border-[var(--border-strong)] bg-transparent px-2.5 text-[13px] text-[var(--text)] outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--accent)]"
             />
           )}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {changed && !isNew && (
               <button
                 type="button"
@@ -610,40 +610,41 @@ function GitChanges() {
                 Discard all
               </button>
             )}
-            <div className="flex-1" />
-            {canPull && (
-              <button
-                type="button"
-                data-pull
-                disabled={busy !== null}
-                onClick={() => void pullNote()}
-                className={ACTION_BTN}
-              >
-                {busy === "pull" ? "Pulling…" : `Pull (${git.behind})`}
-              </button>
-            )}
-            {canPush && (
-              <button
-                type="button"
-                data-push
-                disabled={busy !== null}
-                onClick={() => void pushNote()}
-                className={ACTION_BTN}
-              >
-                {busy === "push" ? "Pushing…" : `Push (${git.ahead})`}
-              </button>
-            )}
-            {changed && (
-              <button
-                type="button"
-                data-commit
-                disabled={!canCommit}
-                onClick={() => void commit()}
-                className={PRIMARY_BTN}
-              >
-                {busy === "commit" ? "Committing…" : "Commit"}
-              </button>
-            )}
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {canPull && (
+                <button
+                  type="button"
+                  data-pull
+                  disabled={busy !== null}
+                  onClick={() => void pullNote()}
+                  className={ACTION_BTN}
+                >
+                  {busy === "pull" ? "Pulling…" : `Pull (${git.behind})`}
+                </button>
+              )}
+              {canPush && (
+                <button
+                  type="button"
+                  data-push
+                  disabled={busy !== null}
+                  onClick={() => void pushNote()}
+                  className={ACTION_BTN}
+                >
+                  {busy === "push" ? "Pushing…" : `Push (${git.ahead})`}
+                </button>
+              )}
+              {changed && (
+                <button
+                  type="button"
+                  data-commit
+                  disabled={!canCommit}
+                  onClick={() => void commit()}
+                  className={PRIMARY_BTN}
+                >
+                  {busy === "commit" ? "Committing…" : "Commit"}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
