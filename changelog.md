@@ -30,6 +30,7 @@
 - **T41** `bug` Diff freezes the UI on large notes: diff trims unchanged ends, the hidden panel skips hunk computation, and the status bar caches its change summary across keystrokes.
 - **T42** `bug` Push picks the first remote alphabetically: push now uses `origin` when present, otherwise the branch's configured remote, and the warning host follows it.
 - **T43** `bug` Opening a folder runs repo-defined commands: git calls now disable the repository's fsmonitor, hooks and external diff, so a hostile `.git/config` cannot run a command.
+- **T44** `bug` Discarding every hunk can leave a diff: the merged result now takes its final newline from the side of the last kept change, so discarding all hunks matches HEAD byte for byte.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

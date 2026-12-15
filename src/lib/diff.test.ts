@@ -39,6 +39,11 @@ describe("mergeHunks", () => {
     expect(mergeHunks(before, after, () => "before")).toBe(before);
     expect(mergeHunks(before, after, (i) => (i === 0 ? "before" : "after"))).toBe("a\nb\nc\nd\n");
   });
+
+  it("restores HEAD byte for byte when every hunk is discarded, newline included", () => {
+    expect(mergeHunks("a\nb", "a\nB\n", () => "before")).toBe("a\nb");
+    expect(mergeHunks("a\nb\n", "a\nB", () => "after")).toBe("a\nB");
+  });
 });
 
 describe("timeAgo", () => {

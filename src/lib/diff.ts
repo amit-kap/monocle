@@ -165,6 +165,7 @@ export function mergeHunks(
   const out: string[] = [];
   let index = -1;
   let inHunk = false;
+  let lastSide: "before" | "after" | null = null;
   for (const line of lines) {
     if (line.kind === "same") {
       inHunk = false;
@@ -178,9 +179,14 @@ export function mergeHunks(
     const side = pick(index);
     if ((line.kind === "del" && side === "before") || (line.kind === "add" && side === "after")) {
       out.push(line.text);
+      lastSide = side;
     }
   }
   if (out.length === 0) return "";
-  const trailing = (after === "" ? before : after).endsWith("\n");
+  // The final newline follows the side of the last kept change, so discarding
+  // every hunk gives back `before` byte for byte even when it had no newline.
+  const source =
+    lastSide === "before" ? before : lastSide === "after" ? after : after || before;
+  const trailing = source.endsWith("\n");
   return out.join("\n") + (trailing ? "\n" : "");
 }

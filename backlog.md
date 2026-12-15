@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T44** `bug` **Discarding every hunk can leave a diff**
-
-  (from audit) `mergeHunks` takes the trailing newline from the new text, so when HEAD has no final newline, discarding all hunks leaves a file that still differs. The pane shows changes with zero hunks and the dot stays.
-
-  Done when: discarding every hunk makes the file equal HEAD byte for byte, with a test.
-
 - **T45** `bug` **Context tab shows stale and partial links**
 
   (from audit) `linked` and `backlinks` in `RightPanel.tsx` are not reset on note switch, so the new note shows the last note's lists. Backlinks read only the first 400 notes, so "No other file links here" can be false, and every rescan re-reads them.
