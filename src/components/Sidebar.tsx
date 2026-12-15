@@ -199,7 +199,7 @@ export function Sidebar() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "p") {
+      if (event.metaKey && !event.ctrlKey && !event.repeat && event.key.toLowerCase() === "p") {
         event.preventDefault();
         setSearchOpen(true);
         searchRef.current?.focus();
@@ -458,12 +458,18 @@ export function Sidebar() {
     // F2 renames the selected row; ⌘⌫ moves it to the Trash. A Place header
     // is neither renamed nor trashed from here.
     if ((event.key === "F2" || event.key === "Backspace") && node?.place) return;
-    if (event.key === "F2" && node) {
+    if (event.key === "F2" && !event.repeat && node) {
       event.preventDefault();
       startRename(renameTarget(node));
       return;
     }
-    if (event.key === "Backspace" && (event.metaKey || event.ctrlKey) && node) {
+    if (
+      event.key === "Backspace" &&
+      event.metaKey &&
+      !event.ctrlKey &&
+      !event.repeat &&
+      node
+    ) {
       event.preventDefault();
       void trashEntry(
         node.kind === "dir" ? (node.openPath ?? node.path) : node.path,

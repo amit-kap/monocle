@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T61** `bug` **Ctrl shortcuts hijack text editing**
-
-  (from audit) `App.tsx` and `Sidebar.tsx` accept `metaKey || ctrlKey` and key repeats, so Ctrl+N (next line on macOS) creates a note, Ctrl+P opens search, and holding ⌘N creates a stream of notes.
-
-  Done when: app shortcuts need ⌘ only and ignore repeats; Ctrl+N moves the caret down.
-
 - **T62** `bug` **⌘P does nothing with the sidebar hidden**
 
   (from audit) With the sidebar collapsed, ⌘P sets `searchOpen` but the aside is `inert`, so nothing shows until the sidebar is next opened.

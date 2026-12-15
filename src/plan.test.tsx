@@ -630,6 +630,54 @@ describe("G2 root and tree", () => {
     expect(q<HTMLTextAreaElement>(".doc-title")!.value).toBe("CLAUDE");
   });
 
+  it("app shortcuts ignore Ctrl and key repeats; Ctrl+N is left to the text", async () => {
+    await boot();
+    await openClaude();
+    const tabsBefore = useStore.getState().tabs.length;
+    const ctrlN = new KeyboardEvent("keydown", {
+      key: "n",
+      code: "KeyN",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      window.dispatchEvent(ctrlN);
+    });
+    await tick(20);
+    expect(ctrlN.defaultPrevented).toBe(false);
+    expect(useStore.getState().tabs.length).toBe(tabsBefore);
+
+    const held = new KeyboardEvent("keydown", {
+      key: "n",
+      code: "KeyN",
+      metaKey: true,
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      window.dispatchEvent(held);
+    });
+    await tick(20);
+    expect(held.defaultPrevented).toBe(false);
+    expect(useStore.getState().tabs.length).toBe(tabsBefore);
+
+    const ctrlP = new KeyboardEvent("keydown", {
+      key: "p",
+      code: "KeyP",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      window.dispatchEvent(ctrlP);
+    });
+    await tick(10);
+    expect(ctrlP.defaultPrevented).toBe(false);
+    expect(q("input[data-search]")).toBeNull();
+  });
+
   it("F2 renames and ⌘⌫ trashes the selected row", async () => {
     await boot();
     const r = row(`${ROOT}/README.md`)!;

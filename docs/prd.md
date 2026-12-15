@@ -33,6 +33,7 @@ What the app does now (1.0.0).
 
 **Tabs**
 - A tab is a view. A tree click changes the selected tab; `+` or `⌘T` opens one; `⌘`-click opens in a new one; `⌘W` closes (the last closes the window). Also `⌘⇧[ ]`, `⌘1–9` and middle-click close.
+- App keyboard shortcuts use ⌘ only, never Ctrl, and ignore key repeats; Ctrl+N stays the text editor's own next-line key.
 - A note shows in one tab at most. Each tab keeps its scroll, selection and undo. Tabs reopen on launch. A failed rename resets the title to the file's name. A case-only rename (`foo.md` to `Foo`, `notes` to `Notes`) keeps the typed capitalization instead of adding a number or saying it exists. A name with `/` or `:`, or starting with `.` while hidden files are off, is refused with a message on the toast. A reload of the open note after an outside edit keeps scroll and, where the text allows, the caret.
 - Tabs start at 160px, shrink to 96px, then scroll sideways. File actions sit at the right of the tab row; the folder path is a quiet line above the title.
 

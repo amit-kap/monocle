@@ -149,8 +149,12 @@ function App() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      // Shortcuts are ⌘ only (never Ctrl, which edits text on macOS) and a
+      // held key does not repeat an app command.
+      if (event.repeat) return;
+      if (!event.metaKey || event.ctrlKey) return;
       // In the app the menu's Settings… item owns ⌘,; this serves the browser build.
-      if (!isTauri() && (event.metaKey || event.ctrlKey) && event.key === ",") {
+      if (!isTauri() && event.key === ",") {
         event.preventDefault();
         const state = useStore.getState();
         if (state.settingsOpen) state.closeSettings();
@@ -159,41 +163,34 @@ function App() {
       }
       // ⌘\ hides the sidebar, ⌥⌘\ the right panel. `code`, not `key`: with
       // Option held, macOS reports a different character for the backslash.
-      if ((event.metaKey || event.ctrlKey) && event.code === "Backslash") {
+      if (event.code === "Backslash") {
         event.preventDefault();
         if (event.altKey) toggleRight();
         else toggleLeft();
         return;
       }
-      // Tabs: ⌘⇧[ and ⌘⇧] (or ⌃Tab and ⌃⇧Tab) step through them, ⌘1–⌘8
-      // pick one and ⌘9 the last. ⌘T and ⌘W come from the app menu.
-      const mod = event.metaKey || event.ctrlKey;
+      // Tabs: ⌘⇧[ and ⌘⇧] step through them, ⌘1–⌘8 pick one and ⌘9 the
+      // last. ⌘T and ⌘W come from the app menu.
       if (!useModalPrompt.getState().pending) {
         const state = useStore.getState();
-        if (
-          (mod && event.shiftKey && !event.altKey && event.code === "BracketRight") ||
-          (event.ctrlKey && !event.shiftKey && event.key === "Tab")
-        ) {
+        if (event.shiftKey && !event.altKey && event.code === "BracketRight") {
           event.preventDefault();
           void state.cycleTab(1);
           return;
         }
-        if (
-          (mod && event.shiftKey && !event.altKey && event.code === "BracketLeft") ||
-          (event.ctrlKey && event.shiftKey && event.key === "Tab")
-        ) {
+        if (event.shiftKey && !event.altKey && event.code === "BracketLeft") {
           event.preventDefault();
           void state.cycleTab(-1);
           return;
         }
         const digit = /^Digit([1-9])$/.exec(event.code);
-        if (event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey && digit) {
+        if (!event.shiftKey && !event.altKey && digit) {
           event.preventDefault();
           void state.selectTabAt(Number(digit[1]) - 1);
           return;
         }
       }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "n") {
+      if (event.key.toLowerCase() === "n") {
         // The unsaved-changes prompt owns the keyboard while it is open.
         if (useModalPrompt.getState().pending) return;
         event.preventDefault();

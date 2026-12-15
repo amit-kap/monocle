@@ -459,7 +459,7 @@ export function EditorPane() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+      if (event.metaKey && !event.ctrlKey && !event.repeat && event.key.toLowerCase() === "s") {
         event.preventDefault();
         if (editor && activePath) void save(composeText());
       }
