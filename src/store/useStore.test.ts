@@ -1018,6 +1018,29 @@ describe("saving", () => {
     expect(useStore.getState().diskText).toBe("original");
   });
 
+  it("waits for a save in flight before a new tab takes over", async () => {
+    await useStore.getState().openNote("/notes/A.md");
+    setBufferSerializer(() => "edited");
+    useStore.getState().markDirty();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    writeNote.mockClear();
+    writeNote.mockImplementationOnce(async () => {
+      await gate;
+    });
+    const saving = useStore.getState().save("edited");
+    const opening = useStore.getState().newTab();
+    await Promise.resolve();
+    expect(useStore.getState().tabs).toHaveLength(1);
+    release();
+    await saving;
+    await opening;
+    expect(writeNote).toHaveBeenCalledWith("/notes/A.md", "edited");
+    expect(useStore.getState().tabs).toHaveLength(2);
+  });
+
   it("does not apply a late save result to another note", async () => {
     await useStore.getState().openNote("/notes/A.md");
     let release = () => {};

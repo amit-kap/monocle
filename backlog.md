@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T89** `chore` **Add tests for untested risky logic**
-
-  (from audit) No tests cover EditorPane sync and reloads, SourcePane, SelectionToolbar, TableControls, BlockHandles, `turnIntoBlock` edge cases, renames with odd names, `settleEdits` while saving, large diffs, or Rust watcher, symlink and multi-remote cases.
-
-  Done when: each area named has at least one regression test.
-
 ---
 
 ## Needs input

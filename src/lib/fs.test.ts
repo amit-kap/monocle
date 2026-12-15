@@ -96,6 +96,19 @@ describe("the plan's file rules", () => {
     exists.mockResolvedValue(false);
   });
 
+  it("renames notes whose old or new names have glob characters or accents", async () => {
+    const { renameNoteFile } = await import("./fs");
+    const pluginFs = await import("@tauri-apps/plugin-fs");
+    const exists = vi.mocked(pluginFs.exists);
+    const rename = vi.mocked(pluginFs.rename);
+    exists.mockReset();
+    exists.mockResolvedValue(false);
+    rename.mockClear();
+    expect(await renameNoteFile("/notes/[WIP] plan.md", "Why?")).toBe("/notes/Why?.md");
+    expect(rename).toHaveBeenLastCalledWith("/notes/[WIP] plan.md", "/notes/Why?.md");
+    expect(await renameNoteFile("/notes/Why?.md", "Café")).toBe("/notes/Café.md");
+  });
+
   it("moves to the system Trash through the Rust command", async () => {
     const { trashPath } = await import("./fs");
     await trashPath("/notes/a.md");
