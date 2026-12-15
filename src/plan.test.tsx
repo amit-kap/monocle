@@ -293,6 +293,42 @@ describe("G1 shell", () => {
     expect(document.activeElement).toBe(search);
   });
 
+  it("at 720px with both panes at max, the editor and top bar stay usable", async () => {
+    const original = window.innerWidth;
+    try {
+      await boot();
+      act(() => {
+        Object.defineProperty(window, "innerWidth", {
+          value: 720,
+          configurable: true,
+          writable: true,
+        });
+        useStore.setState({ sidebarWidth: 440, rightWidth: 460 });
+        window.dispatchEvent(new Event("resize"));
+      });
+      await tick();
+      const rightAside = q<HTMLElement>('aside[aria-label="Inspector"]')!;
+      const leftAside = qa<HTMLElement>("aside").find((a) => a !== rightAside)!;
+      const leftWidth = parseFloat(leftAside.style.width);
+      const rightWidth = parseFloat(rightAside.style.width);
+      expect(leftWidth).toBe(200);
+      expect(rightWidth).toBe(220);
+      expect(720 - leftWidth - rightWidth).toBeGreaterThanOrEqual(300);
+      expect(q("[data-tight-topbar]")).not.toBeNull();
+      expect(qa("button[data-view]")).toHaveLength(3);
+      expect(q("[data-copy-button]")).not.toBeNull();
+    } finally {
+      act(() => {
+        Object.defineProperty(window, "innerWidth", {
+          value: original,
+          configurable: true,
+          writable: true,
+        });
+        window.dispatchEvent(new Event("resize"));
+      });
+    }
+  });
+
   it("the right panel has Outline, Changes and Context tabs", async () => {
     await boot();
     expect(

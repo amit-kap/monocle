@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T69** `bug` **Side panes crowd out the editor**
-
-  (from audit) Both side panes keep their saved width with no clamp, so at the 720 px minimum window both panes can leave the editor and top bar 0–200 px and clip the right panel.
-
-  Done when: at 720×480 with both panes at max width, the editor and top-bar controls stay usable.
-
 - **T70** `bug` **Brass used as text and icon colour**
 
   (from audit) `--accent` colours inline code, footnote refs, tree row text and icons on hover, the Copy menu path, Review diff, and a sidebar icon button. Light brass on bone is 3.84:1, so these also fail AA. Rule 2.

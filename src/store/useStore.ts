@@ -19,6 +19,8 @@ import {
   CONTENT,
   LEFT_OPEN_KEY,
   RIGHT_OPEN_KEY,
+  RIGHT_PANEL,
+  SIDEBAR,
   RIGHT_TAB_KEY,
   clampWidth,
   readOpen,
@@ -343,6 +345,11 @@ type State = {
   refreshGitDirty: () => Promise<void>;
   /** Read again what git knows about the open note. */
   refreshGit: () => Promise<void>;
+  /** Stored pane widths; drawn widths also fit the window (layout.ts). */
+  sidebarWidth: number;
+  rightWidth: number;
+  setSidebarWidth: (value: number) => void;
+  setRightWidth: (value: number) => void;
   /** A commit, checkout or push moved HEAD in these repositories. */
   handleGitChange: (roots: string[]) => Promise<void>;
   /** Save the open note, then commit it alone with `message`. */
@@ -685,6 +692,8 @@ export const useStore = create<State>((set, get) => ({
   // Read once at module load so the column and the tint are right on the very
   // first paint, before init() runs.
   contentWidth: readWidth(CONTENT, localStorage),
+  sidebarWidth: readWidth(SIDEBAR, localStorage),
+  rightWidth: readWidth(RIGHT_PANEL, localStorage),
   tint: getStoredTint(),
   editorFocusRequest: 0,
   leftOpen: readOpen(LEFT_OPEN_KEY, localStorage),
@@ -797,7 +806,12 @@ export const useStore = create<State>((set, get) => ({
     // Restored before anything awaits, so a file opened from Finder during
     // startup lands among them rather than being replaced by them.
     const savedTabs = readTabs();
-    set(savedTabs ? { showHidden, tabs: savedTabs.tabs, activeTab: savedTabs.active } : { showHidden });
+    set({
+      showHidden,
+      sidebarWidth: readWidth(SIDEBAR, localStorage),
+      rightWidth: readWidth(RIGHT_PANEL, localStorage),
+      ...(savedTabs ? { tabs: savedTabs.tabs, activeTab: savedTabs.active } : {}),
+    });
     let home: string | null = null;
     try {
       home = await homeDir();
@@ -1010,6 +1024,18 @@ export const useStore = create<State>((set, get) => ({
     const next = clampWidth(Math.round(value), CONTENT.min, CONTENT.max);
     storeWidth(CONTENT, localStorage, next);
     set({ contentWidth: next });
+  },
+
+  setSidebarWidth: (value) => {
+    const next = clampWidth(Math.round(value), SIDEBAR.min, SIDEBAR.max);
+    storeWidth(SIDEBAR, localStorage, next);
+    set({ sidebarWidth: next });
+  },
+
+  setRightWidth: (value) => {
+    const next = clampWidth(Math.round(value), RIGHT_PANEL.min, RIGHT_PANEL.max);
+    storeWidth(RIGHT_PANEL, localStorage, next);
+    set({ rightWidth: next });
   },
 
   setTint: (tint) => {

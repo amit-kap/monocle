@@ -3,9 +3,11 @@ import {
   CONTENT,
   LEFT_OPEN_KEY,
   RIGHT_OPEN_KEY,
+  MIN_EDITOR_WIDTH,
   RIGHT_PANEL,
   SIDEBAR,
   clampWidth,
+  fitPaneWidths,
   columnEdgeLeft,
   readOpen,
   readWidth,
@@ -168,5 +170,19 @@ describe("defaults", () => {
 
   it("content min leaves room for the horizontal padding", () => {
     expect(CONTENT.min).toBeGreaterThanOrEqual(128);
+  });
+});
+
+describe("fitting the panes to a small window", () => {
+  it("leaves the editor MIN_EDITOR_WIDTH at 720 with both panes at max", () => {
+    const fit = fitPaneWidths(720, true, true, SIDEBAR.max, RIGHT_PANEL.max);
+    expect(fit).toEqual({ sidebar: SIDEBAR.min, right: RIGHT_PANEL.min });
+    expect(720 - fit.sidebar - fit.right).toBeGreaterThanOrEqual(MIN_EDITOR_WIDTH);
+  });
+
+  it("keeps the stored widths on a wide window and ignores closed panes", () => {
+    expect(fitPaneWidths(1400, true, true, 400, 420)).toEqual({ sidebar: 400, right: 420 });
+    expect(fitPaneWidths(720, false, true, 440, 460)).toEqual({ sidebar: 0, right: 420 });
+    expect(fitPaneWidths(720, true, false, 440, 460)).toEqual({ sidebar: 420, right: 0 });
   });
 });

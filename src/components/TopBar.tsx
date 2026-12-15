@@ -6,6 +6,8 @@ import { parseHeadings, sectionText } from "../lib/outline";
 import { copyFullContents, pathReferenceFor } from "../lib/agentActions";
 import { formatTokens, estimateTokens } from "../lib/tokens";
 import type { ViewMode } from "../types";
+import { fitPaneWidths } from "../lib/layout";
+import { useWindowWidth } from "../lib/useWindowWidth";
 import { PaneToggle } from "./PaneToggle";
 import { TabStrip } from "./TabStrip";
 import { TrafficLightsSlot } from "./TrafficLightsSlot";
@@ -39,6 +41,13 @@ export function TopBar({ trailing }: { trailing?: React.ReactNode }) {
   const view = useStore((s) => s.view);
   const setView = useStore((s) => s.setView);
   const liveText = useStore((s) => s.liveText);
+  const sidebarWidth = useStore((s) => s.sidebarWidth);
+  const rightWidth = useStore((s) => s.rightWidth);
+  const windowWidth = useWindowWidth();
+  const fitted = fitPaneWidths(windowWidth, leftOpen, rightOpen, sidebarWidth, rightWidth);
+  const editorWidth =
+    windowWidth - (leftOpen ? fitted.sidebar : 0) - (rightOpen ? fitted.right : 0);
+  const tight = editorWidth < 360;
 
   const [copyOpen, setCopyOpen] = useState(false);
   const [reference, setReference] = useState("");
@@ -113,11 +122,14 @@ export function TopBar({ trailing }: { trailing?: React.ReactNode }) {
 
   return (
     <div
-      className="relative flex h-10 shrink-0 items-center gap-2 border-b border-[var(--border)] pr-3"
+      data-tight-topbar={tight || undefined}
+      className={`relative flex h-10 shrink-0 items-center border-b border-[var(--border)] ${
+        tight ? "gap-1 pr-2" : "gap-2 pr-3"
+      }`}
       // With the sidebar shut the traffic lights sit over this bar: a slot
       // reserves their room, and the sidebar toggle takes the spot it had
-      // inside the sidebar.
-      style={{ paddingLeft: leftOpen ? 16 : 12 }}
+      // inside the sidebar. In a narrow column the drag spacer steps aside.
+      style={{ paddingLeft: leftOpen ? (tight ? 12 : 16) : 12 }}
     >
       <div data-tauri-drag-region className="absolute inset-0" />
       {!leftOpen && (
@@ -132,7 +144,7 @@ export function TopBar({ trailing }: { trailing?: React.ReactNode }) {
       )}
       <TabStrip />
       {/* Room to drag the window by, even when the tabs fill the strip. */}
-      <div aria-hidden className="w-10 shrink-0" />
+      {!tight && <div aria-hidden className="w-10 shrink-0" />}
       {copied && (
         <span
           role="status"

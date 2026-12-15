@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "../store/useStore";
 import { RIGHT_TABS, type RightTab } from "../types";
-import { RIGHT_PANEL, clampWidth, readWidth, storeWidth } from "../lib/layout";
+import { RIGHT_PANEL, clampWidth, fitPaneWidths } from "../lib/layout";
+import { useWindowWidth } from "../lib/useWindowWidth";
 import { parseHeadings } from "../lib/outline";
 import { estimateTokens, formatTokens } from "../lib/tokens";
 import {
@@ -716,6 +717,12 @@ export function changeSummary(before: string | null, after: string): string {
  */
 export function RightPanel() {
   const open = useStore((s) => s.rightOpen);
+  const leftOpen = useStore((s) => s.leftOpen);
+  const width = useStore((s) => s.rightWidth);
+  const sidebarWidth = useStore((s) => s.sidebarWidth);
+  const setWidth = useStore((s) => s.setRightWidth);
+  const windowWidth = useWindowWidth();
+  const fitted = fitPaneWidths(windowWidth, leftOpen, open, sidebarWidth, width);
   const tab = useStore((s) => s.rightTab);
   const toggleRight = useStore((s) => s.toggleRight);
   const setRightTab = useStore((s) => s.setRightTab);
@@ -726,17 +733,10 @@ export function RightPanel() {
   const hunkCount = useHunks().length;
   // Kept at the panel level so switching notes or tabs reuses what was read.
   const noteCache = useRef(new Map<string, CachedNote>());
-  const [width, setWidth] = useState(() =>
-    readWidth(RIGHT_PANEL, localStorage),
-  );
   const [resizing, setResizing] = useState(false);
 
-  useEffect(() => {
-    storeWidth(RIGHT_PANEL, localStorage, width);
-  }, [width]);
-
   function startResize(startX: number) {
-    const startWidth = width;
+    const startWidth = fitted.right;
     setResizing(true);
     function onMove(event: MouseEvent) {
       // The handle is on the left edge, so dragging left widens the panel.
@@ -760,7 +760,7 @@ export function RightPanel() {
     <aside
       className="relative h-full shrink-0 bg-[var(--bg-sidebar)] motion-reduce:!transition-none"
       style={{
-        width: open ? width : 0,
+        width: open ? fitted.right : 0,
         visibility: open ? "visible" : "hidden",
         transition: resizing
           ? "none"
@@ -771,7 +771,7 @@ export function RightPanel() {
       inert={!open}
     >
       <div className="h-full overflow-hidden">
-        <div className="flex h-full flex-col" style={{ width }}>
+        <div className="flex h-full flex-col" style={{ width: open ? fitted.right : width }}>
           <div className="relative flex h-10 shrink-0 items-center gap-0.5 border-b border-[var(--border)] px-3">
             <div data-tauri-drag-region className="absolute inset-0" />
             <div role="tablist" className="relative flex items-center gap-0.5">

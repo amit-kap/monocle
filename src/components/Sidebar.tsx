@@ -10,7 +10,8 @@ import {
 } from "react";
 import { RECENTS_SHOWN, useStore, type Favorite } from "../store/useStore";
 import { SEARCH_LIMIT, SEARCH_MIN, searchTree } from "../lib/fs";
-import { SIDEBAR, clampWidth, readWidth, storeWidth } from "../lib/layout";
+import { SIDEBAR, clampWidth, fitPaneWidths } from "../lib/layout";
+import { useWindowWidth } from "../lib/useWindowWidth";
 import { scrollDelta } from "../lib/scroll";
 import { rowKey, stepRow, visibleRows, type TreeRow } from "../lib/treeNav";
 import { baseName, findNode, foldTree, parentDir, placeOf } from "../lib/treeView";
@@ -140,7 +141,13 @@ export function Sidebar() {
   const toggleDir = useStore((s) => s.toggleDir);
   const requestEditorFocus = useStore((s) => s.requestEditorFocus);
   const leftOpen = useStore((s) => s.leftOpen);
+  const rightOpen = useStore((s) => s.rightOpen);
+  const width = useStore((s) => s.sidebarWidth);
+  const rightWidth = useStore((s) => s.rightWidth);
+  const setWidth = useStore((s) => s.setSidebarWidth);
   const toggleLeft = useStore((s) => s.toggleLeft);
+  const windowWidth = useWindowWidth();
+  const fitted = fitPaneWidths(windowWidth, leftOpen, rightOpen, width, rightWidth);
 
   const [query, setQuery] = useState("");
   const [rowMenu, setRowMenu] = useState<{
@@ -148,7 +155,6 @@ export function Sidebar() {
     x: number;
     y: number;
   } | null>(null);
-  const [width, setWidth] = useState(() => readWidth(SIDEBAR, localStorage));
   const [resizing, setResizing] = useState(false);
   // The row the keyboard is on, and the row the ⌘P search is on. They are
   // separate: while the search box has focus the tree cannot take focus, so
@@ -175,12 +181,8 @@ export function Sidebar() {
   }
   const navRef = useRef<HTMLElement>(null);
 
-  useEffect(() => {
-    storeWidth(SIDEBAR, localStorage, width);
-  }, [width]);
-
   function startResize(startX: number) {
-    const startWidth = width;
+    const startWidth = fitted.sidebar;
     setResizing(true);
     function onMove(event: MouseEvent) {
       const next = startWidth + (event.clientX - startX);
@@ -575,7 +577,7 @@ export function Sidebar() {
     <aside
       className="relative h-full shrink-0 bg-[var(--bg-sidebar)] motion-reduce:!transition-none"
       style={{
-        width: leftOpen ? width : 0,
+        width: leftOpen ? fitted.sidebar : 0,
         visibility: leftOpen ? "visible" : "hidden",
         transition: resizing
           ? "none"
@@ -585,7 +587,7 @@ export function Sidebar() {
       inert={!leftOpen}
     >
       <div className="h-full overflow-hidden">
-        <div className="flex h-full flex-col" style={{ width }}>
+        <div className="flex h-full flex-col" style={{ width: leftOpen ? fitted.sidebar : width }}>
           {/* The window row, 40px like the note's toolbar beside it. The traffic
           lights are drawn over its left end. */}
           <div className="relative flex h-10 shrink-0 items-center justify-start gap-0.5 px-3">

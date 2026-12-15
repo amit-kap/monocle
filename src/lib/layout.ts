@@ -15,6 +15,9 @@ export const RIGHT_PANEL = {
   default: 280,
 } as const;
 
+/** The editor column never gets narrower than this when side panes fit. */
+export const MIN_EDITOR_WIDTH = 300;
+
 export const LEFT_OPEN_KEY = "monocle:leftOpen";
 export const RIGHT_OPEN_KEY = "monocle:rightOpen";
 export const RIGHT_TAB_KEY = "monocle:rightTab";
@@ -90,3 +93,46 @@ export function storeWidth(spec: WidthSpec, store: Storage, value: number): void
 // fails if the two differ, so the lights follow the row and need no tuning.
 export const TOP_ROW_HEIGHT = 40;
 export const TRAFFIC_LIGHT_SLOT_WIDTH = 72;
+
+/**
+ * Fit the side panes to the window: each keeps its own bounds, but together
+ * they never take the editor below `MIN_EDITOR_WIDTH`. The stored width is
+ * kept for a wider window; only the drawn width shrinks.
+ */
+export function fitPaneWidths(
+  windowWidth: number,
+  leftOpen: boolean,
+  rightOpen: boolean,
+  sidebar: number,
+  right: number,
+): { sidebar: number; right: number } {
+  const left = leftOpen ? clampWidth(sidebar, SIDEBAR.min, SIDEBAR.max) : 0;
+  const rightWidth = rightOpen ? clampWidth(right, RIGHT_PANEL.min, RIGHT_PANEL.max) : 0;
+  if (!leftOpen && !rightOpen) return { sidebar: 0, right: 0 };
+  const available = Math.max(0, windowWidth - MIN_EDITOR_WIDTH);
+  if (left + rightWidth <= available) return { sidebar: left, right: rightWidth };
+  const minLeft = leftOpen ? Math.min(left, SIDEBAR.min) : 0;
+  const minRight = rightOpen ? Math.min(rightWidth, RIGHT_PANEL.min) : 0;
+  if (available <= minLeft + minRight) {
+    // Below the app's minimum window: keep both at their minimum share.
+    return { sidebar: minLeft, right: minRight };
+  }
+  const excess = left + rightWidth - available;
+  const leftSlack = left - minLeft;
+  const rightSlack = rightWidth - minRight;
+  const totalSlack = leftSlack + rightSlack;
+  let takeLeft = Math.min(
+    leftSlack,
+    Math.round(totalSlack === 0 ? 0 : (excess * leftSlack) / totalSlack),
+  );
+  let remaining = excess - takeLeft;
+  let takeRight = Math.min(rightSlack, remaining);
+  remaining -= takeRight;
+  if (remaining > 0) {
+    const extraLeft = Math.min(leftSlack - takeLeft, remaining);
+    takeLeft += extraLeft;
+    remaining -= extraLeft;
+    takeRight += Math.min(rightSlack - takeRight, remaining);
+  }
+  return { sidebar: left - takeLeft, right: rightWidth - takeRight };
+}

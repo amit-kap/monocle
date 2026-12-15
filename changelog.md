@@ -55,6 +55,7 @@
 - **T66** `bug` Open note deleted outside is recreated: a deleted or moved open note now shows a notice, stops autosave, and later saves refuse to recreate the old path.
 - **T67** `bug` Nested Places share row identity: tree rows are keyed by Place and path, so focus, selection and ArrowLeft stay in the second copy.
 - **T68** `bug` Closing the window on the last tab fails: the window now has close permission, so ⌘W on the last tab closes through the unsaved-changes guard instead of rejecting.
+- **T69** `bug` Side panes crowd out the editor: stored pane widths are fitted to the window leaving at least 300 px for the editor, and the top bar compacts when tight.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.
