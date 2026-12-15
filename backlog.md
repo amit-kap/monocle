@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T41** `bug` **Diff freezes the UI on large notes**
-
-  (from audit) `diff.ts` builds a full N×M table with no prefix or suffix trimming. `useHunks` reruns on every git refresh even with the panel closed, and `StatusBar` recomputes `changeSummary` on every keystroke while a change notice shows.
-
-  Done when: two 10k-line texts with a one-line change diff in under 50 ms, and the status bar does not diff per keystroke.
-
 - **T42** `bug` **Push picks the first remote alphabetically**
 
   (from audit) `git.rs` takes the first line of `git remote`, so with `backup` and `origin` and no upstream, Push sets upstream to `backup`, and warnings name its host.

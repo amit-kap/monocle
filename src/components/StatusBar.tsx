@@ -38,6 +38,12 @@ export function StatusBar() {
 
   const tokens = useMemo(() => estimateTokens(liveText), [liveText]);
   const words = useMemo(() => countWords(liveText), [liveText]);
+  // Keyed on the outside edit, not on liveText: typing must not re-diff the
+  // whole note for a notice that has not changed.
+  const summary = useMemo(
+    () => (notice ? changeSummary(notice.before, notice.after) : ""),
+    [notice?.before, notice?.after],
+  );
 
   function review() {
     setRightTab("changes");
@@ -68,7 +74,7 @@ export function StatusBar() {
           <>
             <span className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
             <span data-change-notice className="truncate">
-              Changed on disk {timeAgo(notice.at)} · {changeSummary(notice.before, notice.after)}
+              Changed on disk {timeAgo(notice.at)} · {summary}
             </span>
             <button
               type="button"

@@ -251,6 +251,7 @@ function ContextTab() {
  * to compare.
  */
 function useHunks(): Hunk[] {
+  const open = useStore((s) => s.rightOpen);
   const notice = useStore((s) =>
     s.activePath ? s.changes[s.activePath] : undefined,
   );
@@ -259,6 +260,9 @@ function useHunks(): Hunk[] {
   );
   const diskText = useStore((s) => s.diskText);
   return useMemo(() => {
+    // The hidden panel keeps its tab labels but does no diffing: a git
+    // refresh must not chew through a large note nobody is looking at.
+    if (!open) return [];
     if (notice) {
       return notice.before !== null
         ? groupHunks(diffLines(notice.before, notice.after))
@@ -266,7 +270,7 @@ function useHunks(): Hunk[] {
     }
     if (git) return groupHunks(diffLines(git.head ?? "", diskText));
     return [];
-  }, [notice, git, diskText]);
+  }, [open, notice, git, diskText]);
 }
 
 const ACTION_BTN =

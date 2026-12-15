@@ -27,6 +27,7 @@
 - **T38** `bug` Failed title rename keeps the typed title: the editor title now resets to the file name when the rename fails.
 - **T39** `bug` Link with a percent sign crashes panels: a bare `%` or `%zz` in a link target is kept as typed instead of throwing, so Outline and Context render.
 - **T40** `bug` Outline misses headings and jumps wrong: the outline now parses headings with the same markdown parser as the editor, covering `C#`, setext, indented, quoted and CRLF headings.
+- **T41** `bug` Diff freezes the UI on large notes: diff trims unchanged ends, the hidden panel skips hunk computation, and the status bar caches its change summary across keystrokes.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

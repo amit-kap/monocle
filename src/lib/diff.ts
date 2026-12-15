@@ -26,28 +26,49 @@ function lcsTable(a: string[], b: string[]): number[][] {
   return table;
 }
 
+/** The unchanged lines at both ends, trimmed before the O(N×M) table runs. */
+function trimEnds(a: string[], b: string[]): { prefix: number; aEnd: number; bEnd: number } {
+  let prefix = 0;
+  const maxPrefix = Math.min(a.length, b.length);
+  while (prefix < maxPrefix && a[prefix] === b[prefix]) prefix += 1;
+  let aEnd = a.length;
+  let bEnd = b.length;
+  while (aEnd > prefix && bEnd > prefix && a[aEnd - 1] === b[bEnd - 1]) {
+    aEnd -= 1;
+    bEnd -= 1;
+  }
+  return { prefix, aEnd, bEnd };
+}
+
 export function diffLines(before: string, after: string): DiffLine[] {
   const a = splitLines(before);
   const b = splitLines(after);
-  const table = lcsTable(a, b);
+  const { prefix, aEnd, bEnd } = trimEnds(a, b);
   const out: DiffLine[] = [];
+  for (let k = 0; k < prefix; k += 1) out.push({ kind: "same", text: a[k] });
+
+  const midA = a.slice(prefix, aEnd);
+  const midB = b.slice(prefix, bEnd);
+  const table = lcsTable(midA, midB);
   let i = 0;
   let j = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) {
-      out.push({ kind: "same", text: a[i] });
+  while (i < midA.length && j < midB.length) {
+    if (midA[i] === midB[j]) {
+      out.push({ kind: "same", text: midA[i] });
       i += 1;
       j += 1;
     } else if (table[i + 1][j] >= table[i][j + 1]) {
-      out.push({ kind: "del", text: a[i] });
+      out.push({ kind: "del", text: midA[i] });
       i += 1;
     } else {
-      out.push({ kind: "add", text: b[j] });
+      out.push({ kind: "add", text: midB[j] });
       j += 1;
     }
   }
-  while (i < a.length) out.push({ kind: "del", text: a[i++] });
-  while (j < b.length) out.push({ kind: "add", text: b[j++] });
+  while (i < midA.length) out.push({ kind: "del", text: midA[i++] });
+  while (j < midB.length) out.push({ kind: "add", text: midB[j++] });
+
+  for (let k = aEnd; k < a.length; k += 1) out.push({ kind: "same", text: a[k] });
   return out;
 }
 
@@ -63,17 +84,24 @@ export function diffStats(lines: DiffLine[]): { added: number; removed: number }
 
 /** Indexes of `a` lines that match a line of `b`, as pairs (aIndex, bIndex). */
 export function matchedPairs(a: string[], b: string[]): [number, number][] {
-  const table = lcsTable(a, b);
+  const { prefix, aEnd, bEnd } = trimEnds(a, b);
   const pairs: [number, number][] = [];
+  for (let k = 0; k < prefix; k += 1) pairs.push([k, k]);
+  const midA = a.slice(prefix, aEnd);
+  const midB = b.slice(prefix, bEnd);
+  const table = lcsTable(midA, midB);
   let i = 0;
   let j = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) {
-      pairs.push([i, j]);
+  while (i < midA.length && j < midB.length) {
+    if (midA[i] === midB[j]) {
+      pairs.push([prefix + i, prefix + j]);
       i += 1;
       j += 1;
     } else if (table[i + 1][j] >= table[i][j + 1]) i += 1;
     else j += 1;
+  }
+  for (let k = aEnd; k < a.length; k += 1) {
+    pairs.push([k, bEnd + (k - aEnd)]);
   }
   return pairs;
 }

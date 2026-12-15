@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffLines, diffStats, groupHunks, mergeHunks, splitLines } from "./diff";
+import { diffLines, diffStats, groupHunks, matchedPairs, mergeHunks, splitLines } from "./diff";
 import { timeAgo } from "./time";
 
 describe("diffLines", () => {
@@ -48,5 +48,27 @@ describe("timeAgo", () => {
     expect(timeAgo(now - 120_000, now)).toBe("2 min ago");
     expect(timeAgo(now - 3 * 3_600_000, now)).toBe("3 hr ago");
     expect(timeAgo(now - 86_400_000, now)).toBe("1 day ago");
+  });
+});
+
+describe("diffLines on large notes", () => {
+  it("diffs two 10k-line texts with a one-line change in under 50 ms", () => {
+    const before = Array.from({ length: 10000 }, (_, i) => `line ${i}`).join("\n") + "\n";
+    const after = before.replace("line 5000", "LINE 5000");
+    const started = performance.now();
+    const lines = diffLines(before, after);
+    const elapsed = performance.now() - started;
+    expect(diffStats(lines)).toEqual({ added: 1, removed: 1 });
+    expect(lines.filter((l) => l.kind === "same")).toHaveLength(9999);
+    expect(elapsed).toBeLessThan(50);
+  });
+
+  it("keeps matchedPairs aligned after trimming the ends", () => {
+    const a = ["same", "old", "tail"];
+    const b = ["same", "new", "tail"];
+    expect(matchedPairs(a, b)).toEqual([
+      [0, 0],
+      [2, 2],
+    ]);
   });
 });
