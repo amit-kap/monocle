@@ -567,7 +567,8 @@ function GitChanges() {
   const changed = git.head !== diskText || unsaved;
   const isNew = git.head === null;
   const canCommit = changed && message.trim() !== "" && busy === null;
-  const canPush = git.remote && git.ahead > 0;
+  // A detached HEAD has no branch to push or set upstream on.
+  const canPush = git.remote && git.branch !== null && git.ahead > 0;
   const canPull = git.remote && git.behind > 0;
 
   async function commit() {

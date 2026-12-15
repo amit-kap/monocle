@@ -267,7 +267,7 @@ pub fn note(path: &Path) -> Result<Option<GitNote>, String> {
     let host = chosen_remote
         .and_then(|r| run_ok(&root, &["remote", "get-url", &r]).ok())
         .and_then(|url| url_host(url.trim()));
-    let ahead = if !remote {
+    let ahead = if !remote || branch.is_none() {
         0
     } else {
         // With an upstream, what it lacks; without one, every commit no remote has.

@@ -1717,6 +1717,17 @@ describe("T8 git changes", () => {
     expect(q("[data-git-summary]")!.textContent).toBe("No changes since the last commit.");
   });
 
+  it("hides Push on a detached HEAD", async () => {
+    await boot();
+    await openClaude();
+    act(() => {
+      const git = useStore.getState().git!;
+      useStore.setState({ git: { ...git, branch: null, ahead: 2 } });
+    });
+    await tick(20);
+    expect(q("[data-push]")).toBeNull();
+  });
+
   it("clears on its own when a commit is made elsewhere", async () => {
     await boot();
     await openClaude();

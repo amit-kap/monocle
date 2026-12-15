@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T48** `ux` **Push shown on a detached HEAD**
-
-  (from audit) On a detached HEAD, `ahead` still counts, so Push (n) shows and then fails with "You are not currently on a branch."
-
-  Done when: Push is hidden or explained on a detached HEAD.
-
 - **T49** `bug` **Git warnings blame the login wrongly**
 
   (from audit) `gitWarning.ts` matches `Permission denied` and network words for every action, so a commit failing on `.git/index.lock: Permission denied` tells the user to save their login.
