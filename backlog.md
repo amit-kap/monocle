@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T21** `bug` **Trashing an unsaved note can recreate it**
-
-  (from audit) `trashEntry` clears `activePath` only after `await refreshDirs`. If autosave fires in that window, `write_file_atomic` recreates the trashed note; if not, the edits vanish without a prompt.
-
-  Done when: cancels autosave and shows the unsaved-changes prompt before trashing the open note (Amit, 2026-12-13), and a test shows no write after `trashPath`.
-
 - **T22** `bug` **List item starting with a block breaks**
 
   (from audit) An item whose first block is a heading, code fence, quote, table, rule or raw HTML (`- ### In list`) opens as an empty bullet plus a lifted block. Editing that block saves without the `- ` and drops fences and quote markers.

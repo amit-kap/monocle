@@ -982,6 +982,33 @@ describe("G7 trash, copy, settings", () => {
     expect(fsMock.trashed).toEqual([`${ROOT}/README.md`]);
   });
 
+  it("Move to Trash on the open note with unsaved edits asks, cancels autosave and writes nothing", async () => {
+    await boot();
+    await openClaude();
+    const input = q<HTMLInputElement>("[data-prop-input]")!;
+    await act(async () => {
+      input.focus();
+      input.value = "Changed";
+      input.blur();
+    });
+    await tick();
+    expect(useStore.getState().status).toBe("dirty");
+    let done: Promise<void>;
+    await act(async () => {
+      done = useStore.getState().trashEntry(`${ROOT}/CLAUDE.md`);
+    });
+    await tick();
+    expect(q(".modal-card")!.textContent).toContain("Unsaved changes");
+    expect(fsMock.trashed).toEqual([]);
+    click(Array.from(qa("button")).find((b) => b.textContent === "Discard changes")!);
+    await act(async () => {
+      await done;
+    });
+    await tick(1100);
+    expect(fsMock.writes).toEqual([]);
+    expect(fsMock.trashed).toContain(`${ROOT}/CLAUDE.md`);
+  });
+
   it("Move to Trash on a folder with files asks first, naming the count", async () => {
     await boot();
     let done: Promise<void>;

@@ -11,7 +11,7 @@ import {
   type ViewMode,
 } from "../types";
 import * as fs from "../lib/fs";
-import { bufferMarkdown } from "../lib/editorBuffer";
+import { bufferMarkdown, stopPendingAutosave } from "../lib/editorBuffer";
 import { mergeHunks } from "../lib/diff";
 import { GIT_MISSING, MISSING_SENTENCE, gitWarning, type GitAction } from "../lib/gitWarning";
 import {
@@ -1145,9 +1145,17 @@ export const useStore = create<State>((set, get) => ({
 
   // Everything goes to the system Trash, so nothing is lost for good.
   trashEntry: async (path) => {
-    const { places, tree } = get();
+    const { places, tree, activePath } = get();
     // A Place's own folder is removed from the sidebar, never trashed from it.
     if (places.includes(path) || !placeOf(places, path)) return;
+    // Trashing the open note: stop a pending autosave and settle its edits
+    // first, so it cannot be written back after it leaves the tree and the
+    // user does not lose unsaved text without being asked.
+    if (activePath && isWithin(activePath, path)) {
+      stopPendingAutosave();
+      while (saveInFlight) await saveInFlight;
+      if (get().status === "dirty" && !(await confirmDiscard())) return;
+    }
     const node = findNode(tree, path);
     const count = node ? countFiles(node) : 0;
     // A file goes straight away; a folder with files in it asks first.

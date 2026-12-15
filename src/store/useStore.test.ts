@@ -33,7 +33,7 @@ const { useStore, RECENTS_CAP } = await import("./useStore");
 const { DISMISS, answerModal, useModalPrompt } = await import(
   "./useModalPrompt"
 );
-const { setBufferSerializer } = await import("../lib/editorBuffer");
+const { setAutosaveStopper, setBufferSerializer } = await import("../lib/editorBuffer");
 const fs = await import("../lib/fs");
 const readTree = vi.mocked(fs.readTree);
 const writeNote = vi.mocked(fs.writeNote);
@@ -46,6 +46,7 @@ function resetStore(): void {
   trashPath.mockClear();
   useModalPrompt.setState({ pending: null });
   setBufferSerializer(null);
+  setAutosaveStopper(null);
   localStorage.removeItem("monocle:lastFolder");
   localStorage.removeItem("monocle:places");
   localStorage.removeItem("monocle:collapsedPlaces");
@@ -252,6 +253,48 @@ describe("moving to the Trash", () => {
     answerModal(DISMISS);
     await trashing;
     expect(trashPath).not.toHaveBeenCalled();
+  });
+
+  it("cancels autosave and asks before trashing the open note with unsaved edits", async () => {
+    useStore.setState({ tree, activePath: "/notes/A.md", status: "dirty" });
+    const stop = vi.fn();
+    setAutosaveStopper(stop);
+    const trashing = useStore.getState().trashEntry("/notes/A.md");
+    const asked = useModalPrompt.getState().pending;
+    expect(asked?.title).toBe("Unsaved changes");
+    expect(asked?.body).toContain("A.md");
+    expect(stop).toHaveBeenCalled();
+    expect(trashPath).not.toHaveBeenCalled();
+    answerModal(DISMISS);
+    await trashing;
+    expect(trashPath).not.toHaveBeenCalled();
+    expect(useStore.getState().activePath).toBe("/notes/A.md");
+  });
+
+  it("trashes without writing when the user discards the unsaved edits", async () => {
+    useStore.setState({ tree, activePath: "/notes/A.md", status: "dirty" });
+    setBufferSerializer(() => "edited");
+    const trashing = useStore.getState().trashEntry("/notes/A.md");
+    answerModal("discard");
+    await trashing;
+    expect(writeNote).not.toHaveBeenCalled();
+    expect(trashPath).toHaveBeenCalledWith("/notes/A.md");
+  });
+
+  it("saves the unsaved edits before trashing when the user chooses Save", async () => {
+    useStore.setState({ tree, activePath: "/notes/A.md", status: "dirty" });
+    setBufferSerializer(() => "edited");
+    const order: string[] = [];
+    writeNote.mockImplementationOnce(async () => {
+      order.push("write");
+    });
+    trashPath.mockImplementationOnce(async () => {
+      order.push("trash");
+    });
+    const trashing = useStore.getState().trashEntry("/notes/A.md");
+    answerModal("save");
+    await trashing;
+    expect(order).toEqual(["write", "trash"]);
   });
 
   it("shows the parent folder's page when the open note was trashed", async () => {

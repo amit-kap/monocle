@@ -12,7 +12,11 @@ import {
 } from "../lib/layout";
 import { appExtensions } from "../editor/extensions";
 import { setImageBaseDir } from "../editor/extensions/LocalImages";
-import { setBufferSerializer, setCursorHeadingProvider } from "../lib/editorBuffer";
+import {
+  setAutosaveStopper,
+  setBufferSerializer,
+  setCursorHeadingProvider,
+} from "../lib/editorBuffer";
 import { noteDir } from "../lib/imagePath";
 import { loadDocument } from "../editor/loadDocument";
 import { splitFrontmatter } from "../lib/frontmatter";
@@ -382,6 +386,7 @@ export function EditorPane() {
     // Let the unsaved-changes prompt save this buffer on the user's behalf.
     if (!editor) return;
     setBufferSerializer(() => composeText());
+    setAutosaveStopper(cancelAutosave);
     setCursorHeadingProvider(() => {
       const mode = useStore.getState().view;
       const useSource =
@@ -402,6 +407,7 @@ export function EditorPane() {
     });
     return () => {
       setBufferSerializer(null);
+      setAutosaveStopper(null);
       setCursorHeadingProvider(null);
     };
     // composeText reads refs and the editor; it needs no other dependency.

@@ -23,6 +23,19 @@ export function setCursorHeadingProvider(fn: (() => number) | null): void {
   cursorHeading = fn;
 }
 
+// Autosave is a timer inside EditorPane. Before the open note is replaced or
+// trashed it must be stopped, so a late save cannot write the note back.
+
+let stopAutosave: (() => void) | null = null;
+
+export function setAutosaveStopper(fn: (() => void) | null): void {
+  stopAutosave = fn;
+}
+
+export function stopPendingAutosave(): void {
+  stopAutosave?.();
+}
+
 /** Index of the heading the cursor is under (counting from the top), or -1. */
 export function cursorHeadingIndex(): number {
   return cursorHeading ? cursorHeading() : -1;

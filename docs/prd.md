@@ -54,7 +54,7 @@ What the app does now (1.0.0).
 
 **Saving and prompts**
 - Explicit save (`⌘S`) with debounced autosave behind it. There is no visible "unsaved changes" label; save failures show in a bottom-right error toast (concept.md, 2026-10-29).
-- Unsaved-changes prompt (Save / Discard changes; ✕, Esc and backdrop keep editing) on switch or quit. It names the note and can save the buffer. A failed save holds the note open.
+- Unsaved-changes prompt (Save / Discard changes; ✕, Esc and backdrop keep editing) on switch, quit, or trashing the open note. It names the note and can save the buffer. Trashing the open note cancels autosave first, so a late save cannot write it back. A failed save holds the note open.
 - Every modal is one shell (`ModalHost`). Changing the root folder is guarded too.
 
 **Settings and appearance**
