@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T30** `bug` **Editing a line rewrites its inline syntax**
-
-  (from audit) Any edit re-serialises the whole line: `[b](<http://x y.com>)` and `![a](<my pic.png>)` become percent-encoded, `<https://x.com>` becomes `[..](..)`, `[a][ref]` is inlined, `__b__` becomes `**b**` and `&nbsp;` a literal character.
-
-  Done when: angle-bracket links and paths keep their form after an edit. Amit accepts the rest (2026-12-13): `__b__` to `**b**`, two-space break to `\`, reference links inlined, `&nbsp;` to the literal character; the PRD lists them.
-
 - **T31** `bug` **Table cell hard break writes a backslash**
 
   (from audit) Shift+Enter in a cell saves as `| 1\ z |`: the break is lost and a literal backslash stays (`MarkdownTable.ts`).

@@ -115,3 +115,27 @@ describe("edited list lines keep their markers", () => {
     expect(composeNote(note, toMarkdown(editor))).toBe(expected);
   });
 });
+
+describe("angle-bracket links and paths keep their form after an edit", () => {
+  function retype(editor: Editor, from: string, to: string): void {
+    let found = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (found >= 0 || !node.isText) return;
+      const at = node.text?.indexOf(from) ?? -1;
+      if (at >= 0) found = pos + at;
+    });
+    if (found < 0) throw new Error(`"${from}" not found in the document`);
+    editor.view.dispatch(editor.state.tr.insertText(to, found, found + from.length));
+  }
+
+  it.each([
+    ["[b](<http://x y.com>)\n", "b", "bZ", "[bZ](<http://x y.com>)\n"],
+    ["<https://x.com>\n", "x.com", "y.com", "<https://y.com>\n"],
+    ["see <https://x.com> end\n", "end", "END", "see <https://x.com> END\n"],
+    ["pic ![a](<my pic.png>) now\n", "now", "NOW", "pic ![a](<my pic.png>) NOW\n"],
+  ])("%s", (original, from, to, expected) => {
+    const { editor, note } = open(original);
+    retype(editor, from, to);
+    expect(composeNote(note, toMarkdown(editor))).toBe(expected);
+  });
+});

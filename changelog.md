@@ -16,6 +16,7 @@
 - **T27** `bug` Deleting the only list item leaves a bullet: deleting the last item now removes its list instead of leaving an empty bullet.
 - **T28** `bug` Edited list line loses its marker: the line patch now keeps the original `*`, `+`, `1)` or task marker on the edited line.
 - **T29** `bug` Typed links and URLs are rewritten: typed URLs and emails stay plain text, and typed Markdown links save as typed instead of being escaped.
+- **T30** `bug` Editing a line rewrites its inline syntax: angle-bracket link and image destinations no longer percent-encode and autolinks keep their form after an edit; the PRD lists the accepted canonical rewrites.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

@@ -1,4 +1,6 @@
 import { Image } from "@tiptap/extension-image";
+import type { MarkdownSerializerState } from "prosemirror-markdown";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import * as imageOff from "lucide-react/icons/image-off";
 import { iconDataOf, lucideSvg } from "../lucideSvg";
 
@@ -30,6 +32,21 @@ function decodeSafe(text: string): string {
  * a failed load) and clears it when the image loads again.
  */
 export const ImageWithPlaceholder = Image.extend({
+  addStorage() {
+    return {
+      markdown: {
+        serialize(state: MarkdownSerializerState, node: PMNode) {
+          const src = String(node.attrs.src ?? "");
+          const destination = /\s/.test(src) ? `<${src}>` : src.replace(/[\(\)]/g, "\\$&");
+          const title = node.attrs.title
+            ? ` "${String(node.attrs.title).replace(/"/g, '\\"')}"`
+            : "";
+          state.write(`![${state.esc(node.attrs.alt || "")}](${destination}${title})`);
+        },
+      },
+    };
+  },
+
   addNodeView() {
     return ({ node: initial }) => {
       const dom = document.createElement("span");

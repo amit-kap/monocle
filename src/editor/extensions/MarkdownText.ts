@@ -14,7 +14,8 @@ export const MarkdownText = Text.extend({
     return {
       markdown: {
         serialize(state: MarkdownSerializerState, node: PMNode) {
-          state.text(escapeAngles(node.text ?? ""));
+          const inAutolink = (state as unknown as { inAutolink?: boolean }).inAutolink;
+          state.text(escapeAngles(node.text ?? ""), !inAutolink);
         },
         parse: {},
       },
