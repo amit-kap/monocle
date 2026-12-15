@@ -29,7 +29,11 @@ export type Foldable = {
 
 const LIST_TYPES = new Set(["bulletList", "orderedList", "taskList"]);
 
+const foldablesCache = new WeakMap<PMNode, Foldable[]>();
+
 export function computeFoldables(doc: PMNode): Foldable[] {
+  const cached = foldablesCache.get(doc);
+  if (cached) return cached;
   const out: Foldable[] = [];
   const seen = new Map<string, number>();
   const keyFor = (prefix: string): string => {
@@ -75,6 +79,7 @@ export function computeFoldables(doc: PMNode): Foldable[] {
     });
     out.push({ key: keyFor(`l|${firstText ?? ""}`), from: pos, lineEnd: firstEnd, hidden });
   });
+  foldablesCache.set(doc, out);
   return out;
 }
 

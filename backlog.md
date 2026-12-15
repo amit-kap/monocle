@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T84** `chore` **Move heavy work off the main thread**
-
-  (from audit) `scan_tree` does blocking I/O on async workers, image bytes cross IPC as a JSON number array, `composeText` runs on every render in source view, Folding recomputes on every transaction, `LocalImages` resets every `img.src` per update, and one note edit rescans the whole Place.
-
-  Done when: a large paste, save or rescan does not freeze the window, and the source view does no per-render serialisation.
-
 - **T85** `chore` **Guard every localStorage write**
 
   (from audit) `theme.ts` calls `removeItem` at import and several setters call `setItem` unguarded, so blocked or full storage can stop the app from starting.

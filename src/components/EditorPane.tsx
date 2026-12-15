@@ -78,6 +78,7 @@ function showScrollbar(el: HTMLElement) {
 export function EditorPane() {
   const notes = useStore((s) => s.notes);
   const activePath = useStore((s) => s.activePath);
+  const activeContent = useStore((s) => s.activeContent);
   const loadId = useStore((s) => s.loadId);
   const markDirty = useStore((s) => s.markDirty);
   const save = useStore((s) => s.save);
@@ -273,7 +274,7 @@ export function EditorPane() {
     const { activePath, loadId } = useStore.getState();
     if (!editor || !activePath) return;
     try {
-      const bytes = Array.from(new Uint8Array(await file.arrayBuffer()));
+      const bytes = new Uint8Array(await file.arrayBuffer());
       const src = await saveAsset(activePath, bytes, imageExtension(file));
       // The note may have changed while the file was being written: the image
       // belongs to the note it was dropped or pasted into, not whichever is
@@ -598,7 +599,7 @@ export function EditorPane() {
               <SourcePane
                 ref={sourceRef}
                 visible={showSource}
-                initial={composeText()}
+                initial={activeContent}
                 noteKey={activePath}
                 onChange={onSourceChange}
                 onFocusChange={(focused) => {

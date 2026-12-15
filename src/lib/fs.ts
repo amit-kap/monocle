@@ -232,12 +232,22 @@ export async function trashPath(path: string): Promise<void> {
   await invoke("trash_path", { path });
 }
 
+function bytesToBase64(bytes: Uint8Array | number[]): string {
+  const view = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < view.length; i += chunk) {
+    binary += String.fromCharCode(...view.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
 export async function saveAsset(
   filePath: string,
-  bytes: number[],
+  bytes: Uint8Array | number[],
   ext: string,
 ): Promise<string> {
-  return invoke<string>("save_asset", { filePath, bytes, ext });
+  return invoke<string>("save_asset", { filePath, data: bytesToBase64(bytes), ext });
 }
 
 /** Watch every Place at once; one change event covers them all. */

@@ -48,13 +48,18 @@ export function applyImageSources(root: HTMLElement): void {
 
     const local = resolveImagePath(original, baseDir);
     if (!local || !isTauri()) continue;
+    const next = convertFileSrc(local);
+    const failed = img.closest(".image-node")?.hasAttribute("data-failed") ?? false;
+    // Leave an already-resolved image alone: resetting every src on each
+    // transaction reloads the whole note's images on every keystroke.
+    if (!failed && img.getAttribute("src") === next) continue;
 
     // Clearing the flag before the retry lets a file that now exists come
     // back; if it still fails, the error listener marks it again.
     markImageLoaded(img);
     img.setAttribute("data-src", original);
     img.setAttribute("data-local-src", local);
-    img.src = convertFileSrc(local);
+    img.src = next;
   }
 }
 

@@ -104,8 +104,12 @@ describe("the plan's file rules", () => {
 
   it("saves pasted images through save_asset", async () => {
     const { saveAsset } = await import("./fs");
-    await saveAsset("/notes/a.md", [1, 2], "png");
-    expect(invokeMock).toHaveBeenCalledWith("save_asset", { filePath: "/notes/a.md", bytes: [1, 2], ext: "png" });
+    await saveAsset("/notes/a.md", new Uint8Array([1, 2]), "png");
+    expect(invokeMock).toHaveBeenCalledWith("save_asset", {
+      filePath: "/notes/a.md",
+      data: "AQI=",
+      ext: "png",
+    });
   });
 });
 

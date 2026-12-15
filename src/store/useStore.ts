@@ -1437,7 +1437,23 @@ export const useStore = create<State>((set, get) => ({
     if (changedNotes.length > 0) {
       set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, changedNotes) }));
     }
-    await get().refreshDirs(dirsToRescan(shown));
+    // A content edit to a note already in the tree does not change the tree:
+    // skip rescanning its folder (which for a root note rescans the whole Place).
+    const known = new Set(get().notes.map((note) => note.path));
+    const toScan: string[] = [];
+    for (const path of shown) {
+      if (/\.(md|markdown)$/i.test(path) && known.has(path)) {
+        let exists = false;
+        try {
+          exists = await fs.pathExists(path);
+        } catch {
+          exists = false;
+        }
+        if (exists) continue;
+      }
+      toScan.push(path);
+    }
+    if (toScan.length > 0) await get().refreshDirs(dirsToRescan(toScan));
     const notices: Record<string, ChangeNotice> = {};
     // Notes edited back to the text they had before any unreviewed edit.
     const cleared = new Set<string>();

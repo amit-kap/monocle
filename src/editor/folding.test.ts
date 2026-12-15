@@ -41,6 +41,12 @@ function keyOf(editor: TestEditor, prefix: string): string {
 beforeEach(() => localStorage.clear());
 
 describe("folding", () => {
+  it("caches foldables per document across selection transactions", () => {
+    const editor = makeTestEditor(NOTE);
+    const first = computeFoldables(editor.state.doc);
+    expect(computeFoldables(editor.state.doc)).toBe(first);
+  });
+
   it("shows a toggle only on blocks that have content under them", () => {
     const editor = makeTestEditor(NOTE);
     const toggles = editor.view.dom.querySelectorAll(".fold-toggle");

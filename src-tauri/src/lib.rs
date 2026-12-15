@@ -200,13 +200,52 @@ fn create_dir(path: String) -> Result<(), String> {
 
 /// Save a pasted or dropped image into an `assets` folder beside the note and
 /// return its path relative to the note.
+/// Decode standard base64 from the IPC payload without a JSON number array for
+/// every byte of a pasted image.
+fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
+    fn value(byte: u8) -> Option<u8> {
+        match byte {
+            b'A'..=b'Z' => Some(byte - b'A'),
+            b'a'..=b'z' => Some(byte - b'a' + 26),
+            b'0'..=b'9' => Some(byte - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let mut out = Vec::new();
+    let mut buffer: u32 = 0;
+    let mut bits = 0;
+    for byte in input.bytes() {
+        if byte.is_ascii_whitespace() {
+            continue;
+        }
+        if byte == b'=' {
+            break;
+        }
+        let value = value(byte).ok_or("invalid base64 image data")?;
+        buffer = (buffer << 6) | value as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buffer >> bits) as u8);
+            buffer &= (1 << bits) - 1;
+        }
+    }
+    if bits >= 6 {
+        return Err("invalid base64 image data".into());
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 fn save_asset(
     file_path: String,
-    bytes: Vec<u8>,
+    data: String,
     ext: String,
     writes: tauri::State<SelfWrites>,
 ) -> Result<String, String> {
+    let bytes = decode_base64(&data)?;
     let (relative, full) = store_asset(Path::new(&file_path), &bytes, &ext)?;
     note_self_write(&writes, &full.to_string_lossy());
     Ok(relative)
@@ -337,7 +376,7 @@ fn place_root<'a>(roots: &'a [String], path: &Path) -> Option<&'a Path> {
 /// the window.
 #[tauri::command]
 async fn scan_tree(root: String, show_hidden: bool) -> Result<Vec<tree::Node>, String> {
-    tree::scan(&root, show_hidden)
+    off_thread(move || tree::scan(&root, show_hidden)).await
 }
 
 /// Watch every Place and emit `fs-change` with the changed paths once things
@@ -658,6 +697,13 @@ mod tests {
             wait_for_flush(Some(start), start + Duration::from_millis(2000)),
             Duration::ZERO
         );
+    }
+
+    #[test]
+    fn decodes_base64_image_bytes() {
+        assert_eq!(decode_base64("AQID").unwrap(), vec![1, 2, 3]);
+        assert_eq!(decode_base64("AQI=").unwrap(), vec![1, 2]);
+        assert!(decode_base64("not!base64").is_err());
     }
 
     #[test]
