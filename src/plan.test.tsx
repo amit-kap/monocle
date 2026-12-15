@@ -1876,6 +1876,46 @@ describe("window chrome", () => {
     expect(conf).toContain('"core:window:allow-destroy"');
   });
 
+  it("limits file and image scopes to picked Places and sets a CSP", async () => {
+    const conf = JSON.parse(
+      Object.values(
+        import.meta.glob("../src-tauri/tauri.conf.json", {
+          query: "?raw",
+          import: "default",
+          eager: true,
+        }) as Record<string, string>,
+      )[0],
+    );
+    expect(conf.app.security.csp).toContain("default-src 'self'");
+    expect(conf.app.security.csp).toContain("asset:");
+    expect(conf.app.security.csp).toContain("http://ipc.localhost");
+    expect(conf.app.security.assetProtocol.scope).toEqual([]);
+    const cap = JSON.parse(
+      Object.values(
+        import.meta.glob("../src-tauri/capabilities/default.json", {
+          query: "?raw",
+          import: "default",
+          eager: true,
+        }) as Record<string, string>,
+      )[0],
+    );
+    const perms = JSON.stringify(cap.permissions);
+    expect(perms).not.toContain("fs:allow-write-text-file");
+    expect(perms).not.toContain("fs:allow-mkdir");
+    expect(perms).not.toContain("fs:allow-remove");
+    expect(perms).not.toContain("fs:scope");
+    expect(perms).not.toContain("**");
+    await boot();
+    await tick(30);
+    expect(
+      invoke.mock.calls.some(
+        ([cmd, args]) =>
+          cmd === "set_places" &&
+          Array.isArray((args as { places?: string[] })?.places),
+      ),
+    ).toBe(true);
+  });
+
   it("reserves the traffic lights' room in a div of its own", async () => {
     await boot();
     const slot = q("[data-traffic-lights]") as HTMLElement;

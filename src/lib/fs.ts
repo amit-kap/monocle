@@ -255,6 +255,11 @@ export function startWatch(roots: string[]): Promise<void> {
   return invoke("start_watch", { roots });
 }
 
+/** Open the runtime file and image scopes for the picked Places. */
+export function setPlaces(places: string[]): Promise<void> {
+  return invoke("set_places", { places });
+}
+
 /** What git knows about a note, or null when it is not in a repository. */
 export async function gitNote(path: string): Promise<GitNote | null> {
   const found = await invoke<Omit<GitNote, "path"> | null>("git_note", { path });

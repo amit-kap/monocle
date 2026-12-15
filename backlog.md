@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T86** `chore` **Narrow file access or record why**
-
-  (from audit) The fs scope allows `**` with write, remove and mkdir the code never uses, the asset scope is `$HOME/**` and `/Volumes/**`, and `csp` is null. Rule 7 and decision 14.
-
-  Done when: unused write, remove and mkdir permissions are gone, file and image access is limited to the picked Places at runtime, and a CSP is set (Amit, 2026-12-13).
-
 - **T87** `chore` **Remove dead code and CSS**
 
   (from audit) Unused: the `AppearanceMenu` popover and about 150 lines of its CSS, a duplicate `.modal-backdrop`, `.footnote-def.is-target`, `ancestorDirs`, `isInside`, `stopWatch` and `stop_watch`, `forceExpand`, `filterTree`, `getImageBaseDir`, TopBar's `trailing` prop and duplicate import.

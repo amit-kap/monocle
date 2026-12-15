@@ -664,6 +664,14 @@ async function startWatching(roots: string[]): Promise<void> {
   }
 }
 
+async function allowPlaces(places: string[]): Promise<void> {
+  try {
+    await fs.setPlaces(places);
+  } catch {
+    // Not running under Tauri: the preview mock has no native scope.
+  }
+}
+
 /**
  * What opens to show `path`: every folder from its Place down, and the Place
  * itself if it was folded shut. Remembered for the next launch.
@@ -833,6 +841,7 @@ export const useStore = create<State>((set, get) => ({
     const saved = readList(PLACES_KEY);
     const places = saved ?? (legacy ? [legacy] : home ? [home] : []);
     storeList(PLACES_KEY, places);
+    await allowPlaces(places);
     set({
       home,
       places,
@@ -882,6 +891,7 @@ export const useStore = create<State>((set, get) => ({
       const next = [...places, path];
       storeList(PLACES_KEY, next);
       set({ places: next });
+      await allowPlaces(next);
       try {
         const children = await fs.readTree(path, get().showHidden);
         set((state) => {
@@ -915,6 +925,7 @@ export const useStore = create<State>((set, get) => ({
     storeList(COLLAPSED_KEY, collapsedPlaces);
     const tree = state.tree.filter((n) => n.path !== path);
     const lost = (p: string | null) => isWithin(p, path) && !placeOf(places, p);
+    void allowPlaces(places);
     set({
       places,
       collapsedPlaces,
@@ -1278,6 +1289,7 @@ export const useStore = create<State>((set, get) => ({
       const places = state.places.map((p) => rebase(p, path, to)!);
       if (places.some((p, i) => p !== state.places[i])) {
         storeList(PLACES_KEY, places);
+        void allowPlaces(places);
         void startWatching(places);
       }
       set({

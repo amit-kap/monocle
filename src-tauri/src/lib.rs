@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use notify::event::{CreateKind, RemoveKind};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tauri::{Emitter, Manager, RunEvent};
+use tauri_plugin_fs::FsExt;
 
 /// How long after our own write a file event is taken to be that write.
 const SELF_WRITE_WINDOW: Duration = Duration::from_millis(1500);
@@ -379,6 +380,28 @@ async fn scan_tree(root: String, show_hidden: bool) -> Result<Vec<tree::Node>, S
     off_thread(move || tree::scan(&root, show_hidden)).await
 }
 
+/// Let the fs plugin and the asset protocol reach the Places the user picked.
+/// The capabilities and config start with no file scope; paths are opened only
+/// as Places are added (and remain for the session if a Place is removed).
+#[tauri::command]
+fn set_places(app: tauri::AppHandle, places: Vec<String>) -> Result<(), String> {
+    let fs_scope = app.fs_scope();
+    let asset_scope = app.asset_protocol_scope();
+    for place in places {
+        if place.is_empty() {
+            continue;
+        }
+        let path = Path::new(&place);
+        fs_scope
+            .allow_directory(path, true)
+            .map_err(|e| e.to_string())?;
+        asset_scope
+            .allow_directory(path, true)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Watch every Place and emit `fs-change` with the changed paths once things
 /// go quiet. Replaces any earlier watch. A Place that can't be watched (moved,
 /// or on a drive that is gone) is skipped; the others still are.
@@ -571,6 +594,7 @@ pub fn run() {
             start_watch,
             stop_watch,
             scan_tree,
+            set_places,
             git_note,
             git_in_repo,
             git_dirty,
