@@ -64,6 +64,7 @@
 - **T75** `ux` Editor menus and handles are mouse-only: the block handle, block/table/Turn-into menus are keyboard reachable with focus, arrows, Enter and Escape, and the code language label shows for the caret.
 - **T76** `ux` Errors and warnings are not announced: the error toast is an alert with an accessible name, the git warning is focusable, and hunk buttons name their line.
 - **T77** `bug` Copy menu flashes wrong and copies stale path: the flash timer resets on each copy and Copy path computes the reference for the note open at click time.
+- **T78** `ux` Folder rename selects part of the name: folder rename now selects the whole name, while notes still select their name without the extension.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

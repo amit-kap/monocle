@@ -74,10 +74,12 @@ function focusUnlessControl(event: ReactMouseEvent<HTMLDivElement>) {
 
 function RenameInput({
   initial,
+  selectAll,
   onCommit,
   onCancel,
 }: {
   initial: string;
+  selectAll?: boolean;
   onCommit: (name: string) => void;
   onCancel: () => void;
 }) {
@@ -88,10 +90,15 @@ function RenameInput({
     const el = ref.current;
     if (!el) return;
     el.focus();
-    // Select the name, not the extension.
+    // A note selects its name, not the extension; a folder has no extension,
+    // so a dotted folder name like notes.v2 is selected whole.
+    if (selectAll) {
+      el.select();
+      return;
+    }
     const dot = initial.lastIndexOf(".");
     el.setSelectionRange(0, dot > 0 ? dot : initial.length);
-  }, [initial]);
+  }, [initial, selectAll]);
 
   function finish(commit: boolean, value: string) {
     if (done.current) return;
@@ -267,6 +274,7 @@ function Row({
       {renaming ? (
         <RenameInput
           initial={innerName}
+          selectAll={isDir}
           onCommit={(name) => handlers.onRename(target, name)}
           onCancel={handlers.onCancelRename}
         />

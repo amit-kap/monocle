@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T78** `ux` **Folder rename selects part of the name**
-
-  (from audit) The rename input selects up to the last dot for folders too, so `notes.v2` selects only `notes`.
-
-  Done when: folder rename selects the whole name.
-
 - **T79** `ux` **Folder page order differs from the sidebar**
 
   (from audit) `FolderPage` sorts with `localeCompare` while the tree uses Rust's lowercase code-point order, so accented names order differently.

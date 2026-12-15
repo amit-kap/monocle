@@ -888,6 +888,25 @@ describe("G2 root and tree", () => {
     expect(q("[data-breadcrumb]")!.textContent).toBe("me/Projects/");
   });
 
+  it("renaming a folder selects the whole name, even with dots in it", async () => {
+    await boot();
+    const folder = { name: "notes.v2", path: `${ROOT}/notes.v2`, kind: "dir" as const, children: [] };
+    act(() => {
+      useStore.setState({ tree: [...useStore.getState().tree, folder] });
+    });
+    await tick();
+    const folderRow = row(folder.path)!;
+    act(() => {
+      folderRow.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    click(qa("[role='menuitem']").find((item) => item.textContent === "Rename")!);
+    await tick();
+    const input = q<HTMLInputElement>("input[aria-label='Name']")!;
+    expect(input.value).toBe("notes.v2");
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe("notes.v2".length);
+  });
+
   it("a failed title rename resets the title to the file name", async () => {
     const fs = await import("./lib/fs");
     vi.mocked(fs.renameNoteFile).mockRejectedValueOnce(new Error("disk is full"));
