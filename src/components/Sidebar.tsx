@@ -501,6 +501,19 @@ export function Sidebar() {
     const focused = rows.find((row) => row.key === from);
     const node = focused ? nodeAt(focused.path, focused.place) : null;
 
+    // The context-menu key (or Shift+F10) opens the row's menu.
+    if (
+      (event.key === "ContextMenu" || event.key === "F10") &&
+      node &&
+      focused
+    ) {
+      event.preventDefault();
+      const row = target.closest<HTMLElement>("[data-row-key]");
+      const box = row?.getBoundingClientRect();
+      setRowMenu({ node, x: (box?.left ?? 0) + 24, y: (box?.bottom ?? 0) + 2 });
+      return;
+    }
+
     // F2 renames the selected row; ⌘⌫ moves it to the Trash. A Place header
     // is neither renamed nor trashed from here.
     if ((event.key === "F2" || event.key === "Backspace") && node?.place) return;

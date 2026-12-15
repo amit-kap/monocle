@@ -27,12 +27,59 @@ export function ContextMenu({
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    const menu = ref.current;
+    const previous =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const items = (): HTMLElement[] =>
+      Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+
     function onDown(event: MouseEvent) {
-      if (!ref.current?.contains(event.target as Node)) onClose();
+      if (!menu?.contains(event.target as Node)) onClose();
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        onClose();
+        return;
+      }
+      const buttons = items();
+      if (buttons.length === 0) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const current = buttons.indexOf(document.activeElement as HTMLElement);
+        const next =
+          event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? buttons.length - 1
+              : event.key === "ArrowDown"
+                ? (current + 1) % buttons.length
+                : (current - 1 + buttons.length) % buttons.length;
+        buttons[next]?.focus();
+        return;
+      }
+      if (event.key === "Enter" || event.key === " ") {
+        const active = document.activeElement as HTMLElement | null;
+        if (active?.getAttribute("role") === "menuitem") {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          active.click();
+        }
+        return;
+      }
+      if (event.key === "Tab") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const current = buttons.indexOf(document.activeElement as HTMLElement);
+        const next = event.shiftKey
+          ? (current - 1 + buttons.length) % buttons.length
+          : (current + 1) % buttons.length;
+        buttons[next]?.focus();
+      }
     }
+    items()[0]?.focus();
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("blur", onClose);
@@ -40,6 +87,14 @@ export function ContextMenu({
       window.removeEventListener("mousedown", onDown, true);
       window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("blur", onClose);
+      if (
+        previous?.isConnected &&
+        (!document.activeElement ||
+          document.activeElement === document.body ||
+          Boolean(menu?.contains(document.activeElement)))
+      ) {
+        previous.focus();
+      }
     };
   }, [onClose]);
 
@@ -63,6 +118,7 @@ export function ContextMenu({
             key={item.label}
             type="button"
             role="menuitem"
+            tabIndex={-1}
             className="block-menu-item"
             style={item.danger ? { color: "var(--danger)" } : undefined}
             onClick={() => {

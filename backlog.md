@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T74** `ux` **Sidebar tree and row menu need keyboard**
-
-  (from audit) The More button is tabbable while invisible, Enter on it opens the row, the context menu takes no focus or arrow keys, and there is no key to open a row menu. Rows have no tree roles or `aria-expanded`.
-
-  Done when: a keyboard user opens a row menu, arrows to an item and presses Enter; VoiceOver reads a tree.
-
 - **T75** `ux` **Editor menus and handles are mouse-only**
 
   (from audit) The block handle has only `onMouseDown`; the block, table and selection Turn into menus have no Escape, arrow keys or focus; the code language label shows only on hover.

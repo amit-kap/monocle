@@ -601,6 +601,67 @@ describe("G2 root and tree", () => {
     expect(useStore.getState().expanded.has(`${ROOT}/docs`)).toBe(true);
   });
 
+  it("exposes a tree and a row menu usable from the keyboard", async () => {
+    await boot();
+    await openClaude();
+    expect(q('[role="tree"]')).not.toBeNull();
+    const placeRow = row(ROOT)!;
+    expect(placeRow.getAttribute("role")).toBe("treeitem");
+    expect(placeRow.getAttribute("aria-expanded")).toBe("true");
+    const docsRow = row(`${ROOT}/docs`)!;
+    expect(docsRow.getAttribute("role")).toBe("treeitem");
+    expect(docsRow.getAttribute("aria-expanded")).toBe("false");
+    const readmeDots = row(`${ROOT}/README.md`)!.querySelector<HTMLButtonElement>(
+      "button[aria-label='More actions']",
+    )!;
+    expect(readmeDots.tabIndex).toBe(-1);
+
+    const readmeRow = row(`${ROOT}/README.md`)! as HTMLElement;
+    act(() => {
+      readmeRow.focus();
+      readmeRow.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "F10",
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    await tick();
+    expect(q('[role="menu"]')).not.toBeNull();
+    const items = qa<HTMLElement>('[role="menuitem"]');
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Add to favorites",
+      "Rename",
+      "Copy path for agent",
+      "Move to Trash",
+    ]);
+    expect(document.activeElement).toBe(items[0]);
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(document.activeElement).toBe(items[1]);
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(document.activeElement).toBe(items[0]);
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+    });
+    await tick();
+    expect(useStore.getState().favorites).toEqual([
+      { path: `${ROOT}/README.md`, kind: "note" },
+    ]);
+    expect(q('[role="menu"]')).toBeNull();
+  });
+
   it("the dots button opens Add to favorites, Rename, Copy path for agent, Move to Trash on a file", async () => {
     await boot();
     click(row(`${ROOT}/README.md`)!.querySelector("button[aria-label='More actions']"));

@@ -135,6 +135,8 @@ function DotsButton({
       type="button"
       title="More"
       aria-label="More actions"
+      aria-haspopup="menu"
+      tabIndex={visible ? 0 : -1}
       onClick={(event) => {
         event.stopPropagation();
         const box = event.currentTarget.getBoundingClientRect();
@@ -203,6 +205,10 @@ function Row({
       data-kind={node.kind}
       data-active={selected}
       data-dim={dim || undefined}
+      role="treeitem"
+      aria-level={depth + 1}
+      aria-selected={selected}
+      aria-expanded={isDir ? open : undefined}
       tabIndex={focused ? 0 : -1}
       onMouseDown={focusUnlessControl}
       onFocus={() => handlers.onFocusRow(identity)}
@@ -291,7 +297,7 @@ function Row({
         />
       )}
       {!renaming && (
-        <DotsButton node={node} visible={selected} onMenu={handlers.onMenu} />
+        <DotsButton node={node} visible={selected || focused} onMenu={handlers.onMenu} />
       )}
     </div>
   );
@@ -305,6 +311,7 @@ function PlaceRow({
   node,
   rowPlace,
   identity,
+  depth,
   open,
   selected,
   focused,
@@ -314,6 +321,7 @@ function PlaceRow({
   node: TreeNode;
   rowPlace: string;
   identity: string;
+  depth: number;
   open: boolean;
   selected: boolean;
   focused: boolean;
@@ -333,6 +341,10 @@ function PlaceRow({
       data-kind="dir"
       data-place
       data-active={selected}
+      role="treeitem"
+      aria-level={depth + 1}
+      aria-selected={selected}
+      aria-expanded={open}
       tabIndex={focused ? 0 : -1}
       onMouseDown={focusUnlessControl}
       onFocus={() => handlers.onFocusRow(identity)}
@@ -399,7 +411,7 @@ function PlaceRow({
           <PlusIcon className="size-3.5" />
         </button>
       )}
-      <DotsButton node={node} visible={selected} onMenu={handlers.onMenu} />
+      <DotsButton node={node} visible={selected || focused} onMenu={handlers.onMenu} />
     </div>
   );
 }
@@ -411,7 +423,11 @@ export function FileTree({
   ...handlers
 }: { nodes: TreeNode[]; depth?: number; place?: string | null } & Handlers) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <div
+      role={depth === 0 ? "tree" : "group"}
+      aria-label={depth === 0 ? "Places" : undefined}
+      className="flex flex-col gap-0.5"
+    >
       {nodes.map((node) => {
         const rowPlace = place ?? node.path;
         const identity = makeRowKey(rowPlace, node.path);
@@ -435,6 +451,7 @@ export function FileTree({
                   node={node}
                   rowPlace={rowPlace}
                   identity={identity}
+                  depth={depth}
                   open={open}
                   selected={selected}
                   focused={focused}
