@@ -12,8 +12,10 @@ pub const MENU_EVENT: &str = "menu";
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let pkg = app.package_info();
     let config = app.config();
-    // "Monocle 0.8 (build N)": MAJOR.MINOR from package.json, N from build.rs.
-    let version = format!("{}.{}", pkg.version.major, pkg.version.minor);
+    // "Monocle 1.1 (build N)": MAJOR.MINOR from package.json, N from build.rs.
+    let version = option_env!("MONOCLE_VERSION")
+        .map(|v| v.split('.').take(2).collect::<Vec<_>>().join("."))
+        .unwrap_or_else(|| format!("{}.{}", pkg.version.major, pkg.version.minor));
     let about = AboutMetadata {
         name: Some(pkg.name.clone()),
         version: Some(version),

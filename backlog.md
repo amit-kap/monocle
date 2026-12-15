@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T88** `chore` **Align the PRD with the code**
-
-  (from audit) The PRD says arrows open notes, a refresh button exists, every row shows tokens, the sidebar is 180–480 px, autosave is 800 ms and About reads 1.0. The code does none of these (`AUTOSAVE_DELAY` is 1000, width is 200–440, version is 1.1).
-
-  Done when: the PRD and decisions match the code as Amit chose (2026-12-13): arrows move and Enter opens, Enter on a folder opens its page, no refresh button, tokens only in search results, sidebar 200–440 px, autosave 1000 ms, and About shows the `package.json` version.
-
 - **T89** `chore` **Add tests for untested risky logic**
 
   (from audit) No tests cover EditorPane sync and reloads, SourcePane, SelectionToolbar, TableControls, BlockHandles, `turnIntoBlock` edge cases, renames with odd names, `settleEdits` while saving, large diffs, or Rust watcher, symlink and multi-remote cases.

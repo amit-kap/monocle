@@ -14,6 +14,19 @@ fn main() {
     if let Some(count) = count {
         println!("cargo:rustc-env=MONOCLE_BUILD={count}");
     }
+    // The app's version comes from package.json, so the native About box
+    // matches Settings instead of reading Cargo.toml's copy.
+    if let Ok(package) = std::fs::read_to_string("../package.json") {
+        if let Some(version) = package.lines().find_map(|line| {
+            let line = line.trim();
+            line.strip_prefix("\"version\":")
+                .map(|rest| rest.trim().trim_matches(',').trim_matches('"').to_string())
+                .filter(|v| !v.is_empty())
+        }) {
+            println!("cargo:rustc-env=MONOCLE_VERSION={version}");
+        }
+    }
+    println!("cargo:rerun-if-changed=../package.json");
     println!("cargo:rerun-if-changed=../.git/HEAD");
     println!("cargo:rerun-if-changed=../.git/refs/heads");
     tauri_build::build()
