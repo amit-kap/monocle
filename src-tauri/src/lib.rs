@@ -42,19 +42,141 @@ fn write_file_atomic(
     contents: String,
     writes: tauri::State<SelfWrites>,
 ) -> Result<(), String> {
-    atomic_write(Path::new(&path), &contents, || note_self_write(&writes, &path))
+    let original = Path::new(&path);
+    let real = write_target(original);
+    atomic_write(original, &contents, || {
+        note_self_write(&writes, &path);
+        if real != original {
+            note_self_write(&writes, &real.to_string_lossy());
+        }
+    })
+}
+
+/// Where a save really goes: a symlinked note writes through to its target,
+/// leaving the link itself in place.
+fn write_target(target: &Path) -> std::path::PathBuf {
+    if let Ok(meta) = fs::symlink_metadata(target) {
+        if meta.file_type().is_symlink() {
+            if let Ok(real) = fs::canonicalize(target) {
+                return real;
+            }
+            if let Ok(link) = fs::read_link(target) {
+                return if link.is_absolute() {
+                    link
+                } else {
+                    target.parent().unwrap_or(Path::new(".")).join(link)
+                };
+            }
+        }
+    }
+    target.to_path_buf()
+}
+
+#[cfg(target_os = "macos")]
+fn copy_xattrs(from: &Path, to: &Path) -> Result<(), String> {
+    use std::ffi::{c_char, c_int, c_void, CString};
+    use std::os::unix::ffi::OsStrExt;
+    extern "C" {
+        fn listxattr(path: *const c_char, namebuf: *mut c_char, size: usize, options: c_int) -> isize;
+        fn getxattr(
+            path: *const c_char,
+            name: *const c_char,
+            value: *mut c_void,
+            size: usize,
+            position: u32,
+            options: c_int,
+        ) -> isize;
+        fn setxattr(
+            path: *const c_char,
+            name: *const c_char,
+            value: *const c_void,
+            size: usize,
+            position: u32,
+            options: c_int,
+        ) -> c_int;
+    }
+    let cpath = |p: &Path| CString::new(p.as_os_str().as_bytes()).map_err(|e| e.to_string());
+    let from_c = cpath(from)?;
+    let to_c = cpath(to)?;
+    let needed = unsafe { listxattr(from_c.as_ptr(), std::ptr::null_mut(), 0, 0) };
+    if needed <= 0 {
+        return Ok(());
+    }
+    let mut names = vec![0u8; needed as usize];
+    let got = unsafe {
+        listxattr(
+            from_c.as_ptr(),
+            names.as_mut_ptr().cast::<c_char>(),
+            names.len(),
+            0,
+        )
+    };
+    if got <= 0 {
+        return Ok(());
+    }
+    for raw in names[..got as usize].split(|b| *b == 0).filter(|n| !n.is_empty()) {
+        let Ok(name) = CString::new(raw) else { continue };
+        let size = unsafe {
+            getxattr(from_c.as_ptr(), name.as_ptr(), std::ptr::null_mut(), 0, 0, 0)
+        };
+        if size < 0 {
+            continue;
+        }
+        let mut value = vec![0u8; size as usize];
+        let read = unsafe {
+            getxattr(
+                from_c.as_ptr(),
+                name.as_ptr(),
+                value.as_mut_ptr().cast::<c_void>(),
+                value.len(),
+                0,
+                0,
+            )
+        };
+        if read < 0 {
+            continue;
+        }
+        let ok = unsafe {
+            setxattr(
+                to_c.as_ptr(),
+                name.as_ptr(),
+                value.as_ptr().cast::<c_void>(),
+                read as usize,
+                0,
+                0,
+            )
+        };
+        if ok != 0 {
+            return Err(format!("Couldn't copy extended attribute {}", name.to_string_lossy()));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn copy_xattrs(_from: &Path, _to: &Path) -> Result<(), String> {
+    Ok(())
 }
 
 /// Write beside the target and rename over it. `before_rename` runs once the
 /// temporary file is written, so the caller can mark the write as its own
-/// before the watcher sees the rename.
+/// before the watcher sees the rename. A symlinked note writes through to its
+/// target, keeping the target's permissions and extended attributes (Finder
+/// tags), so the link stays a link.
 fn atomic_write(target: &Path, contents: &str, before_rename: impl FnOnce()) -> Result<(), String> {
+    let target = write_target(target);
+    let target = target.as_path();
     let name = target
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or("invalid path")?;
     let tmp = target.with_file_name(format!(".{name}.tmp-brief"));
+    let old = fs::metadata(target).ok();
     fs::write(&tmp, contents).map_err(|e| e.to_string())?;
+    if let Some(meta) = &old {
+        fs::set_permissions(&tmp, meta.permissions()).map_err(|e| e.to_string())?;
+        copy_xattrs(target, &tmp)?;
+    }
     before_rename();
     fs::rename(&tmp, target).map_err(|e| {
         let _ = fs::remove_file(&tmp);
@@ -552,6 +674,37 @@ mod tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
             .collect();
         assert_eq!(leftovers, vec!["a.md"]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn writing_through_a_link_keeps_the_link_permissions_and_tags() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let dir = scratch("link-write");
+        let target = dir.join("AGENTS.md");
+        fs::write(&target, "old\n").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o640)).unwrap();
+        let tag = std::process::Command::new("/usr/bin/xattr")
+            .args(["-w", "com.example.monocle", "keep me"])
+            .arg(&target)
+            .status()
+            .unwrap();
+        assert!(tag.success());
+
+        let link = dir.join("CLAUDE.md");
+        symlink(&target, &link).unwrap();
+        let mut marked = false;
+        atomic_write(&link, "new text\n", || marked = true).unwrap();
+        assert!(marked);
+        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(fs::read_to_string(&target).unwrap(), "new text\n");
+        assert_eq!(fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o640);
+        let xattr = std::process::Command::new("/usr/bin/xattr")
+            .args(["-p", "com.example.monocle"])
+            .arg(&target)
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&xattr.stdout), "keep me\n");
         fs::remove_dir_all(&dir).unwrap();
     }
 

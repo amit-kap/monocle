@@ -23,7 +23,7 @@ What the app does now (1.0.0).
 **Files and tree**
 - Sidebar is one tree of Places. Each Place is a top-level header row with a chevron, a plus for a new note, and a menu: New file here, New folder here, Reveal in Finder, Move up/down, Remove from sidebar (never touches files).
 - The tree lists every folder, empty ones included, but only `.md`/`.markdown` files. Folders with no note at any depth are dimmed.
-- Agent folders (`.claude`, `.codex`, `.cursor`, `.github`, …) show with hidden files off. Other dot-folders need "Show hidden files" in Settings. Dependency, cache, build and macOS package folders are always skipped.
+- Agent folders (`.claude`, `.codex`, `.cursor`, `.github`, …) show with hidden files off. Other dot-folders need "Show hidden files" in Settings. Dependency, cache, build and macOS package folders are always skipped. A symlink to a markdown note (like `CLAUDE.md -> AGENTS.md`) is listed in the tree; folder links stay skipped. Saving a linked note writes through to its target, keeping the link, its permissions and its Finder tags.
 - Nested Places are allowed. A Place that can't be read shows "Not found". The first launch starts with Home.
 - Sidebar resizes by dragging its edge (180–480 px, persisted, double-click resets) and has a refresh button. Search with `⌘P`: empty, it lists the starred notes, then the ones opened lately (most recent first, up to 10, never the open note); typed, it lists matches. Every note row carries its token estimate at the right.
 - Keyboard: arrows move through the tree and open the note they land on, ←/→ fold and unfold, Enter or Space opens or folds. `⌘P` results walk with ↑/↓ inside the box; Enter opens and hands the caret to the editor.

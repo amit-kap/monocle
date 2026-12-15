@@ -44,6 +44,7 @@
 - **T55** `bug` Watcher ignores Places under Library or build: the watcher now strips the Place root before checking skipped folders, so an iCloud Drive or build-folder Place reports edits.
 - **T56** `bug` Watcher misses dotted folders and bursts: a removed folder like `v1.0` is reported, and the watcher flushes at most one second after the first pending event.
 - **T57** `bug` Adding a Place mid-scan strands the sidebar: a refresh whose Place set changes rescans the new set instead of returning with loading stuck.
+- **T58** `bug` Linked notes are hidden; save breaks links: linked markdown files are listed while folder links stay skipped, and saves write through to the target keeping the link, permissions and Finder tags.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

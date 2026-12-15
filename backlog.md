@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T58** `bug` **Linked notes are hidden; save breaks links**
-
-  (from audit) `tree.rs` skips every symlink, so `CLAUDE.md -> AGENTS.md` is missing from the tree. Opened from Finder and saved, the atomic write replaces the link with a file and resets permissions and Finder tags.
-
-  Done when: symlinked notes are listed in the tree while folder links stay skipped (Amit, 2026-12-13), saving writes through to the target keeping permissions, and tests cover both.
-
 - **T59** `bug` **Case-only rename fails**
 
   (from audit) Renaming `foo.md` to `Foo` gives `Foo 2.md`, and `notes` to `Notes` throws "already exists", because APFS reports the same file as existing.

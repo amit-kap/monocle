@@ -130,13 +130,21 @@ pub fn scan(dir: &str, show_hidden: bool) -> Result<Vec<Node>, String> {
     let mut nodes = Vec::new();
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        // Symlinks are skipped: they can loop, and the target shows where it lives.
         let Ok(kind) = entry.file_type() else { continue };
-        if kind.is_symlink() {
-            continue;
-        }
         let path = join(dir, &name);
-        if kind.is_dir() {
+        // Folder links stay skipped (they can loop); a link to a markdown file
+        // is a real note in this folder and is listed like any other file.
+        let (is_dir, is_file, size) = if kind.is_symlink() {
+            match fs::metadata(&path) {
+                Ok(meta) if meta.is_file() && is_markdown(&name) => {
+                    (false, true, Some(meta.len()))
+                }
+                _ => continue,
+            }
+        } else {
+            (kind.is_dir(), kind.is_file(), entry.metadata().ok().map(|m| m.len()))
+        };
+        if is_dir {
             if skip_dir(&name, show_hidden) {
                 continue;
             }
@@ -154,11 +162,10 @@ pub fn scan(dir: &str, show_hidden: bool) -> Result<Vec<Node>, String> {
                 has_notes: Some(has_notes),
                 repo,
             });
-        } else if kind.is_file() && is_markdown(&name) {
+        } else if is_file && is_markdown(&name) {
             if name.starts_with('.') && !show_hidden {
                 continue;
             }
-            let size = entry.metadata().ok().map(|m| m.len());
             nodes.push(Node {
                 name,
                 path,
@@ -230,6 +237,26 @@ mod tests {
             names(&scan(root, true).unwrap()),
             vec![".hidden.md", ".claude", ".secret"]
         );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn lists_linked_notes_but_stays_out_of_folder_links() {
+        use std::os::unix::fs::symlink;
+        let dir = scratch("links");
+        fs::write(dir.join("AGENTS.md"), "rules\n").unwrap();
+        symlink(dir.join("AGENTS.md"), dir.join("CLAUDE.md")).unwrap();
+        fs::write(dir.join("photo.png"), "x").unwrap();
+        symlink(dir.join("photo.png"), dir.join("picture.md")).unwrap();
+        fs::create_dir(dir.join("real")).unwrap();
+        fs::write(dir.join("real/inside.md"), "x").unwrap();
+        symlink(dir.join("real"), dir.join("loop")).unwrap();
+
+        let nodes = scan(dir.to_str().unwrap(), false).unwrap();
+        assert_eq!(names(&nodes), vec!["AGENTS.md", "CLAUDE.md", "picture.md", "real"]);
+        assert_eq!(nodes[1].path, dir.join("CLAUDE.md").to_string_lossy());
+        assert_eq!(nodes[1].size, Some(6));
+        assert!(nodes.iter().all(|n| n.name != "loop"));
         fs::remove_dir_all(&dir).unwrap();
     }
 
