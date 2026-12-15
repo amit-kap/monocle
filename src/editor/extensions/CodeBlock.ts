@@ -1,5 +1,7 @@
 import { common, createLowlight } from "lowlight";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
+import type { MarkdownSerializerState } from "prosemirror-markdown";
+import type { Node as PMNode } from "@tiptap/pm/model";
 
 // Only the common grammars: a markdown editor highlighting every language
 // would add megabytes to the bundle for little practical gain. Token colours
@@ -17,4 +19,25 @@ export const lowlight = createLowlight(common);
 // tags the picker offers.
 export const CodeBlock = CodeBlockLowlight.extend({
   name: "codeBlock",
+
+  // tiptap-markdown's default fence is always three backticks, so a block
+  // holding a ``` fence (a markdown example) would close at that inner fence
+  // on the next open. Make the fence longer than any backtick run it wraps.
+  addStorage() {
+    return {
+      markdown: {
+        serialize(state: MarkdownSerializerState, node: PMNode) {
+          const content = node.textContent;
+          const runs = content.match(/`+/g) ?? [];
+          const longest = runs.reduce((max, run) => Math.max(max, run.length), 0);
+          const fence = "`".repeat(Math.max(3, longest + 1));
+          state.write(fence + (node.attrs.language || "") + "\n");
+          state.text(content, false);
+          state.ensureNewLine();
+          state.write(fence);
+          state.closeBlock(node);
+        },
+      },
+    };
+  },
 }).configure({ lowlight });

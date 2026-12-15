@@ -112,6 +112,13 @@ const FIXTURES: Array<{ name: string; input: string; expected: string }> = [
     input: "```md\n# not a heading\n```\n",
     expected: "```md\n# not a heading\n```",
   },
+  {
+    // A fence around a ``` example needs four ticks; three would close at the
+    // example's own fence on the next open.
+    name: "code block holding a fenced block",
+    input: "````md\n```js\nconst x = 1;\n```\n````\n",
+    expected: "````md\n```js\nconst x = 1;\n```\n````",
+  },
 
   // Links
   {

@@ -11,6 +11,7 @@
 - **T22** `bug` List item starting with a block breaks: list items now accept a heading, code fence, quote, table, rule or raw HTML as their first block and keep the item and its markers after an edit.
 - **T23** `bug` Image-only table cell is erased on edit: table cells now render inline atoms even when they have no text, so image-only and footnote-ref-only cells survive an edit to a neighbour.
 - **T24** `bug` Header row menu destroys the table: Insert above and Delete row are now disabled on the header row, so the table keeps its header delimiter.
+- **T25** `bug` Duplicating a fence with backticks corrupts it: a code block now writes a fence longer than any backtick run inside it, with a fixture.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

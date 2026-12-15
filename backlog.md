@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T25** `bug` **Duplicating a fence with backticks corrupts it**
-
-  (from audit) The code block serialiser always writes a three-tick fence, so duplicating a ````md block that contains ```js saves colliding fences. Opening such a note twice also gives different output.
-
-  Done when: the fence is longer than the longest backtick run inside, with a fixture.
-
 - **T26** `bug` **Turn into misbehaves on lists and atoms**
 
   (from audit) `turnIntoBlock` in `blockUtils.ts`: Text and Quote do nothing on list items, Divider deletes an item with its children, a nested item turned into a heading un-nests its siblings, a table turned into a list is shredded, an image turned into code is lost, and rules, raw HTML and footnotes offer options that do nothing.
