@@ -25,6 +25,7 @@
 - **T36** `bug` Split view sync can drop a source edit: rich-to-source and source-to-rich sync now have separate timers, and a properties edit flushes a pending source edit first.
 - **T37** `bug` Image drop and paste misplace images: drops insert at the drop point, text wins when a clipboard holds both, and an image finished after a note switch is not inserted.
 - **T38** `bug` Failed title rename keeps the typed title: the editor title now resets to the file name when the rename fails.
+- **T39** `bug` Link with a percent sign crashes panels: a bare `%` or `%zz` in a link target is kept as typed instead of throwing, so Outline and Context render.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

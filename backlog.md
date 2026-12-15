@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T39** `bug` **Link with a percent sign crashes panels**
-
-  (from audit) `stripAnchor` in `outline.ts` calls `decodeURI`, which throws on `[x](100%.md)`. The Context tab throws during render and Outline checks silently stop.
-
-  Done when: a note with `%` or `%zz` in a link target renders Outline and Context, with a test.
-
 - **T40** `bug` **Outline misses headings and jumps wrong**
 
   (from audit) `outline.ts` finds only `#` headings at column 0: `# Learning C#` shows as "Learning C", setext, indented, quoted and CRLF headings are missed. The editor counts every heading node, so later outline clicks and Copy section land on the wrong heading.

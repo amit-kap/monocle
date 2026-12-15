@@ -5,6 +5,7 @@ import {
   isRelativeFile,
   parseHeadings,
   sectionText,
+  stripAnchor,
 } from "./outline";
 import { estimateTokens } from "./tokens";
 
@@ -96,5 +97,13 @@ describe("extractReferences", () => {
     expect(isRelativeFile("https://a.com")).toBe(false);
     expect(isRelativeFile("#top")).toBe(false);
     expect(isRelativeFile("mailto:a@b.c")).toBe(false);
+  });
+});
+
+describe("stripAnchor", () => {
+  it("decodes a valid escape and keeps a broken or bare percent as typed", () => {
+    expect(stripAnchor("my%20note.md#x")).toBe("my note.md");
+    expect(stripAnchor("100%.md")).toBe("100%.md");
+    expect(stripAnchor("%zz.md#top")).toBe("%zz.md");
   });
 });

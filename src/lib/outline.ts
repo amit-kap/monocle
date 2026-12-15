@@ -111,5 +111,12 @@ export function isRelativeFile(target: string): boolean {
 }
 
 export function stripAnchor(target: string): string {
-  return decodeURI(target.split("#")[0].split("?")[0]);
+  const path = target.split("#")[0].split("?")[0];
+  // A bare `%` or `%zz` is a legal file name and not a percent-escape, so a
+  // failed decode keeps the path as typed instead of throwing.
+  try {
+    return decodeURI(path);
+  } catch {
+    return path;
+  }
 }

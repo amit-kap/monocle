@@ -51,3 +51,16 @@ describe("linkedFrom", () => {
     expect(linkedFrom(texts, "/p/CLAUDE.md")).toEqual(["/p/README.md", "/p/docs/a.md"]);
   });
 });
+
+describe("links with percent signs", () => {
+  const exists = async () => false;
+
+  it("resolves and checks them without throwing", async () => {
+    expect(resolveTarget("/p/a.md", "100%zz.md")).toBe("/p/100%zz.md");
+    expect(linkedFiles("[x](100%.md) [y](%zz.md)", "/p/a.md")).toEqual([
+      "/p/100%.md",
+      "/p/%zz.md",
+    ]);
+    expect((await runChecks("[x](100%.md)", "/p/a.md", exists)).length).toBe(1);
+  });
+});

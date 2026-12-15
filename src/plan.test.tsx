@@ -963,6 +963,26 @@ describe("G5 tokens and the right panel", () => {
     expect(useStore.getState().headingRequest.index).toBe(1);
   });
 
+  it("Outline and Context render a note with % and %zz in link targets", async () => {
+    await boot();
+    await openClaude();
+    const original = TEXTS[`${ROOT}/CLAUDE.md`];
+    TEXTS[`${ROOT}/CLAUDE.md`] = original + "\n\nSee [x](100%.md) and [y](%zz.md).\n";
+    await act(async () => {
+      await useStore.getState().handleFsChange([`${ROOT}/CLAUDE.md`]);
+    });
+    await tick(30);
+    act(() => {
+      useStore.getState().setRightTab("outline");
+    });
+    await tick();
+    expect(qa("[data-outline-item]").length).toBeGreaterThan(0);
+    click(q("[data-tab='context']"));
+    await tick();
+    expect(q("[data-context-linked]") ?? q("[data-context-total]")).not.toBeNull();
+    TEXTS[`${ROOT}/CLAUDE.md`] = original;
+  });
+
   it("the Context tab shows this file, linked files, the total, backlinks and the path", async () => {
     await boot();
     await openClaude();
