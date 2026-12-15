@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import type { Editor } from "@tiptap/core";
 import { LINK_PREFIX, linkHref } from "../lib/linkInput";
 
@@ -16,6 +21,8 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
   const [url, setUrl] = useState("");
   const [, bump] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
+  const turnMenuRef = useRef<HTMLDivElement>(null);
+  const turnButtonRef = useRef<HTMLButtonElement>(null);
   // While the link field is open the toolbar stays, whatever the editor's
   // focus says: the field takes the focus, and the editor reports a blur (and
   // a transaction) before the field has it.
@@ -65,7 +72,63 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
     };
   }, [editor]);
 
+  useEffect(() => {
+    if (!turning) return;
+    const menu = turnMenuRef.current;
+    const checked = menu?.querySelector<HTMLElement>('[aria-checked="true"]');
+    const first = menu?.querySelector<HTMLElement>('[role="menuitemradio"]');
+    (checked ?? first)?.focus();
+    function onDown(event: MouseEvent) {
+      const target = event.target as Node | null;
+      if (
+        target &&
+        !turnMenuRef.current?.contains(target) &&
+        !turnButtonRef.current?.contains(target)
+      ) {
+        setTurning(false);
+      }
+    }
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [turning]);
+
   if (!editor || !box) return null;
+
+  function onTurnMenuKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setTurning(false);
+      turnButtonRef.current?.focus();
+      return;
+    }
+    const items = Array.from(
+      turnMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ??
+        [],
+    );
+    if (items.length === 0) return;
+    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      event.preventDefault();
+      const current = items.indexOf(document.activeElement as HTMLElement);
+      const next =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? items.length - 1
+            : event.key === "ArrowDown"
+              ? (current + 1 + items.length) % items.length
+              : (current - 1 + items.length) % items.length;
+      items[next]?.focus();
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.getAttribute("role") === "menuitemradio") {
+        event.preventDefault();
+        active.click();
+      }
+    }
+  }
 
   function run(command: () => void) {
     command();
@@ -184,11 +247,13 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
         <>
           <div className="relative">
             <button
+              ref={turnButtonRef}
               type="button"
               title="Turn into"
               aria-label="Turn into"
               aria-haspopup="menu"
               aria-expanded={turning}
+              aria-controls="selection-turn-into-menu"
               data-format="turn-into"
               onClick={() => setTurning((v) => !v)}
               className="flex h-[26px] items-center gap-1 rounded-[6px] px-2 text-[12px] fmt-btn"
@@ -198,7 +263,11 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
             </button>
             {turning && (
               <div
+                ref={turnMenuRef}
+                id="selection-turn-into-menu"
                 role="menu"
+                aria-label="Turn into"
+                onKeyDown={onTurnMenuKeyDown}
                 className="block-menu min-w-[170px]"
                 style={{ left: box.left, top: box.top + 38, maxHeight: window.innerHeight - box.top - 50, overflowY: "auto" }}
               >
@@ -207,6 +276,7 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
                     key={k.id}
                     type="button"
                     role="menuitemradio"
+                    tabIndex={-1}
                     aria-checked={k.label === current}
                     data-turn-into={k.id}
                     onClick={() => {

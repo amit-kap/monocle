@@ -547,6 +547,16 @@ export function blockAt(
   return toHover(editor, best, bestRect);
 }
 
+/** The movable block under the caret, for showing the handle from the keyboard. */
+export function blockHoverAtPos(editor: Editor, pos: number): BlockHover | null {
+  if (!editor.isInitialized) return null;
+  const block = blockContainingPos(editor.state.doc, pos);
+  if (!block) return null;
+  const rect = rectFor(editor, block);
+  if (!rect) return null;
+  return toHover(editor, block, rect);
+}
+
 export function blockAtY(editor: Editor, clientY: number): BlockHover | null {
   if (!editor.isInitialized) return null;
 

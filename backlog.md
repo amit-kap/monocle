@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T75** `ux` **Editor menus and handles are mouse-only**
-
-  (from audit) The block handle has only `onMouseDown`; the block, table and selection Turn into menus have no Escape, arrow keys or focus; the code language label shows only on hover.
-
-  Done when: each is reachable and dismissible from the keyboard.
-
 - **T76** `ux` **Errors and warnings are not announced**
 
   (from audit) The error toast has no `role=alert` and no accessible name, the git warning icon is not focusable, and hunk buttons are all named just Keep, Revert or Discard.

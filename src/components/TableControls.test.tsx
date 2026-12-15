@@ -97,4 +97,35 @@ describe("table row controls", () => {
     expect(toMarkdown(ed).trimEnd().split("\n")).toHaveLength(4);
     expect(toMarkdown(ed)).toContain("| --- | --- |");
   });
+
+  it("row menu takes focus, arrows move and Escape returns to the grip", async () => {
+    const ed = await setup(table, "1");
+    const grip = container.querySelector<HTMLButtonElement>('[aria-label="Row options"]')!;
+    await act(async () => {
+      grip.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    const items = Array.from(
+      container.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'),
+    );
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Insert above",
+      "Insert below",
+      "Delete row",
+    ]);
+    expect(document.activeElement).toBe(items[0]);
+    act(() => {
+      items[0].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(document.activeElement).toBe(items[1]);
+    act(() => {
+      items[1].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(container.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(grip);
+    expect(ed).not.toBeNull();
+  });
 });

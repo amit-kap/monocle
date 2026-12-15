@@ -57,6 +57,22 @@ function anchorFor(editor: Editor, dom: HTMLElement): Anchor {
   };
 }
 
+/** The code block the caret is in, if any. */
+function caretAnchor(editor: Editor): Anchor | null {
+  let found: number | null = null;
+  editor.state.doc.descendants((node, pos) => {
+    if (found !== null) return false;
+    if (node.type.name === "codeBlock" && editor.state.selection.head > pos && editor.state.selection.head < pos + node.nodeSize) {
+      found = pos;
+      return false;
+    }
+    return true;
+  });
+  if (found === null) return null;
+  const dom = editor.view.nodeDOM(found) as HTMLElement | null;
+  return dom ? anchorFor(editor, dom) : null;
+}
+
 /**
  * The language a code block is highlighted as, in its top-right corner, and the
  * picker behind it. It reads the fence's tag (so a block tagged `js` shows
@@ -74,6 +90,7 @@ export function CodeBlockLanguage({
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const labelRef = useRef<HTMLButtonElement>(null);
   // Whether the caret was in the note when the picker opened: only then does
   // closing it put the focus back, so the label never pulls focus into a note
   // the user was not writing in.
@@ -118,7 +135,7 @@ export function CodeBlockLanguage({
           if (onBlock) return current;
         }
         const pre = (target?.closest("pre") as HTMLElement | null) ?? null;
-        if (!pre || !dom.contains(pre)) return null;
+        if (!pre || !dom.contains(pre)) return caretAnchor(editor!);
         return anchorFor(editor!, pre);
       });
     }
@@ -140,19 +157,30 @@ export function CodeBlockLanguage({
     // mouse moves again.
     function onTransaction({ transaction }: { transaction: Transaction }) {
       if (!transaction.docChanged) return;
-      setAnchor(null);
       setMenu(null);
+      if (menu) return;
+      setAnchor(caretAnchor(editor!));
+    }
+
+    function onCaret() {
+      if (menu) return;
+      setAnchor(caretAnchor(editor!));
     }
 
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mousedown", onWindowMouseDown);
     scroller?.addEventListener("scroll", onScroll);
     editor.on("transaction", onTransaction);
+    editor.on("selectionUpdate", onCaret);
+    editor.on("focus", onCaret);
+    onCaret();
     return () => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mousedown", onWindowMouseDown);
       scroller?.removeEventListener("scroll", onScroll);
       editor.off("transaction", onTransaction);
+      editor.off("selectionUpdate", onCaret);
+      editor.off("focus", onCaret);
     };
   }, [editor, editorDom, menu]);
 
@@ -176,8 +204,11 @@ export function CodeBlockLanguage({
   }
 
   function closeMenu(refocus: boolean) {
+    const label = labelRef.current;
     setMenu(null);
-    if (refocus && hadFocus.current) editor?.commands.focus();
+    if (!refocus) return;
+    if (hadFocus.current) editor?.commands.focus();
+    else label?.focus();
   }
 
   function pick(option: LanguageOption) {
@@ -239,8 +270,13 @@ export function CodeBlockLanguage({
     <>
       {anchor && (
         <button
+          ref={labelRef}
           type="button"
           title="Code language"
+          aria-label="Code language"
+          aria-haspopup="menu"
+          aria-expanded={Boolean(menu)}
+          aria-controls="code-lang-menu"
           className={`code-lang${menu ? " is-active" : ""}`}
           style={{ top: anchor.top + 6, left: anchor.right - 8 }}
           // Keeping the mousedown from reaching the editor leaves the caret —
@@ -253,7 +289,13 @@ export function CodeBlockLanguage({
       )}
 
       {menu && (
-        <div className="code-lang-menu block-menu" style={menuStyle}>
+        <div
+          id="code-lang-menu"
+          role="menu"
+          aria-label="Code language"
+          className="code-lang-menu block-menu"
+          style={menuStyle}
+        >
           <input
             className="code-lang-search"
             autoFocus

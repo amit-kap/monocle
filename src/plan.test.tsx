@@ -1272,6 +1272,25 @@ describe("G4 editing", () => {
     expect(buttons.map((b) => b.dataset.format)).toEqual(["turn-into", "bold", "italic", "strike", "code", "link", "clear"]);
     click(buttons[1]);
     expect(calls).toContain("toggleBold");
+    click(buttons[0]);
+    await act(async () => {});
+    const turnItems = Array.from(host.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+    expect(document.activeElement).toBe(turnItems.find((i) => i.getAttribute("aria-checked") === "true")!);
+    act(() => {
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(turnItems.indexOf(document.activeElement as HTMLElement)).toBe(
+      turnItems.indexOf(turnItems.find((i) => i.getAttribute("aria-checked") === "true")!) + 1,
+    );
+    act(() => {
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(host.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(buttons[0]);
     act(() => r.unmount());
   });
 

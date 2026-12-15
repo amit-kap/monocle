@@ -10,6 +10,7 @@ import type { Transaction } from "@tiptap/pm/state";
 import {
   blockAt,
   blockAtY,
+  blockHoverAtPos,
   blockForm,
   deleteBlock,
   dropTargetForY,
@@ -131,6 +132,9 @@ export function BlockHandles({
   const [submenuY, setSubmenuY] = useState<number | null>(null);
   const [dropY, setDropY] = useState<number | null>(null);
   const dragging = useRef(false);
+  const handleRef = useRef<HTMLButtonElement>(null);
+  const focusSubmenu = useRef(false);
+  const moreTriggerRef = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     const el = menuRef.current;
@@ -153,6 +157,18 @@ export function BlockHandles({
         Math.max(8, window.innerHeight - 8 - el.offsetHeight),
       ),
     );
+  }, [submenu]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const first = menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]');
+    first?.focus();
+  }, [menu]);
+
+  useEffect(() => {
+    if (!submenu || !focusSubmenu.current) return;
+    focusSubmenu.current = false;
+    submenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
   }, [submenu]);
 
   useEffect(() => {
@@ -198,6 +214,11 @@ export function BlockHandles({
       setSubmenu(null);
       setDropY(null);
     }
+    function syncFromCaret() {
+      if (dragging.current || menu) return;
+      const next = blockHoverAtPos(editor!, editor!.state.selection.from);
+      if (next) setHover(next);
+    }
     function onWindowMouseDown(event: MouseEvent) {
       const target = event.target as HTMLElement;
       if (!target.closest(".block-menu")) {
@@ -210,20 +231,25 @@ export function BlockHandles({
     // with Backspace), so hide the handle until the mouse moves again.
     function onTransaction({ transaction }: { transaction: Transaction }) {
       if (!transaction.docChanged || dragging.current) return;
-      setHover(null);
       setMenu(null);
       setSubmenu(null);
+      if (editor!.isFocused) syncFromCaret();
+      else setHover(null);
     }
 
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mousedown", onWindowMouseDown);
     scroller?.addEventListener("scroll", onScroll);
     editor.on("transaction", onTransaction);
+    editor.on("selectionUpdate", syncFromCaret);
+    editor.on("focus", syncFromCaret);
     return () => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mousedown", onWindowMouseDown);
       scroller?.removeEventListener("scroll", onScroll);
       editor.off("transaction", onTransaction);
+      editor.off("selectionUpdate", syncFromCaret);
+      editor.off("focus", syncFromCaret);
     };
   }, [editor, editorDom, menu]);
 
@@ -234,14 +260,15 @@ export function BlockHandles({
     setSubmenu(null);
   }
 
-  function openSubmenu(event: ReactMouseEvent<HTMLButtonElement>) {
+  function openSubmenu(triggerEl: HTMLElement, byKeyboard = false) {
     if (!menu) return;
-    const trigger = event.currentTarget.getBoundingClientRect();
+    const trigger = triggerEl.getBoundingClientRect();
     const panel = menuRef.current?.getBoundingClientRect();
     const width = panel?.width ?? 200;
     const right = panel?.right ?? trigger.right;
     const left = panel?.left ?? trigger.left;
     setSubmenuY(null);
+    focusSubmenu.current = byKeyboard;
     setSubmenu({
       top: trigger.top - 5,
       // Open to the right of the menu, or to its left when the window ends.
@@ -253,6 +280,81 @@ export function BlockHandles({
     if (!editor) return;
     moveSibling(editor, from, to, direction);
     setMenu(null);
+  }
+
+  function closeMenu(refocus = true) {
+    const handle = handleRef.current;
+    setMenu(null);
+    setSubmenu(null);
+    if (refocus) handle?.focus();
+  }
+
+  function openMenuFromKeyboard(anchor: Anchor) {
+    setMenuY(null);
+    setSubmenu(null);
+    setMenu({
+      from: anchor.from,
+      to: anchor.to,
+      top: anchor.top,
+      left: anchor.left,
+      label: anchor.label,
+      center: anchor.center,
+    });
+  }
+
+  function onMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (submenu) {
+        setSubmenu(null);
+        moreTriggerRef.current?.focus();
+      } else closeMenu();
+      return;
+    }
+    const inSubmenu = Boolean(
+      submenu && submenuRef.current?.contains(document.activeElement),
+    );
+    const root = inSubmenu ? submenuRef.current : menuRef.current;
+    const items = Array.from(
+      root?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [],
+    );
+    if (items.length === 0) return;
+    if (["ArrowDown", "ArrowUp", "Home", "End", "ArrowRight", "ArrowLeft"].includes(event.key)) {
+      const active = document.activeElement as HTMLElement;
+      if (event.key === "ArrowRight" && active?.getAttribute("aria-haspopup") === "menu") {
+        event.preventDefault();
+        openSubmenu(active, true);
+        return;
+      }
+      if (event.key === "ArrowLeft" && inSubmenu) {
+        event.preventDefault();
+        setSubmenu(null);
+        moreTriggerRef.current?.focus();
+        return;
+      }
+      if (inSubmenu && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
+      event.preventDefault();
+      const current = items.indexOf(active);
+      const next =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? items.length - 1
+            : event.key === "ArrowDown"
+              ? (current + 1 + items.length) % items.length
+              : (current - 1 + items.length) % items.length;
+      items[next]?.focus();
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.getAttribute("role") === "menuitem") {
+        event.preventDefault();
+        event.stopPropagation();
+        active.click();
+      }
+    }
   }
 
   function startDrag(event: ReactMouseEvent<HTMLElement>, anchor: Anchor) {
@@ -337,9 +439,24 @@ export function BlockHandles({
           const anchor = menu ?? hover!;
           return (
             <button
+              ref={handleRef}
               type="button"
               title="Drag to move, click for menu"
+              aria-label="Block options"
+              aria-haspopup="menu"
+              aria-expanded={Boolean(menu)}
               onMouseDown={(event) => startDrag(event, anchor)}
+              onClick={(event) => {
+                // Keyboard activation (Enter/Space) arrives as a click with no
+                // mouse detail; open the menu where the pointer would.
+                if (event.detail === 0) openMenuFromKeyboard(anchor);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && menu) {
+                  event.preventDefault();
+                  closeMenu();
+                }
+              }}
               className={`block-handle${menu ? " is-active" : ""}`}
               style={{ top: handleTop, left: anchor.left - 26 }}
             >
@@ -351,6 +468,9 @@ export function BlockHandles({
       {menu && (
         <div
           ref={menuRef}
+          role="menu"
+          aria-label={menu.label}
+          onKeyDown={onMenuKeyDown}
           className="block-menu"
           style={{
             top: menuY ?? menu.top + MENU_GAP_BELOW,
@@ -364,6 +484,7 @@ export function BlockHandles({
               <button
                 key={option.label}
                 type="button"
+                role="menuitem"
                 className="block-menu-item"
                 onMouseEnter={closeSubmenu}
                 onClick={() => turnInto(menu.from, option.kind)}
@@ -376,10 +497,14 @@ export function BlockHandles({
           })}
           {moreOptions.length > 0 && (
             <button
+              ref={moreTriggerRef}
               type="button"
+              role="menuitem"
+              aria-haspopup="menu"
+              aria-expanded={Boolean(submenu)}
               className={`block-menu-item${submenu ? " is-selected" : ""}`}
-              onMouseEnter={openSubmenu}
-              onClick={openSubmenu}
+              onMouseEnter={(event) => openSubmenu(event.currentTarget)}
+              onClick={(event) => openSubmenu(event.currentTarget)}
             >
               <MoreBlocksIcon />
               More blocks
@@ -389,6 +514,7 @@ export function BlockHandles({
           {(basicOptions.length > 0 || moreOptions.length > 0) && <div className="block-menu-sep" />}
           <button
             type="button"
+            role="menuitem"
             className="block-menu-item"
             onMouseEnter={closeSubmenu}
             onClick={() => {
@@ -401,6 +527,7 @@ export function BlockHandles({
           </button>
           <button
             type="button"
+            role="menuitem"
             className="block-menu-item"
             onMouseEnter={closeSubmenu}
             onClick={() => move(menu.from, menu.to, -1)}
@@ -410,6 +537,7 @@ export function BlockHandles({
           </button>
           <button
             type="button"
+            role="menuitem"
             className="block-menu-item"
             onMouseEnter={closeSubmenu}
             onClick={() => move(menu.from, menu.to, 1)}
@@ -420,6 +548,7 @@ export function BlockHandles({
           <div className="block-menu-sep" />
           <button
             type="button"
+            role="menuitem"
             className="block-menu-item is-danger"
             onMouseEnter={closeSubmenu}
             onClick={() => {
@@ -437,6 +566,9 @@ export function BlockHandles({
       {menu && submenu && moreOptions.length > 0 && (
         <div
           ref={submenuRef}
+          role="menu"
+          aria-label="More blocks"
+          onKeyDown={onMenuKeyDown}
           className="block-menu block-submenu"
           style={{ top: submenuY ?? submenu.top, left: submenu.left }}
         >
@@ -444,6 +576,7 @@ export function BlockHandles({
             <button
               key={option.label}
               type="button"
+              role="menuitem"
               className="block-menu-item"
               onClick={() => turnInto(menu.from, option.kind)}
             >

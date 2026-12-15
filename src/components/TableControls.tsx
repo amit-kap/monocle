@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 import type { Editor } from "@tiptap/react";
 import {
   AlignCenter,
@@ -68,6 +74,7 @@ function Item({
     <button
       type="button"
       role="menuitem"
+      tabIndex={-1}
       onClick={onClick}
       disabled={disabled}
       className={`block-menu-item${danger ? " is-danger" : ""}`}
@@ -92,6 +99,7 @@ export function TableControls({ editor }: { editor: Editor | null }) {
   const hoverPos = useRef<number | null>(null);
   const layoutRef = useRef<Layout | null>(null);
   layoutRef.current = layout;
+  const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -163,6 +171,60 @@ export function TableControls({ editor }: { editor: Editor | null }) {
     };
   }, [editor, open]);
 
+  useEffect(() => {
+    if (!open) return;
+    menuRef.current
+      ?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')
+      ?.focus();
+  }, [open]);
+
+  function closeMenuAndFocus() {
+    const kind = open?.kind;
+    setOpen(null);
+    rootRef.current
+      ?.querySelector<HTMLElement>(
+        `[aria-label="${kind === "row" ? "Row options" : "Column options"}"]`,
+      )
+      ?.focus();
+  }
+
+  function onMenuKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenuAndFocus();
+      return;
+    }
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLElement>(
+        '[role="menuitem"]:not([disabled])',
+      ) ?? [],
+    );
+    if (items.length === 0) return;
+    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      event.preventDefault();
+      const current = items.indexOf(document.activeElement as HTMLElement);
+      const next =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? items.length - 1
+            : event.key === "ArrowDown"
+              ? (current + 1 + items.length) % items.length
+              : (current - 1 + items.length) % items.length;
+      items[next]?.focus();
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.getAttribute("role") === "menuitem") {
+        event.preventDefault();
+        event.stopPropagation();
+        active.click();
+      }
+    }
+  }
+
   if (!editor || !layout) return null;
   const { table, column, row, tablePos, headerRow } = layout;
   const align = columnAlign(editor);
@@ -174,11 +236,16 @@ export function TableControls({ editor }: { editor: Editor | null }) {
   const alignTo = (value: Align) => done(() => alignColumn(editor, align === value ? null : value));
 
   return (
-    <div data-table-controls onMouseDown={(event) => event.preventDefault()}>
+    <div
+      ref={rootRef}
+      data-table-controls
+      onMouseDown={(event) => event.preventDefault()}
+    >
       {column && (
         <button
           type="button"
           aria-label="Column options"
+          aria-haspopup="menu"
           aria-expanded={open?.kind === "column"}
           className="table-grip is-column"
           style={{ top: column.top - 9, left: column.left + column.width / 2 - 14 }}
@@ -195,6 +262,7 @@ export function TableControls({ editor }: { editor: Editor | null }) {
         <button
           type="button"
           aria-label="Row options"
+          aria-haspopup="menu"
           aria-expanded={open?.kind === "row"}
           className="table-grip is-row"
           style={{ top: row.top + row.height / 2 - 14, left: table.left - 9 }}
@@ -233,6 +301,8 @@ export function TableControls({ editor }: { editor: Editor | null }) {
         <div
           ref={menuRef}
           role="menu"
+          aria-label={open.kind === "column" ? "Column options" : "Row options"}
+          onKeyDown={onMenuKeyDown}
           className="block-menu"
           style={{ top: open.top, left: open.left, minWidth: 190 }}
         >
