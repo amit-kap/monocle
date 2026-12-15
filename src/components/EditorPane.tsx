@@ -542,6 +542,7 @@ export function EditorPane() {
 
   return (
     <main
+      id="note-panel"
       data-tint={tint}
       data-view={view}
       className="page relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg)]"

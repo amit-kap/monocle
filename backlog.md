@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T73** `ux` **Tab strips are not keyboard operable**
-
-  (from audit) The top tab strip and the right panel tabs have `role=tab` but no arrow keys, roving tabindex or `aria-controls`; the top strip's tabs are wrapped in divs, and inactive close buttons are invisible and out of tab order.
-
-  Done when: arrow keys move between tabs in both strips, and every close button is reachable by keyboard.
-
 - **T74** `ux` **Sidebar tree and row menu need keyboard**
 
   (from audit) The More button is tabbable while invisible, Enter on it opens the row, the context menu takes no focus or arrow keys, and there is no key to open a row menu. Rows have no tree roles or `aria-expanded`.

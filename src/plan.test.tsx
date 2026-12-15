@@ -422,6 +422,62 @@ describe("G1 shell", () => {
     }
   });
 
+  it("both tab strips are keyboard operable with roving focus and reachable close buttons", async () => {
+    await boot();
+    await openClaude();
+    click(q("[data-new-tab]"));
+    await tick(30);
+    const topTabs = qa<HTMLElement>('[data-tab-strip] [role="tab"]');
+    expect(topTabs).toHaveLength(2);
+    expect(topTabs.map((tab) => tab.getAttribute("aria-controls"))).toEqual([
+      "note-panel",
+      "note-panel",
+    ]);
+    expect(document.getElementById("note-panel")).not.toBeNull();
+    const activeIndex = useStore.getState().tabs.findIndex(
+      (tab) => tab.id === useStore.getState().activeTab,
+    );
+    expect(topTabs[activeIndex].tabIndex).toBe(0);
+    expect(topTabs[1 - activeIndex].tabIndex).toBe(-1);
+    act(() => {
+      topTabs[activeIndex].focus();
+      topTabs[activeIndex].dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+      );
+    });
+    await tick(30);
+    const afterTop = qa<HTMLElement>('[data-tab-strip] [role="tab"]');
+    expect(afterTop[(activeIndex + 1) % 2].tabIndex).toBe(0);
+    expect(afterTop[(activeIndex + 1) % 2].getAttribute("aria-selected")).toBe("true");
+    const closeButtons = qa<HTMLButtonElement>("[data-tab-strip] [data-tab-close]");
+    expect(closeButtons).toHaveLength(2);
+    for (const button of closeButtons) {
+      expect(button.className).not.toContain("invisible");
+      act(() => button.focus());
+      expect(document.activeElement).toBe(button);
+    }
+
+    const rightTabs = qa<HTMLElement>('[role="tablist"] [data-tab]');
+    expect(rightTabs.map((button) => button.getAttribute("aria-controls"))).toEqual([
+      "right-tabpanel",
+      "right-tabpanel",
+      "right-tabpanel",
+    ]);
+    expect(q('[data-tab="outline"]')!.tabIndex).toBe(0);
+    expect(q('[data-tab="changes"]')!.tabIndex).toBe(-1);
+    act(() => {
+      q('[data-tab="outline"]')!.focus();
+      q('[data-tab="outline"]')!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
+      );
+    });
+    await tick();
+    expect(useStore.getState().rightTab).toBe("changes");
+    expect(q('[data-tab="changes"]')!.tabIndex).toBe(0);
+    expect(document.activeElement).toBe(q('[data-tab="changes"]'));
+    expect(document.getElementById("right-tabpanel")).not.toBeNull();
+  });
+
   it("the right panel has Outline, Changes and Context tabs", async () => {
     await boot();
     expect(

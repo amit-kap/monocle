@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useStore, type Tab } from "../store/useStore";
 import { PlusIcon, XIcon } from "./icons";
 
@@ -43,12 +43,35 @@ export function TabStrip() {
       ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [activeTab, tabs.length]);
 
+  function onTabsKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    if (tabs.length === 0) return;
+    event.preventDefault();
+    const index = tabs.findIndex((tab) => tab.id === activeTab);
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? tabs.length - 1
+          : event.key === "ArrowRight"
+            ? (index + 1 + tabs.length) % tabs.length
+            : (index - 1 + tabs.length) % tabs.length;
+    const tab = tabs[next];
+    const buttons = Array.from(
+      list.current?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [],
+    );
+    const target = buttons.find((button) => button.dataset.tabButton === String(tab.id));
+    void selectTab(tab.id);
+    target?.focus();
+  }
+
   return (
     <div data-tab-strip className="flex min-w-0 flex-1 items-center gap-1">
       <div
         ref={list}
         role="tablist"
         aria-label="Tabs"
+        onKeyDown={onTabsKeyDown}
         className="tab-scroll flex min-w-24 items-center gap-1 overflow-x-auto"
       >
         {tabs.map((tab) => {
@@ -57,6 +80,7 @@ export function TabStrip() {
           return (
             <div
               key={tab.id}
+              role="presentation"
               data-tab-id={tab.id}
               data-active={active}
               title={tab.path ?? tab.folder ?? undefined}
@@ -70,6 +94,9 @@ export function TabStrip() {
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-controls="note-panel"
+                tabIndex={active ? 0 : -1}
+                data-tab-button={tab.id}
                 onClick={() => void selectTab(tab.id)}
                 // A middle click closes, as in a browser.
                 onAuxClick={(event) => {
@@ -86,8 +113,8 @@ export function TabStrip() {
                   title="Close tab"
                   data-tab-close
                   onClick={() => void closeTab(tab.id)}
-                  className={`mr-1 grid size-5 shrink-0 place-items-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] ${
-                    active ? "" : "invisible group-hover/tab:visible"
+                  className={`mr-1 grid size-5 shrink-0 place-items-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] focus:opacity-100 group-focus-within/tab:opacity-100 ${
+                    active ? "opacity-100" : "opacity-0 group-hover/tab:opacity-100"
                   }`}
                 >
                   <XIcon className="size-3" />

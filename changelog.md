@@ -59,6 +59,7 @@
 - **T70** `bug` Brass used as text and icon colour: inline code, footnote refs, links, the Copy path, Review diff and row hovers now use neutral ink, and rows use a background tint for hover/active.
 - **T71** `bug` Text contrast below AA in places: lifted light sidebar and dark tint faint ink, light code comments, dark diff green, and the Settings switch track/knob to reach 4.5:1 text and 3:1 switch contrast.
 - **T72** `ux` Modals do not hold focus: Settings and prompts now focus in, trap Tab, restore focus, close only the top dialog on Escape, and turn app shortcuts off while open.
+- **T73** `ux` Tab strips are not keyboard operable: both strips now have roving tabindex, arrow/Home/End keys, aria-controls to their panel, and close buttons stay focusable.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

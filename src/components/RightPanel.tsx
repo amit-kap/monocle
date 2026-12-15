@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { useStore } from "../store/useStore";
 import { RIGHT_TABS, type RightTab } from "../types";
 import { RIGHT_PANEL, clampWidth, fitPaneWidths } from "../lib/layout";
@@ -756,6 +762,26 @@ export function RightPanel() {
     document.body.style.userSelect = "none";
   }
 
+  function onRightTabsKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const index = RIGHT_TABS.indexOf(tab);
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? RIGHT_TABS.length - 1
+          : event.key === "ArrowRight"
+            ? (index + 1 + RIGHT_TABS.length) % RIGHT_TABS.length
+            : (index - 1 + RIGHT_TABS.length) % RIGHT_TABS.length;
+    const nextTab = RIGHT_TABS[next];
+    const buttons = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'),
+    );
+    setRightTab(nextTab);
+    buttons[next]?.focus();
+  }
+
   return (
     <aside
       className="relative h-full shrink-0 bg-[var(--bg-sidebar)] motion-reduce:!transition-none"
@@ -774,13 +800,20 @@ export function RightPanel() {
         <div className="flex h-full flex-col" style={{ width: open ? fitted.right : width }}>
           <div className="relative flex h-10 shrink-0 items-center gap-0.5 border-b border-[var(--border)] px-3">
             <div data-tauri-drag-region className="absolute inset-0" />
-            <div role="tablist" className="relative flex items-center gap-0.5">
+            <div
+              role="tablist"
+              onKeyDown={onRightTabsKeyDown}
+              className="relative flex items-center gap-0.5"
+            >
               {RIGHT_TABS.map((id) => (
                 <button
                   key={id}
                   type="button"
                   role="tab"
                   aria-selected={tab === id}
+                  aria-controls="right-tabpanel"
+                  id={`right-tab-${id}`}
+                  tabIndex={tab === id ? 0 : -1}
                   data-tab={id}
                   onClick={() => setRightTab(id)}
                   className={`flex h-[26px] items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] ${
@@ -806,7 +839,12 @@ export function RightPanel() {
             </div>
           </div>
 
-          <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
+          <div
+            id="right-tabpanel"
+            role="tabpanel"
+            aria-labelledby={`right-tab-${tab}`}
+            className="min-h-0 flex-1 overflow-y-auto"
+          >
             {!activePath ? (
               <Block>
                 <p className="text-[13px] leading-5 text-[var(--text-faint)]">
