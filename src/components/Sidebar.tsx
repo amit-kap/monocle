@@ -150,8 +150,10 @@ export function Sidebar() {
   const searchRef = useRef<HTMLInputElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
-    if (searchOpen) searchRef.current?.focus();
-  }, [searchOpen]);
+    if (!searchOpen || !leftOpen) return;
+    searchRef.current?.focus();
+    searchRef.current?.select();
+  }, [searchOpen, leftOpen]);
   function closeSearch() {
     setQuery("");
     setSearchOpen(false);
@@ -201,6 +203,9 @@ export function Sidebar() {
     function onKeyDown(event: KeyboardEvent) {
       if (event.metaKey && !event.ctrlKey && !event.repeat && event.key.toLowerCase() === "p") {
         event.preventDefault();
+        // A hidden sidebar would leave the search box inert; show it first.
+        const state = useStore.getState();
+        if (!state.leftOpen) state.toggleLeft();
         setSearchOpen(true);
         searchRef.current?.focus();
         searchRef.current?.select();

@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T62** `bug` **⌘P does nothing with the sidebar hidden**
-
-  (from audit) With the sidebar collapsed, ⌘P sets `searchOpen` but the aside is `inert`, so nothing shows until the sidebar is next opened.
-
-  Done when: ⌘P opens the sidebar and focuses search.
-
 - **T63** `bug` **Missing Places stay unwatched and mislabelled**
 
   (from audit) A watch that fails at launch is never re-armed on refresh, so a drive mounted later gets no events. `replaceDir` keeps a stale `missing`, and adding or removing a Place drops `missing` from the others.

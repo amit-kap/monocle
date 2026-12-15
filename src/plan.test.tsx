@@ -279,6 +279,19 @@ describe("G1 shell", () => {
     expect(useStore.getState().leftOpen && useStore.getState().rightOpen).toBe(true);
   });
 
+  it("⌘P opens a hidden sidebar and focuses search", async () => {
+    await boot();
+    await openClaude();
+    key({ code: "Backslash", metaKey: true });
+    expect(useStore.getState().leftOpen).toBe(false);
+    key({ key: "p", metaKey: true });
+    await tick();
+    expect(useStore.getState().leftOpen).toBe(true);
+    const search = q<HTMLInputElement>("input[data-search]")!;
+    expect(search).not.toBeNull();
+    expect(document.activeElement).toBe(search);
+  });
+
   it("the right panel has Outline, Changes and Context tabs", async () => {
     await boot();
     expect(
