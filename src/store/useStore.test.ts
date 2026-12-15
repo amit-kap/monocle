@@ -718,6 +718,23 @@ describe("notes git tracks", () => {
     expect(useStore.getState().changes["/notes/B.md"]).toBeUndefined();
   });
 
+  it("ignores an older refresh answer that lands after a newer one", async () => {
+    let resolveOld!: (value: typeof committed) => void;
+    gitNote.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveOld = resolve;
+        }),
+    );
+    const older = useStore.getState().refreshGit();
+    gitNote.mockResolvedValueOnce({ ...committed, ahead: 3 });
+    await useStore.getState().refreshGit();
+    expect(useStore.getState().git?.ahead).toBe(3);
+    resolveOld({ ...committed, ahead: 0 });
+    await older;
+    expect(useStore.getState().git?.ahead).toBe(3);
+  });
+
   it("asks git again when HEAD moves in the note's repository, and only then", async () => {
     gitNote.mockClear();
     await useStore.getState().handleGitChange(["/elsewhere"]);

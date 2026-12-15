@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T51** `bug` **Overlapping git refreshes show stale state**
-
-  (from audit) `refreshGit` has no sequencing, so an older answer from before a commit can land last and show the old head, diff and counts.
-
-  Done when: only the latest call's result is applied, with a test of two overlapping calls.
-
 - **T52** `ux` **Commit message carries over between notes**
 
   (from audit) The Changes tab stays mounted on note switch, so a half-typed message for note A makes Commit live for note B.

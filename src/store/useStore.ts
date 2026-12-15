@@ -490,6 +490,10 @@ function gitFailed(action: GitAction, error: unknown): void {
 let dirtyRun: Promise<void> | null = null;
 let dirtyAgain = false;
 
+// Which refreshGit ask is the latest; older answers are dropped even if they
+// land after a newer one.
+let gitAsk = 0;
+
 /** Folders in the tree that are the top of a git repository. */
 function repoFolders(nodes: TreeNode[], out: string[] = []): string[] {
   for (const node of nodes) {
@@ -1516,6 +1520,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   refreshGit: async () => {
+    const ask = ++gitAsk;
     const path = get().activePath;
     if (!path) {
       if (get().git) set({ git: null });
@@ -1529,8 +1534,8 @@ export const useStore = create<State>((set, get) => ({
       // No git to ask: treat it as a plain note, and say so if it is in a repository.
       missing = String(error).includes(GIT_MISSING);
     }
-    // The note may have changed while git answered.
-    if (get().activePath !== path) return;
+    // A newer ask or another note supersedes this answer.
+    if (ask !== gitAsk || get().activePath !== path) return;
     const warning = get().gitWarning;
     if (missing) set({ git, gitWarning: { kind: "missing", text: MISSING_SENTENCE } });
     else if (warning?.kind === "missing") set({ git, gitWarning: null });
