@@ -320,7 +320,7 @@
 
   (from audit) Rows are found by path alone, so with Places `~` and `~/.claude` the folder appears twice and selection, focus and rename resolve to the first copy.
 
-  Done when: no `--accent` text or icon colour remains; tree, favourite and folder-page rows show hover and active with a background tint and neutral text and icons (Amit, 2026-12-13).
+  Done when: rows are keyed by Place and path, with a test for ArrowLeft in the second copy.
 
 - **T68** `bug` **Closing the window on the last tab fails**
 
@@ -338,7 +338,7 @@
 
   (from audit) `--accent` colours inline code, footnote refs, tree row text and icons on hover, the Copy menu path, Review diff, and a sidebar icon button. Light brass on bone is 3.84:1, so these also fail AA. Rule 2.
 
-  Done when: no `--accent` text or icon colour remains outside the allowed state uses.
+  Done when: no `--accent` text or icon colour remains; tree, favourite and folder-page rows show hover and active with a background tint and neutral text and icons (Amit, 2026-12-13).
 
 - **T71** `bug` **Text contrast below AA in places**
 
@@ -380,7 +380,7 @@
 
   (from audit) `flash()` in `TopBar.tsx` never clears its timer, so a second copy's message is cut short. The path reference refreshes only while the menu is open, so the first click after switching notes copies the old path.
 
-  Done when: moving, duplicating or deleting a folded heading acts on its whole hidden section (Amit, 2026-12-13), with tests.
+  Done when: the timer resets on each copy and the path matches the open note.
 
 - **T78** `ux` **Folder rename selects part of the name**
 
@@ -398,7 +398,7 @@
 
   (from audit) Moving, duplicating or deleting a folded heading touches only the heading, so its hidden section stays behind under the previous heading.
 
-  Done when: the behaviour is decided in the PRD and covered by a test.
+  Done when: moving, duplicating or deleting a folded heading acts on its whole hidden section (Amit, 2026-12-13), the PRD says so, and tests cover it.
 
 - **T81** `ux` **View switch resets the source pane**
 
@@ -428,13 +428,13 @@
 
   (from audit) `theme.ts` calls `removeItem` at import and several setters call `setItem` unguarded, so blocked or full storage can stop the app from starting.
 
-  Done when: unused write, remove and mkdir permissions are gone, file and image access is limited to the picked Places at runtime, and a CSP is set (Amit, 2026-12-13).
+  Done when: all storage calls are guarded like `storeOpen`.
 
 - **T86** `chore` **Narrow file access or record why**
 
   (from audit) The fs scope allows `**` with write, remove and mkdir the code never uses, the asset scope is `$HOME/**` and `/Volumes/**`, and `csp` is null. Rule 7 and decision 14.
 
-  Done when: unused permissions are removed and the scope is narrowed, or a decision entry explains it.
+  Done when: unused write, remove and mkdir permissions are gone, file and image access is limited to the picked Places at runtime, and a CSP is set (Amit, 2026-12-13).
 
 - **T87** `chore` **Remove dead code and CSS**
 
