@@ -851,6 +851,21 @@ describe("notes git tracks", () => {
     expect(state.gitBusy).toBeNull();
   });
 
+  it("a pull that deletes the open note closes it without a warning", async () => {
+    const gitPull = vi.mocked(fs.gitPull);
+    const readNote = vi.mocked(fs.readNote);
+    gitPull.mockClear();
+    readNote.mockRejectedValueOnce("No such file or directory");
+    await useStore.getState().pullNote();
+    const state = useStore.getState();
+    expect(state.gitWarning).toBeNull();
+    expect(state.error).toBeNull();
+    expect(state.activePath).toBeNull();
+    expect(state.folderPage).toBe("/notes");
+    gitPull.mockReset();
+    gitPull.mockImplementation(async () => {});
+  });
+
   it("says why a pull changed nothing", async () => {
     vi.mocked(fs.gitPull).mockRejectedValueOnce(
       "error: Your local changes to the following files would be overwritten by merge:",

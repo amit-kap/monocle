@@ -1656,17 +1656,42 @@ export const useStore = create<State>((set, get) => ({
       await fs.gitPull(activePath);
       lastFetch.set(git.root, Date.now());
       set({ gitWarning: null });
-      const text = await fs.readNote(activePath);
-      lastSeen.set(activePath, text);
-      set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, [activePath]) }));
-      if (get().activePath === activePath && text !== get().diskText) {
-        set({
-          activeContent: text,
-          diskText: text,
-          liveText: text,
-          loadId: get().loadId + 1,
-          status: "idle",
+      let text: string | null = null;
+      try {
+        text = await fs.readNote(activePath);
+      } catch {
+        // The pull deleted or renamed the open note. That is a deleted file,
+        // not a failed pull: close the note and show its folder.
+        lastSeen.delete(activePath);
+        const parent = parentDir(activePath);
+        set((state) => {
+          const rest = { ...state.changes };
+          delete rest[activePath];
+          return {
+            changes: rest,
+            activePath: null,
+            activeContent: "",
+            diskText: "",
+            liveText: "",
+            loadId: state.loadId + 1,
+            status: "idle",
+            folderPage: placeOf(state.places, parent) ? parent : null,
+            selectedDir: null,
+          };
         });
+      }
+      if (text !== null) {
+        lastSeen.set(activePath, text);
+        set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, [activePath]) }));
+        if (get().activePath === activePath && text !== get().diskText) {
+          set({
+            activeContent: text,
+            diskText: text,
+            liveText: text,
+            loadId: get().loadId + 1,
+            status: "idle",
+          });
+        }
       }
       await get().refreshGit();
       void get().refreshGitDirty();

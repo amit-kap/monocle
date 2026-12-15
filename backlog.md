@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T46** `bug` **Pull that removes the open note warns**
-
-  (from audit) When a pull deletes or renames the open note, the following `readNote` throws and the catch shows "Git couldn't pull" while the editor keeps the deleted text.
-
-  Done when: that pull shows no pull warning and the note is handled like a deleted file.
-
 - **T47** `ux` **Nothing to commit gives a vague warning**
 
   (from audit) Typing and undoing within the autosave window leaves Commit live; `git commit` then says nothing to commit and the tooltip reads "Git couldn't commit: On branch main."

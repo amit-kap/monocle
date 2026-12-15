@@ -32,6 +32,7 @@
 - **T43** `bug` Opening a folder runs repo-defined commands: git calls now disable the repository's fsmonitor, hooks and external diff, so a hostile `.git/config` cannot run a command.
 - **T44** `bug` Discarding every hunk can leave a diff: the merged result now takes its final newline from the side of the last kept change, so discarding all hunks matches HEAD byte for byte.
 - **T45** `bug` Context tab shows stale and partial links: its lists now clear on note switch, backlinks cover every note, and note reads are cached per file so rescans without changes read nothing.
+- **T46** `bug` Pull that removes the open note warns: a pull that deletes or renames the open note now closes it and shows its folder without a git warning.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.
