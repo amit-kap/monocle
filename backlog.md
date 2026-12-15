@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T34** `bug` **Empty tags list cannot be edited**
-
-  (from audit) `tags: []` renders as a zero-width button in `PropertiesBlock.tsx`, so there is nothing to click. `tags: [a, a]` also gives duplicate React keys.
-
-  Done when: an empty list shows a click target, and duplicate tags render without a key warning.
-
 - **T35** `bug` **Outside edit jumps the note to the top**
 
   (from audit) A reload of the open note bumps `loadId`, and `EditorPane` restores scroll, caret and undo only on a tab switch. When an agent saves the open note, the editor jumps to the top and the caret is lost.

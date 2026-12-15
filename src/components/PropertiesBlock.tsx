@@ -25,7 +25,8 @@ export function PropertiesBlock({
     >
       {props.map((prop) => {
         const items = listItems(prop.value);
-        const asTags = items !== null && editing !== prop.line;
+        // An empty list has no chips to click, so it opens as an input instead.
+        const asTags = items !== null && items.length > 0 && editing !== prop.line;
         // The input is uncontrolled, so the key carries the value: when the
         // frontmatter changes under it (another note, a source edit), the row
         // remounts instead of keeping, and later saving, the old text.
@@ -43,9 +44,9 @@ export function PropertiesBlock({
                 onClick={() => setEditing(prop.line)}
                 className="flex flex-wrap items-center"
               >
-                {items.map((item) => (
+                {items.map((item, index) => (
                   <span
-                    key={item}
+                    key={`${item}:${index}`}
                     className="mr-1.5 inline-flex h-[22px] items-center rounded-[5px] bg-[var(--bg-hover-strong)] px-2 text-[12px] font-medium"
                   >
                     {item}

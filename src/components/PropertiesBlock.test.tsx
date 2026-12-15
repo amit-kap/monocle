@@ -45,4 +45,37 @@ describe("PropertiesBlock", () => {
     });
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("gives an empty list a click target and edits it", () => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    const onChange = vi.fn();
+
+    render("---\ntags: []\n---\n", onChange);
+    const field = input("tags");
+    expect(field.value).toBe("[]");
+    act(() => {
+      field.focus();
+      field.value = "[a]";
+      field.blur();
+    });
+    expect(onChange).toHaveBeenCalledWith("---\ntags: [a]\n---\n");
+  });
+
+  it("renders duplicate tags without a key warning", () => {
+    container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    const errors: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      errors.push(args.map(String).join(" "));
+    });
+
+    render("---\ntags: [a, a]\n---\n", vi.fn());
+    const chips = [...container.querySelectorAll("[data-prop-tags] span")].map((s) => s.textContent);
+    expect(chips).toEqual(["a", "a"]);
+    expect(errors).toEqual([]);
+    spy.mockRestore();
+  });
 });
