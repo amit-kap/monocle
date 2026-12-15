@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T80** `ux` **Folded heading moves without its section**
-
-  (from audit) Moving, duplicating or deleting a folded heading touches only the heading, so its hidden section stays behind under the previous heading.
-
-  Done when: moving, duplicating or deleting a folded heading acts on its whole hidden section (Amit, 2026-12-13), the PRD says so, and tests cover it.
-
 - **T81** `ux` **View switch resets the source pane**
 
   (from audit) Toggling the view remounts `SourcePane`, so its caret, scroll and undo are lost on every switch.

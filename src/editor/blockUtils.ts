@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/react";
 import type { Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
 import { Fragment } from "@tiptap/pm/model";
+import { computeFoldables, foldedKeys } from "./extensions/Folding";
 
 export type BlockHover = {
   from: number;
@@ -711,6 +712,20 @@ export function dropTargetForY(
   return null;
 }
 
+/** The end of a folded heading's hidden section, or null when not folded. */
+function foldedSectionEnd(editor: Editor, from: number, node: PMNode): number | null {
+  if (node.type.name !== "heading") return null;
+  const folded = new Set(foldedKeys(editor.state));
+  const fold = computeFoldables(editor.state.doc).find(
+    (candidate) =>
+      candidate.from === from &&
+      candidate.key.startsWith("h") &&
+      folded.has(candidate.key),
+  );
+  if (!fold || fold.hidden.length === 0) return null;
+  return fold.hidden[fold.hidden.length - 1][1];
+}
+
 /**
  * Moves a block to `targetPos`.
  *
@@ -726,18 +741,22 @@ export function moveBlockTo(
   to: number,
   targetPos: number,
 ): void {
-  const node = editor.state.doc.nodeAt(from);
+  const doc = editor.state.doc;
+  const node = doc.nodeAt(from);
   if (!node) return;
+  const foldedEnd = foldedSectionEnd(editor, from, node);
+  const section = foldedEnd === null ? null : doc.slice(from, foldedEnd).content;
+  const moveTo = foldedEnd ?? to;
 
   // A list must contain at least one item, so deleting the last item cannot
   // leave the list behind: ProseMirror would keep it and leave an empty `- ` in
   // the note. Take the whole list out of the document instead.
-  const $from = editor.state.doc.resolve(from);
-  const sourceIsList = LIST_TYPES.has($from.parent.type.name);
+  const $from = doc.resolve(from);
+  const sourceIsList = foldedEnd === null && LIST_TYPES.has($from.parent.type.name);
   const emptiesSourceList = sourceIsList && $from.parent.childCount === 1;
 
   const delFrom = emptiesSourceList ? from - 1 : from;
-  const delTo = emptiesSourceList ? to + 1 : to;
+  const delTo = emptiesSourceList ? moveTo + 1 : moveTo;
 
   const tr = editor.state.tr;
   tr.delete(delFrom, delTo);
@@ -745,19 +764,23 @@ export function moveBlockTo(
   let insertPos = targetPos > delFrom ? targetPos - (delTo - delFrom) : targetPos;
   insertPos = Math.max(0, Math.min(insertPos, tr.doc.content.size));
 
-  // Convert across a list boundary if the node cannot sit there as it is.
-  let payload = node;
-  if (!canInsertAt(tr.doc, insertPos, node)) {
-    try {
-      const adapted = adaptForParent(node, tr.doc.resolve(insertPos));
-      if (!adapted || !canInsertAt(tr.doc, insertPos, adapted)) return;
-      payload = adapted;
-    } catch {
-      return;
+  if (section) {
+    if (!canInsertAt(tr.doc, insertPos, node)) return;
+    tr.insert(insertPos, section);
+  } else {
+    // Convert across a list boundary if the node cannot sit there as it is.
+    let payload = node;
+    if (!canInsertAt(tr.doc, insertPos, node)) {
+      try {
+        const adapted = adaptForParent(node, tr.doc.resolve(insertPos));
+        if (!adapted || !canInsertAt(tr.doc, insertPos, adapted)) return;
+        payload = adapted;
+      } catch {
+        return;
+      }
     }
+    tr.insert(insertPos, payload);
   }
-
-  tr.insert(insertPos, payload);
   editor.view.dispatch(removeEmptyLists(tr));
   editor.commands.focus();
 }
@@ -775,9 +798,10 @@ function removeEmptyLists(
 
 export function deleteBlock(editor: Editor, from: number, to: number): void {
   const node = editor.state.doc.nodeAt(from);
+  const foldedEnd = node ? foldedSectionEnd(editor, from, node) : null;
   const $from = editor.state.doc.resolve(from);
   let delFrom = from;
-  let delTo = to;
+  let delTo = foldedEnd ?? to;
   // Removing the last item would leave an empty list behind (`- `), so take
   // the list out with it.
   if (
@@ -798,6 +822,13 @@ export function deleteBlock(editor: Editor, from: number, to: number): void {
 export function duplicateBlock(editor: Editor, from: number, to: number): void {
   const node = editor.state.doc.nodeAt(from);
   if (!node) return;
+  const foldedEnd = foldedSectionEnd(editor, from, node);
+  if (foldedEnd !== null) {
+    const content = editor.state.doc.slice(from, foldedEnd).content;
+    editor.view.dispatch(editor.state.tr.insert(foldedEnd, content));
+    editor.commands.focus();
+    return;
+  }
   editor.chain().focus().insertContentAt(to, node.toJSON()).run();
 }
 
@@ -808,15 +839,19 @@ export function moveSibling(
   to: number,
   direction: -1 | 1,
 ): void {
-  const block = movableBlocks(editor.state.doc).find((b) => b.from === from);
+  const doc = editor.state.doc;
+  const block = movableBlocks(doc).find((b) => b.from === from);
   if (!block) return;
+  const foldedEnd = foldedSectionEnd(editor, from, block.node);
+  const sectionEnd = foldedEnd ?? to;
 
-  const $from = editor.state.doc.resolve(from);
+  const $from = doc.resolve(from);
   // $from.parent, not $from.nodeAfter: at depth 0 the node after the position
   // is the block itself, whose childCount is its inline content, so the sibling
   // bounds would be wrong.
   const parent = $from.parent;
-  const target = direction === -1 ? $from.index() - 1 : $from.index() + 1;
+  const index = $from.index();
+  const target = direction === -1 ? index - 1 : index + 1;
   if (!parent || target < 0 || target >= parent.childCount) return;
 
   const startOf = (index: number) => {
@@ -825,11 +860,27 @@ export function moveSibling(
     return cursor;
   };
 
+  let targetPos: number;
+  if (direction === -1) {
+    targetPos = startOf(target);
+  } else if (foldedEnd !== null) {
+    // Move past the next sibling after the whole folded section, not past one
+    // of the hidden blocks.
+    let count = 0;
+    let cursor = $from.start();
+    for (let i = 0; i < parent.childCount; i += 1) {
+      if (cursor >= from && cursor < sectionEnd) count += 1;
+      cursor += parent.child(i).nodeSize;
+    }
+    const outside = index + count;
+    if (outside >= parent.childCount) return;
+    targetPos = startOf(outside + 1);
+  } else {
+    targetPos = startOf(target + 1);
+  }
+
   // Moving down has to land *after* the next sibling. Targeting the next
   // sibling's own start looks right, but moveBlockTo shifts the target back by
   // the deleted range, which puts the node straight back where it began.
-  const targetPos =
-    direction === -1 ? startOf(target) : startOf(target + 1);
-
   moveBlockTo(editor, from, to, targetPos);
 }

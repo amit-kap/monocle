@@ -3,6 +3,7 @@ import { toMarkdown } from "../lib/markdown";
 import { dropFolds, moveFolds, readFolds } from "../lib/folds";
 import { computeFoldables, foldedKeys, revealHeading, setFoldPath, toggleFold } from "./extensions/Folding";
 import { makeTestEditor } from "./testEditor";
+import { deleteBlock, duplicateBlock, moveSibling } from "./blockUtils";
 
 const NOTE = [
   "# One",
@@ -140,5 +141,46 @@ describe("folding", () => {
     expect(keys).toEqual(["h1|A|0", "h1|A|1"]);
     toggleFold(editor.view, "h1|A|1");
     expect(hiddenTexts(editor)).toEqual(["y"]);
+  });
+});
+
+describe("a folded heading acts as its whole section", () => {
+  it("deletes the heading and its hidden section together", () => {
+    const editor = makeTestEditor(NOTE);
+    const key = keyOf(editor, "h1|One");
+    toggleFold(editor.view, key);
+    const fold = computeFoldables(editor.state.doc).find((f) => f.key === key)!;
+    const node = editor.state.doc.nodeAt(fold.from)!;
+    deleteBlock(editor, fold.from, fold.from + node.nodeSize);
+    const md = toMarkdown(editor);
+    expect(md).not.toContain("One");
+    expect(md).not.toContain("intro");
+    expect(md).not.toContain("Sub");
+    expect(md).not.toContain("deep");
+    expect(md).toContain("# Two");
+  });
+
+  it("duplicates the heading and its hidden section together", () => {
+    const editor = makeTestEditor(NOTE);
+    const key = keyOf(editor, "h1|One");
+    toggleFold(editor.view, key);
+    const fold = computeFoldables(editor.state.doc).find((f) => f.key === key)!;
+    const node = editor.state.doc.nodeAt(fold.from)!;
+    duplicateBlock(editor, fold.from, fold.from + node.nodeSize);
+    const md = toMarkdown(editor);
+    expect(md.match(/# One/g)).toHaveLength(2);
+    expect(md.match(/intro/g)).toHaveLength(2);
+    expect(md.match(/## Sub/g)).toHaveLength(2);
+    expect(md.match(/deep/g)).toHaveLength(2);
+    expect(md.indexOf("intro")).toBeLessThan(md.lastIndexOf("intro"));
+    expect(md.lastIndexOf("deep")).toBeLessThan(md.indexOf("# Two"));
+  });
+
+  it("moves a folded heading down past the next visible sibling with its section", () => {
+    const editor = makeTestEditor("# A\n\nbody\n\n# B\n");
+    toggleFold(editor.view, keyOf(editor, "h1|A"));
+    const block = computeFoldables(editor.state.doc).find((f) => f.key.startsWith("h1|A"))!;
+    moveSibling(editor, block.from, block.lineEnd, 1);
+    expect(toMarkdown(editor)).toBe("# B\n\n# A\n\nbody\n");
   });
 });
