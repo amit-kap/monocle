@@ -155,14 +155,17 @@ export function EditorPane() {
     el.style.height = `${el.scrollHeight}px`;
   }, [title, baseName, activePath]);
 
-  function commitTitle() {
+  async function commitTitle() {
     if (!activePath) return;
     const next = title.trim();
     if (!next || next === baseName) {
       setTitle(baseName);
       return;
     }
-    void renameNote(activePath, next);
+    const path = activePath;
+    const renamed = await renameNote(path, next);
+    // A failed rename leaves the file's old name, so the title goes back to it.
+    if (!renamed && useStore.getState().activePath === path) setTitle(baseName);
   }
 
   /** The note's text as it should be on disk right now. */
@@ -611,7 +614,7 @@ export function EditorPane() {
                   value={title}
                   rows={1}
                   onChange={(event) => setTitle(event.currentTarget.value)}
-                  onBlur={commitTitle}
+                  onBlur={() => void commitTitle()}
                   onKeyDown={(event) => {
                     if (event.key === "Enter") {
                       event.preventDefault();

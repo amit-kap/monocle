@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T38** `bug` **Failed title rename keeps the typed title**
-
-  (from audit) When `renameNote` fails, the editor title keeps the typed text while the tree and breadcrumb show the old name.
-
-  Done when: the title resets to the file name on failure.
-
 - **T39** `bug` **Link with a percent sign crashes panels**
 
   (from audit) `stripAnchor` in `outline.ts` calls `decodeURI`, which throws on `[x](100%.md)`. The Context tab throws during render and Outline checks silently stop.

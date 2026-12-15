@@ -312,7 +312,8 @@ type State = {
   createNote: (dir?: string) => Promise<void>;
   createFolder: (dir?: string) => Promise<void>;
   startRename: (path: string | null) => void;
-  renameNote: (path: string, name: string) => Promise<void>;
+  /** Resolves false when the rename failed. */
+  renameNote: (path: string, name: string) => Promise<boolean>;
   setTitleDraft: (draft: { path: string; name: string } | null) => void;
   renameEntry: (path: string, name: string) => Promise<void>;
   trashEntry: (path: string) => Promise<void>;
@@ -1099,8 +1100,10 @@ export const useStore = create<State>((set, get) => ({
       });
       // Then re-read the folder for its order and anything else that moved.
       await get().refreshDirs([parentDir(path)]);
+      return true;
     } catch (error) {
       set({ error: String(error), renamingPath: null, titleDraft: null });
+      return false;
     }
   },
 

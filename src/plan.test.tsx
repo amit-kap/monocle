@@ -109,6 +109,9 @@ vi.mock("./lib/fs", async (importOriginal) => {
     writeNote: vi.fn(async (p: string, c: string) => {
       fsMock.writes.push([p, c]);
     }),
+    renameNoteFile: vi.fn(async (p: string, name: string) =>
+      `${p.slice(0, p.lastIndexOf("/"))}/${name.trim().replace(/\.md$/, "")}.md`,
+    ),
     pathExists: vi.fn(async (p: string) => p === `${ROOT}/docs/architecture.md` || p.endsWith("/CLAUDE.md")),
     trashPath: vi.fn(async (p: string) => {
       fsMock.trashed.push(p);
@@ -602,6 +605,28 @@ describe("G2 root and tree", () => {
     expect(useStore.getState().activePath).toBe(`${ROOT}/CLAUDE.md`);
     // Now outside every place, so the path line falls back to the last folders.
     expect(q("[data-breadcrumb]")!.textContent).toBe("me/Projects/");
+  });
+
+  it("a failed title rename resets the title to the file name", async () => {
+    const fs = await import("./lib/fs");
+    vi.mocked(fs.renameNoteFile).mockRejectedValueOnce(new Error("disk is full"));
+    await boot();
+    await openClaude();
+    const title = q<HTMLTextAreaElement>(".doc-title")!;
+    expect(title.value).toBe("CLAUDE");
+    act(() => {
+      title.focus();
+      const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+      setValue.call(title, "Broken name");
+      title.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(title.value).toBe("Broken name");
+    await act(async () => {
+      title.blur();
+    });
+    await tick(30);
+    expect(useStore.getState().error).toContain("disk is full");
+    expect(q<HTMLTextAreaElement>(".doc-title")!.value).toBe("CLAUDE");
   });
 
   it("F2 renames and ⌘⌫ trashes the selected row", async () => {
