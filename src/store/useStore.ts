@@ -430,6 +430,33 @@ function rebase(path: string | null, from: string, to: string): string | null {
   return path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
 }
 
+/** A path-keyed record (changes, file revisions) moved with a folder rename. */
+function rebaseRecord<T>(
+  record: Record<string, T>,
+  from: string,
+  to: string,
+): Record<string, T> {
+  let changed = false;
+  const next: Record<string, T> = {};
+  for (const [path, value] of Object.entries(record)) {
+    const moved = rebase(path, from, to)!;
+    if (moved !== path) changed = true;
+    next[moved] = value;
+  }
+  return changed ? next : record;
+}
+
+/** Move the watcher's last-seen text for anything under a renamed folder. */
+function rebaseLastSeen(from: string, to: string): void {
+  for (const [path, text] of [...lastSeen.entries()]) {
+    const moved = rebase(path, from, to)!;
+    if (moved !== path) {
+      lastSeen.delete(path);
+      lastSeen.set(moved, text);
+    }
+  }
+}
+
 /** The starred notes after `from` moved to `to`, saved if any of them moved. */
 function rebaseFavorites(favorites: Favorite[], from: string, to: string): Favorite[] {
   let moved = false;
@@ -1172,6 +1199,8 @@ export const useStore = create<State>((set, get) => ({
         notes: fs.listNotes(tree),
         activePath: state.activePath === path ? newPath : state.activePath,
         tabs: rebaseTabs(state.tabs, path, newPath),
+        changes: rebaseRecord(state.changes, path, newPath),
+        fileRevs: rebaseRecord(state.fileRevs, path, newPath),
         renamingPath: state.renamingPath === path ? null : state.renamingPath,
         titleDraft: null,
       });
@@ -1202,9 +1231,14 @@ export const useStore = create<State>((set, get) => ({
         return;
       }
       moveFolds(path, to);
+      rebaseLastSeen(path, to);
       const state = get();
       const expanded = new Set([...state.expanded].map((p) => rebase(p, path, to)!));
       storeExpanded(expanded);
+      const collapsedPlaces = new Set(
+        [...state.collapsedPlaces].map((p) => rebase(p, path, to)!),
+      );
+      storeList(COLLAPSED_KEY, collapsedPlaces);
       // A renamed folder that is itself a Place keeps its row.
       const places = state.places.map((p) => rebase(p, path, to)!);
       if (places.some((p, i) => p !== state.places[i])) {
@@ -1213,6 +1247,7 @@ export const useStore = create<State>((set, get) => ({
       }
       set({
         places,
+        collapsedPlaces,
         expanded,
         favorites: rebaseFavorites(state.favorites, path, to),
         recents: rebaseRecents(state.recents, path, to),
@@ -1220,6 +1255,8 @@ export const useStore = create<State>((set, get) => ({
         folderPage: rebase(state.folderPage, path, to),
         tabs: rebaseTabs(state.tabs, path, to),
         selectedDir: rebase(state.selectedDir, path, to),
+        changes: rebaseRecord(state.changes, path, to),
+        fileRevs: rebaseRecord(state.fileRevs, path, to),
         renamingPath: null,
       });
       await get().refreshDirs([parentDir(path)]);

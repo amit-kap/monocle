@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T65** `bug` **Folder rename leaves state behind**
-
-  (from audit) `renameEntry` rebases expanded folders, Places, favourites, recents and tabs, but not `collapsedPlaces`, `lastSeen` or `changes`. A folded Place reopens after rename and changed-on-disk dots are lost.
-
-  Done when: a test renames a folded Place and a folder holding a changed note.
-
 - **T66** `bug` **Open note deleted outside is recreated**
 
   (from audit) When the open note is deleted or moved outside the app, `handleFsChange` skips it, and the next autosave recreates it at the old path, giving a duplicate after an agent's move.

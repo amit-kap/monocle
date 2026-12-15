@@ -357,6 +357,54 @@ describe("favorites", () => {
     expect(stored()).toEqual([note("/notes/Renamed.md"), note("/notes/B.md")]);
   });
 
+  it("renaming a folder rebases folded Places and changed notes", async () => {
+    const notice = { before: "old\n", after: "new\n", at: 1 };
+    useStore.setState({
+      places: ["/notes", "/notes/docs"],
+      collapsedPlaces: new Set(["/notes/docs"]),
+      tree: [
+        {
+          name: "notes",
+          path: "/notes",
+          kind: "dir",
+          place: true,
+          children: [
+            {
+              name: "docs",
+              path: "/notes/docs",
+              kind: "dir",
+              place: true,
+              children: [{ name: "x.md", path: "/notes/docs/x.md", kind: "file" }],
+            },
+          ],
+        },
+      ],
+      changes: { "/notes/docs/x.md": notice },
+      fileRevs: { "/notes/docs/x.md": 2 },
+    });
+    readTree.mockResolvedValueOnce([
+      {
+        name: "papers",
+        path: "/notes/papers",
+        kind: "dir",
+        children: [{ name: "x.md", path: "/notes/papers/x.md", kind: "file" }],
+      },
+    ]);
+    await useStore.getState().renameEntry("/notes/docs", "papers");
+    const state = useStore.getState();
+    expect(state.places).toEqual(["/notes", "/notes/papers"]);
+    expect(state.collapsedPlaces.has("/notes/papers")).toBe(true);
+    expect(state.collapsedPlaces.has("/notes/docs")).toBe(false);
+    expect(JSON.parse(localStorage.getItem("monocle:collapsedPlaces")!)).toEqual([
+      "/notes/papers",
+    ]);
+    expect(state.changes["/notes/papers/x.md"]).toEqual(notice);
+    expect(state.changes["/notes/docs/x.md"]).toBeUndefined();
+    expect(state.fileRevs["/notes/papers/x.md"]).toBe(2);
+    expect(state.fileRevs["/notes/docs/x.md"]).toBeUndefined();
+    readTree.mockImplementation(async () => []);
+  });
+
   it("follows a renamed folder and the notes inside it", async () => {
     useStore.setState({
       tree: [{ name: "docs", path: "/notes/docs", kind: "dir", children: [] }],
