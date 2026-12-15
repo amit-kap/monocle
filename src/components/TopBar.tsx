@@ -54,6 +54,14 @@ export function TopBar({ trailing }: { trailing?: React.ReactNode }) {
   const [sectionName, setSectionName] = useState("Top of the file");
   const [copied, setCopied] = useState<string | null>(null);
   const copyRef = useRef<HTMLDivElement>(null);
+  const flashTimer = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!copyOpen) return;
@@ -71,27 +79,39 @@ export function TopBar({ trailing }: { trailing?: React.ReactNode }) {
     };
   }, [copyOpen]);
 
-  // What the menu will copy depends on the file and on where the cursor is, so
-  // it is worked out when the menu opens.
+  // Keep the path reference tied to the open note even while the menu is shut,
+  // and work out the section name when the menu opens.
   useEffect(() => {
-    if (!copyOpen || !activePath || !home) return;
+    if (!activePath || !home) {
+      setReference("");
+      return;
+    }
     let cancelled = false;
+    setReference("");
     void pathReferenceFor(activePath, home).then((ref) => {
       if (!cancelled) setReference(ref);
     });
-    const headings = parseHeadings(liveText);
-    const index = cursorHeadingIndex();
-    setSectionName(headings[index]?.title ?? "Top of the file");
     return () => {
       cancelled = true;
     };
-  }, [copyOpen, activePath, home, liveText]);
+  }, [activePath, home]);
+
+  useEffect(() => {
+    if (!copyOpen) return;
+    const headings = parseHeadings(liveText);
+    const index = cursorHeadingIndex();
+    setSectionName(headings[index]?.title ?? "Top of the file");
+  }, [copyOpen, liveText]);
 
   const tokens = useMemo(() => estimateTokens(liveText), [liveText]);
 
   function flash(label: string) {
+    if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
     setCopied(label);
-    window.setTimeout(() => setCopied(null), 1600);
+    flashTimer.current = window.setTimeout(() => {
+      setCopied(null);
+      flashTimer.current = null;
+    }, 1600);
   }
 
   async function copy(kind: "path" | "full" | "section") {
@@ -99,7 +119,9 @@ export function TopBar({ trailing }: { trailing?: React.ReactNode }) {
     if (!activePath) return;
     try {
       if (kind === "path") {
-        await navigator.clipboard.writeText(reference);
+        const ref = home ? await pathReferenceFor(activePath, home) : reference;
+        setReference(ref);
+        await navigator.clipboard.writeText(ref);
         flash("Copied path");
       } else if (kind === "full") {
         await copyFullContents(activePath, bufferMarkdown() ?? liveText);

@@ -1636,6 +1636,24 @@ describe("G7 trash, copy, settings", () => {
     expect(written.startsWith('<file name="CLAUDE.md">')).toBe(true);
   });
 
+  it("Copy for agent copies the path of the note open at click time", async () => {
+    await boot({ home: HOME });
+    await openClaude();
+    click(q("[data-copy-button]"));
+    await tick(30);
+    expect(q("[data-copy-menu]")!.textContent).toContain("@CLAUDE.md");
+    click(q("[data-copy-button]"));
+    await act(async () => {
+      await useStore.getState().openNote(`${ROOT}/README.md`);
+    });
+    await tick(20);
+    click(q("[data-copy-button]"));
+    const items = Array.from(q("[data-copy-menu]")!.querySelectorAll("button"));
+    click(items[0]);
+    await tick();
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith("@README.md");
+  });
+
   it("Copy current section copies the heading the cursor is under, to the next of its level", async () => {
     const { setCursorHeadingProvider } = await import("./lib/editorBuffer");
     await boot({ home: HOME });

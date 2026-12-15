@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T77** `bug` **Copy menu flashes wrong and copies stale path**
-
-  (from audit) `flash()` in `TopBar.tsx` never clears its timer, so a second copy's message is cut short. The path reference refreshes only while the menu is open, so the first click after switching notes copies the old path.
-
-  Done when: the timer resets on each copy and the path matches the open note.
-
 - **T78** `ux` **Folder rename selects part of the name**
 
   (from audit) The rename input selects up to the last dot for folders too, so `notes.v2` selects only `notes`.
