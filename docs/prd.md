@@ -38,7 +38,7 @@ What the app does now (1.0.0).
 
 **Editor**
 - Every GitHub markdown element plus footnotes loads, edits and saves. A list item can start with any block (heading, code fence, quote, table, rule or raw HTML) and keeps its marker when edited. Footnote definitions stay where they were written, used or not.
-- Tables with column alignment; a table toolbar adds and removes rows and columns and aligns columns.
+- Tables with column alignment; a table toolbar adds and removes rows and columns and aligns columns. On the header row, Insert above and Delete row are disabled so the table keeps its header delimiter.
 - Task lists, quotes, dividers, bullet and numbered lists. Input shortcuts: `# `, `- `, `1. `, `1) `, `[] `, `> `, ``` ``` ``, `---`.
 - Slash menu offers every block type. The block menu reaches H4–H6.
 - Selection toolbar: bold, italic, strikethrough, code, link, turn into heading, Turn into, Clear formatting.

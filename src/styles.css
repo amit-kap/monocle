@@ -790,6 +790,18 @@ body {
   color: var(--text-muted);
 }
 
+.block-menu-item:disabled {
+  color: var(--text-faint);
+}
+
+.block-menu-item:disabled:hover {
+  background: transparent;
+}
+
+.block-menu-item:disabled:hover .block-menu-icon {
+  color: var(--text-faint);
+}
+
 .block-menu-item.is-danger .block-menu-icon {
   color: inherit;
 }

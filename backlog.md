@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T24** `bug` **Header row menu destroys the table**
-
-  (from audit) With the caret in the header row, Insert above or Delete row in `TableControls.tsx` leaves an invalid table that is written as plain `a | b` lines and reopens as paragraphs.
-
-  Done when: those items are disabled on the header row, and a test shows the table keeps its `|---|` line.
-
 - **T25** `bug` **Duplicating a fence with backticks corrupts it**
 
   (from audit) The code block serialiser always writes a three-tick fence, so duplicating a ````md block that contains ```js saves colliding fences. Opening such a note twice also gives different output.

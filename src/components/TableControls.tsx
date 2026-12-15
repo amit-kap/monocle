@@ -27,6 +27,8 @@ type Layout = {
   /** The caret's column and row, when the caret is in this table. */
   column: Rect | null;
   row: Rect | null;
+  /** A table's first row is its header; it cannot be deleted or moved down. */
+  headerRow: boolean;
 };
 type Open = { kind: "column" | "row"; top: number; left: number } | null;
 
@@ -53,18 +55,21 @@ function Item({
   onClick,
   checked,
   danger,
+  disabled,
 }: {
   icon: ReactNode;
   label: string;
   onClick: () => void;
   checked?: boolean;
   danger?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       role="menuitem"
       onClick={onClick}
+      disabled={disabled}
       className={`block-menu-item${danger ? " is-danger" : ""}`}
       data-table-action={label}
     >
@@ -104,6 +109,7 @@ export function TableControls({ editor }: { editor: Editor | null }) {
       }
       let column: Rect | null = null;
       let row: Rect | null = null;
+      let headerRow = false;
       if (at && at.tablePos === tablePos) {
         const cell = ed.view.nodeDOM(at.cellPos) as HTMLElement | null;
         const tr = cell?.parentElement;
@@ -112,9 +118,10 @@ export function TableControls({ editor }: { editor: Editor | null }) {
           const r = tr.getBoundingClientRect();
           column = { top: tableEl.getBoundingClientRect().top, left: c.left, width: c.width, height: 0 };
           row = box(r);
+          headerRow = at.row === 0;
         }
       }
-      setLayout({ tablePos, table: box(tableEl.getBoundingClientRect()), column, row });
+      setLayout({ tablePos, table: box(tableEl.getBoundingClientRect()), column, row, headerRow });
     }
 
     function onMove(event: MouseEvent) {
@@ -157,7 +164,7 @@ export function TableControls({ editor }: { editor: Editor | null }) {
   }, [editor, open]);
 
   if (!editor || !layout) return null;
-  const { table, column, row, tablePos } = layout;
+  const { table, column, row, tablePos, headerRow } = layout;
   const align = columnAlign(editor);
   const c = () => editor.chain().focus();
   const done = (run: () => unknown) => () => {
@@ -242,10 +249,21 @@ export function TableControls({ editor }: { editor: Editor | null }) {
             </>
           ) : (
             <>
-              <Item icon={<ArrowUpToLine size={15} />} label="Insert above" onClick={done(() => c().addRowBefore().run())} />
+              <Item
+                icon={<ArrowUpToLine size={15} />}
+                label="Insert above"
+                disabled={headerRow}
+                onClick={done(() => c().addRowBefore().run())}
+              />
               <Item icon={<ArrowDownToLine size={15} />} label="Insert below" onClick={done(() => c().addRowAfter().run())} />
               <div className="block-menu-sep" />
-              <Item icon={<Trash2 size={15} />} label="Delete row" danger onClick={done(() => c().deleteRow().run())} />
+              <Item
+                icon={<Trash2 size={15} />}
+                label="Delete row"
+                danger
+                disabled={headerRow}
+                onClick={done(() => c().deleteRow().run())}
+              />
             </>
           )}
         </div>
