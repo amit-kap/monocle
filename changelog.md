@@ -38,6 +38,7 @@
 - **T49** `bug` Git warnings blame the login wrongly: login and network sentences now apply only to push and pull, so a commit failing on a locked index gets git's own first line.
 - **T50** `bug` Git commands can hang or deadlock: git output is drained while running, killed children are reaped, and Commit and Discard have time limits.
 - **T51** `bug` Overlapping git refreshes show stale state: each git refresh has a sequence number, so only the latest answer is applied.
+- **T52** `ux` Commit message carries over between notes: the git changes view is remounted per note, clearing a half-typed commit message on switch.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

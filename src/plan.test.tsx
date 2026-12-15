@@ -1717,6 +1717,30 @@ describe("T8 git changes", () => {
     expect(q("[data-git-summary]")!.textContent).toBe("No changes since the last commit.");
   });
 
+  it("a half-typed commit message does not carry over to another note", async () => {
+    await boot();
+    await openClaude();
+    click(q("[data-tab='changes']"));
+    await tick(30);
+    TEXTS[path] = CLAUDE.replace("Run tests.", "Run all tests.");
+    await act(async () => {
+      await useStore.getState().handleFsChange([path]);
+    });
+    await tick(30);
+    const input = q<HTMLInputElement>("[data-commit-message]")!;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(input, "Half typed");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(input.value).toBe("Half typed");
+    await act(async () => {
+      await useStore.getState().openNote(`${ROOT}/README.md`);
+    });
+    await tick(30);
+    expect(q<HTMLInputElement>("[data-commit-message]")?.value ?? "").toBe("");
+  });
+
   it("hides Push on a detached HEAD", async () => {
     await boot();
     await openClaude();

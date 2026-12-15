@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T52** `ux` **Commit message carries over between notes**
-
-  (from audit) The Changes tab stays mounted on note switch, so a half-typed message for note A makes Commit live for note B.
-
-  Done when: the message clears, or is kept per note, on note change.
-
 - **T53** `bug` **Outside commits missed in some repos**
 
   (from audit) `moves_head` ignores refs when `.git` is a file (submodule or worktree), and `handleGitChange` compares roots as plain strings, so a Place added through a symlink never matches canonical paths.

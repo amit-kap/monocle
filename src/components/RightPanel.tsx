@@ -363,7 +363,8 @@ function ChangesTab() {
 
   if (!activePath) return null;
   // An outside edit that met unsaved edits is settled first, even in a repository.
-  if (!notice && git) return <GitChanges />;
+  // Keyed by note so a half-typed commit message does not follow to the next one.
+  if (!notice && git) return <GitChanges key={activePath} />;
   if (!notice) {
     return (
       <Block>
