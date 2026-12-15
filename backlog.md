@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T20** `bug` **Save result overwrites newer edits**
-
-  (from audit) `save` sets `status: saved` and `diskText` after the write without checking that nothing changed. Typing during the write is marked saved, so a switch or quit skips the unsaved prompt; opening another note mid-write gives it the old note's `diskText`.
-
-  Done when: `save` applies its result only when `activePath` and the edit count are unchanged, with a test for each case.
-
 - **T21** `bug` **Trashing an unsaved note can recreate it**
 
   (from audit) `trashEntry` clears `activePath` only after `await refreshDirs`. If autosave fires in that window, `write_file_atomic` recreates the trashed note; if not, the edits vanish without a prompt.

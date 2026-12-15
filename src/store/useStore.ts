@@ -221,6 +221,8 @@ type State = {
   // Bumped whenever activeContent is (re)loaded into the editor. Renames
   // change activePath without bumping it, so they don't reset the buffer.
   loadId: number;
+  /** Counts edits, so a save that finishes late can tell the buffer moved on. */
+  editCount: number;
   status: SaveStatus;
   error: string | null;
   loading: boolean;
@@ -600,6 +602,7 @@ export const useStore = create<State>((set, get) => ({
   activePath: null,
   activeContent: "",
   loadId: 0,
+  editCount: 0,
   status: "idle",
   error: null,
   loading: false,
@@ -1200,7 +1203,8 @@ export const useStore = create<State>((set, get) => ({
     }
   },
 
-  markDirty: () => set({ status: "dirty" }),
+  markDirty: () =>
+    set((state) => ({ status: "dirty", editCount: state.editCount + 1 })),
 
   requestEditorFocus: () =>
     set((state) => ({ editorFocusRequest: state.editorFocusRequest + 1 })),
@@ -1208,7 +1212,7 @@ export const useStore = create<State>((set, get) => ({
   // A note that was not edited is never rewritten: when the text equals what
   // is on disk there is nothing to write.
   save: async (markdown) => {
-    const { activePath, diskText } = get();
+    const { activePath, diskText, editCount } = get();
     if (!activePath) return;
     if (markdown === diskText) {
       set({ status: "idle" });
@@ -1219,11 +1223,20 @@ export const useStore = create<State>((set, get) => ({
       try {
         await fs.writeNote(activePath, markdown);
         lastSeen.set(activePath, markdown);
-        set({ status: "saved", error: null, diskText: markdown });
+        // Apply the result only to the same note at the same edit: typing
+        // during the write leaves it dirty, and a note switch keeps its own
+        // diskText and status.
+        const state = get();
+        if (state.activePath === activePath && state.editCount === editCount) {
+          set({ status: "saved", error: null, diskText: markdown });
+        }
         // Our own saves never reach the watcher, so the tree's dot is asked here.
         if (get().git) void get().refreshGitDirty();
       } catch (error) {
-        set({ status: "error", error: String(error) });
+        const state = get();
+        if (state.activePath === activePath && state.editCount === editCount) {
+          set({ status: "error", error: String(error) });
+        }
       }
     })();
     saveInFlight = write;

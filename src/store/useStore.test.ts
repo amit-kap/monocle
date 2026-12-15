@@ -842,6 +842,43 @@ describe("saving", () => {
     expect(writeNote).toHaveBeenCalledWith("/notes/A.md", "edited");
     expect(useStore.getState().status).toBe("saved");
   });
+
+  it("does not mark the note saved when typing changed it during the write", async () => {
+    await useStore.getState().openNote("/notes/A.md");
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    writeNote.mockImplementationOnce(async () => {
+      await gate;
+    });
+    const saving = useStore.getState().save("first");
+    useStore.getState().markDirty();
+    release();
+    await saving;
+    expect(useStore.getState().status).toBe("dirty");
+    expect(useStore.getState().diskText).toBe("original");
+  });
+
+  it("does not apply a late save result to another note", async () => {
+    await useStore.getState().openNote("/notes/A.md");
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    writeNote.mockImplementationOnce(async () => {
+      await gate;
+    });
+    const saving = useStore.getState().save("A edit");
+    vi.mocked(fs.readNote).mockResolvedValueOnce("B text");
+    await useStore.getState().openNote("/notes/B.md");
+    release();
+    await saving;
+    const state = useStore.getState();
+    expect(state.activePath).toBe("/notes/B.md");
+    expect(state.diskText).toBe("B text");
+    expect(state.status).toBe("idle");
+  });
 });
 
 describe("places", () => {
