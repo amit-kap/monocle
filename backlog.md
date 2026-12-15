@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T18** `bug` **Git reads note names as patterns**
-
-  (from audit) `git add`, `commit --only`, `restore` and `check-ignore` in `git.rs` get note paths as pathspecs, so `[WIP] plan.md`, `Why?.md` or `a*.md` also match sibling notes. Commit can include other notes and Discard all can revert another note's work.
-
-  Done when: a Rust test commits and discards `[a].md` next to `a.md` and only `[a].md` changes.
-
 - **T19** `bug` **Commit and Pull ignore a save in flight**
 
   (from audit) `settleEdits` in `useStore.ts` waits only when status is `dirty`, not `saving`. Clicking Commit or Pull during an autosave commits the old disk text or pulls over a write that lands after.

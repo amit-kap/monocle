@@ -162,12 +162,19 @@ fn relative(root: &Path, path: &Path) -> Result<String, String> {
         .map_err(|_| "The note is outside its repository".to_string())
 }
 
+/// A pathspec that matches the note's own path and nothing else, even when the
+/// name holds glob characters (`[WIP] plan.md`, `Why?.md`, `a*.md`).
+fn literal_pathspec(rel: &str) -> String {
+    format!(":(literal){rel}")
+}
+
 /// The repository a note belongs to, unless git ignores the note, in which
 /// case it is treated as any other note.
 fn tracked_root(path: &Path) -> Option<(PathBuf, String)> {
     let root = repo_root(path)?;
     let rel = relative(&root, path).ok()?;
     // Exit 0 means ignored; 1 means not; anything else means git failed.
+    // check-ignore takes plain pathnames, not pathspecs, so it is already literal.
     let ignored = run(&root, &["check-ignore", "-q", "--", &rel]).ok()?;
     match ignored.status.code() {
         Some(1) => Some((root, rel)),
@@ -297,17 +304,19 @@ pub fn commit(path: &Path, message: &str) -> Result<(), String> {
         return Err("Write a commit message first".into());
     }
     let (root, rel) = tracked_root(path).ok_or("This note is not in a git repository")?;
-    run_ok(&root, &["add", "--", &rel])?;
-    run_ok(&root, &["commit", "--quiet", "-m", message, "--only", "--", &rel])?;
+    let spec = literal_pathspec(&rel);
+    run_ok(&root, &["add", "--", &spec])?;
+    run_ok(&root, &["commit", "--quiet", "-m", message, "--only", "--", &spec])?;
     Ok(())
 }
 
 /// Put the note back to its last commit, in the index and on disk.
 pub fn discard(path: &Path) -> Result<(), String> {
     let (root, rel) = tracked_root(path).ok_or("This note is not in a git repository")?;
+    let spec = literal_pathspec(&rel);
     run_ok(
         &root,
-        &["restore", "--source=HEAD", "--staged", "--worktree", "--", &rel],
+        &["restore", "--source=HEAD", "--staged", "--worktree", "--", &spec],
     )?;
     Ok(())
 }
@@ -499,6 +508,27 @@ mod tests {
         discard(&a).unwrap();
         assert_eq!(fs::read_to_string(&a).unwrap(), "kept\n");
         assert_eq!(run_ok(&dir, &["status", "--porcelain"]).unwrap(), "");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn literal_paths_change_only_the_named_note() {
+        let dir = repo("literal");
+        let pattern = dir.join("[a].md");
+        let plain = dir.join("a.md");
+        fs::write(&pattern, "one\n").unwrap();
+        fs::write(&plain, "other\n").unwrap();
+
+        commit(&pattern, "Add pattern note").unwrap();
+        assert_eq!(note(&pattern).unwrap().unwrap().head.as_deref(), Some("one\n"));
+        assert_eq!(note(&plain).unwrap().unwrap().head, None);
+
+        commit(&plain, "Add plain note").unwrap();
+        fs::write(&pattern, "edited\n").unwrap();
+        fs::write(&plain, "plain edit\n").unwrap();
+        discard(&pattern).unwrap();
+        assert_eq!(fs::read_to_string(&pattern).unwrap(), "one\n");
+        assert_eq!(fs::read_to_string(&plain).unwrap(), "plain edit\n");
         fs::remove_dir_all(&dir).unwrap();
     }
 
