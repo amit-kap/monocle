@@ -23,17 +23,17 @@ export const RIGHT_OPEN_KEY = "monocle:rightOpen";
 export const RIGHT_TAB_KEY = "monocle:rightTab";
 
 // A pane is open unless the user closed it, so anything unreadable means open.
-export function readOpen(key: string, store: Storage): boolean {
+export function readOpen(key: string, store: Storage | null): boolean {
   try {
-    return store.getItem(key) !== "0";
+    return store?.getItem(key) !== "0";
   } catch {
     return true;
   }
 }
 
-export function storeOpen(key: string, store: Storage, open: boolean): void {
+export function storeOpen(key: string, store: Storage | null, open: boolean): void {
   try {
-    store.setItem(key, open ? "1" : "0");
+    store?.setItem(key, open ? "1" : "0");
   } catch {
     // Storage can be blocked; the pane just won't be remembered.
   }
@@ -79,13 +79,21 @@ export function clampWidth(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-export function readWidth(spec: WidthSpec, store: Storage): number {
-  const saved = Number(store.getItem(spec.key));
-  return saved >= spec.min && saved <= spec.max ? saved : spec.default;
+export function readWidth(spec: WidthSpec, store: Storage | null): number {
+  try {
+    const saved = Number(store?.getItem(spec.key));
+    return saved >= spec.min && saved <= spec.max ? saved : spec.default;
+  } catch {
+    return spec.default;
+  }
 }
 
-export function storeWidth(spec: WidthSpec, store: Storage, value: number): void {
-  store.setItem(spec.key, String(value));
+export function storeWidth(spec: WidthSpec, store: Storage | null, value: number): void {
+  try {
+    store?.setItem(spec.key, String(value));
+  } catch {
+    // Storage can be blocked; the width still applies for this session.
+  }
 }
 // The window's top row is 40px (`h-10`) in the sidebar, the note's top bar and
 // the right panel. The macOS traffic lights are centred on that row by

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TINTS, getStoredTint, isTint, storeTint } from "./tint";
 
 describe("getStoredTint", () => {
@@ -44,5 +44,20 @@ describe("isTint", () => {
     expect(isTint("fog")).toBe(true);
     expect(isTint("bone ")).toBe(false);
     expect(isTint(null)).toBe(false);
+  });
+});
+
+describe("blocked storage", () => {
+  it("falls back to bone and never throws on write", () => {
+    const get = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("full");
+    });
+    expect(getStoredTint()).toBe("bone");
+    expect(() => storeTint("sage")).not.toThrow();
+    get.mockRestore();
+    set.mockRestore();
   });
 });

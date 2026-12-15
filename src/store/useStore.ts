@@ -43,6 +43,7 @@ import {
   trailTo,
 } from "../lib/treeView";
 import { dropFolds, moveFolds } from "../lib/folds";
+import { browserStorage } from "../lib/storage";
 import { DISMISS, askModal, askUnsavedChanges } from "./useModalPrompt";
 
 const LAST_FOLDER_KEY = "monocle:lastFolder";
@@ -58,6 +59,22 @@ const RECENTS_KEY = "monocle:recents";
 export const RECENTS_CAP = 20;
 /** How many ⌘P lists when nothing is typed. */
 export const RECENTS_SHOWN = 10;
+
+function readStored(key: string): string | null {
+  try {
+    return browserStorage()?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(key: string, value: string): void {
+  try {
+    browserStorage()?.setItem(key, value);
+  } catch {
+    // Storage can be blocked; the session keeps working without remembering.
+  }
+}
 
 function readRecents(): string[] {
   try {
@@ -364,18 +381,18 @@ type State = {
   pullNote: () => Promise<void>;
 };
 
-function readRightTab(store: Storage): RightTab {
+function readRightTab(store: Storage | null): RightTab {
   try {
-    const saved = store.getItem(RIGHT_TAB_KEY);
+    const saved = store?.getItem(RIGHT_TAB_KEY);
     return RIGHT_TABS.includes(saved as RightTab) ? (saved as RightTab) : "outline";
   } catch {
     return "outline";
   }
 }
 
-function readView(store: Storage): ViewMode {
+function readView(store: Storage | null): ViewMode {
   try {
-    const saved = store.getItem(VIEW_KEY);
+    const saved = store?.getItem(VIEW_KEY);
     return saved === "source" || saved === "split" ? saved : "rich";
   } catch {
     return "rich";
@@ -691,15 +708,15 @@ export const useStore = create<State>((set, get) => ({
   showHidden: false,
   // Read once at module load so the column and the tint are right on the very
   // first paint, before init() runs.
-  contentWidth: readWidth(CONTENT, localStorage),
-  sidebarWidth: readWidth(SIDEBAR, localStorage),
-  rightWidth: readWidth(RIGHT_PANEL, localStorage),
+  contentWidth: readWidth(CONTENT, browserStorage()),
+  sidebarWidth: readWidth(SIDEBAR, browserStorage()),
+  rightWidth: readWidth(RIGHT_PANEL, browserStorage()),
   tint: getStoredTint(),
   editorFocusRequest: 0,
-  leftOpen: readOpen(LEFT_OPEN_KEY, localStorage),
-  rightOpen: readOpen(RIGHT_OPEN_KEY, localStorage),
-  rightTab: readRightTab(localStorage),
-  view: readView(localStorage),
+  leftOpen: readOpen(LEFT_OPEN_KEY, browserStorage()),
+  rightOpen: readOpen(RIGHT_OPEN_KEY, browserStorage()),
+  rightTab: readRightTab(browserStorage()),
+  view: readView(browserStorage()),
   settingsOpen: false,
   renamingPath: null,
   titleDraft: null,
@@ -770,31 +787,23 @@ export const useStore = create<State>((set, get) => ({
 
   toggleLeft: () => {
     const open = !get().leftOpen;
-    storeOpen(LEFT_OPEN_KEY, localStorage, open);
+    storeOpen(LEFT_OPEN_KEY, browserStorage(), open);
     set({ leftOpen: open });
   },
 
   toggleRight: () => {
     const open = !get().rightOpen;
-    storeOpen(RIGHT_OPEN_KEY, localStorage, open);
+    storeOpen(RIGHT_OPEN_KEY, browserStorage(), open);
     set({ rightOpen: open });
   },
 
   setRightTab: (tab) => {
-    try {
-      localStorage.setItem(RIGHT_TAB_KEY, tab);
-    } catch {
-      // Not remembered; the tab still switches.
-    }
+    writeStored(RIGHT_TAB_KEY, tab);
     set({ rightTab: tab });
   },
 
   setView: (view) => {
-    try {
-      localStorage.setItem(VIEW_KEY, view);
-    } catch {
-      // Not remembered; the view still switches.
-    }
+    writeStored(VIEW_KEY, view);
     set({ view });
   },
 
@@ -802,14 +811,14 @@ export const useStore = create<State>((set, get) => ({
   closeSettings: () => set({ settingsOpen: false }),
 
   init: async () => {
-    const showHidden = localStorage.getItem(SHOW_HIDDEN_KEY) === "1";
+    const showHidden = readStored(SHOW_HIDDEN_KEY) === "1";
     // Restored before anything awaits, so a file opened from Finder during
     // startup lands among them rather than being replaced by them.
     const savedTabs = readTabs();
     set({
       showHidden,
-      sidebarWidth: readWidth(SIDEBAR, localStorage),
-      rightWidth: readWidth(RIGHT_PANEL, localStorage),
+      sidebarWidth: readWidth(SIDEBAR, browserStorage()),
+      rightWidth: readWidth(RIGHT_PANEL, browserStorage()),
       ...(savedTabs ? { tabs: savedTabs.tabs, activeTab: savedTabs.active } : {}),
     });
     let home: string | null = null;
@@ -820,7 +829,7 @@ export const useStore = create<State>((set, get) => ({
     }
     // Places carry over from the single root folder of earlier versions; the
     // very first launch starts with the home folder.
-    const legacy = localStorage.getItem(LAST_FOLDER_KEY);
+    const legacy = readStored(LAST_FOLDER_KEY);
     const saved = readList(PLACES_KEY);
     const places = saved ?? (legacy ? [legacy] : home ? [home] : []);
     storeList(PLACES_KEY, places);
@@ -844,7 +853,7 @@ export const useStore = create<State>((set, get) => ({
       await showTab(restored);
       return;
     }
-    const last = localStorage.getItem(LAST_NOTE_KEY);
+    const last = readStored(LAST_NOTE_KEY);
     const remembered =
       last && (get().notes.some((note) => note.path === last) || (await fs.pathExists(last)))
         ? last
@@ -1013,7 +1022,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   setShowHidden: async (value) => {
-    localStorage.setItem(SHOW_HIDDEN_KEY, value ? "1" : "0");
+    writeStored(SHOW_HIDDEN_KEY, value ? "1" : "0");
     set({ showHidden: value });
     await get().refresh();
   },
@@ -1022,19 +1031,19 @@ export const useStore = create<State>((set, get) => ({
   // place: the drag handles clamp as they move, the slider clamps on change.
   setContentWidth: (value) => {
     const next = clampWidth(Math.round(value), CONTENT.min, CONTENT.max);
-    storeWidth(CONTENT, localStorage, next);
+    storeWidth(CONTENT, browserStorage(), next);
     set({ contentWidth: next });
   },
 
   setSidebarWidth: (value) => {
     const next = clampWidth(Math.round(value), SIDEBAR.min, SIDEBAR.max);
-    storeWidth(SIDEBAR, localStorage, next);
+    storeWidth(SIDEBAR, browserStorage(), next);
     set({ sidebarWidth: next });
   },
 
   setRightWidth: (value) => {
     const next = clampWidth(Math.round(value), RIGHT_PANEL.min, RIGHT_PANEL.max);
-    storeWidth(RIGHT_PANEL, localStorage, next);
+    storeWidth(RIGHT_PANEL, browserStorage(), next);
     set({ rightWidth: next });
   },
 
@@ -1930,7 +1939,7 @@ useStore.subscribe((state, prev) => {
 // note keeps the last one; launch checks it still exists before reopening it.
 useStore.subscribe((state, prev) => {
   if (state.activePath && state.activePath !== prev.activePath) {
-    localStorage.setItem(LAST_NOTE_KEY, state.activePath);
+    writeStored(LAST_NOTE_KEY, state.activePath);
     const recents = pushRecent(state.recents, state.activePath);
     storeRecents(recents);
     useStore.setState({ recents });

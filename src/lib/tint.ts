@@ -21,10 +21,18 @@ export function isTint(value: unknown): value is Tint {
 }
 
 export function getStoredTint(): Tint {
-  const value = localStorage.getItem(TINT_KEY);
-  return isTint(value) ? value : "bone";
+  try {
+    const value = localStorage.getItem(TINT_KEY);
+    return isTint(value) ? value : "bone";
+  } catch {
+    return "bone";
+  }
 }
 
 export function storeTint(tint: Tint): void {
-  localStorage.setItem(TINT_KEY, tint);
+  try {
+    localStorage.setItem(TINT_KEY, tint);
+  } catch {
+    // Not remembered; the tint still applies now.
+  }
 }

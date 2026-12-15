@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T85** `chore` **Guard every localStorage write**
-
-  (from audit) `theme.ts` calls `removeItem` at import and several setters call `setItem` unguarded, so blocked or full storage can stop the app from starting.
-
-  Done when: all storage calls are guarded like `storeOpen`.
-
 - **T86** `chore` **Narrow file access or record why**
 
   (from audit) The fs scope allows `**` with write, remove and mkdir the code never uses, the asset scope is `$HOME/**` and `/Volumes/**`, and `csp` is null. Rule 7 and decision 14.

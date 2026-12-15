@@ -97,7 +97,11 @@ export function installBrowserMock(): void {
     { shouldMockEvents: true },
   );
   // Show the demo folder on first run instead of an empty sidebar.
-  if (!localStorage.getItem("monocle:places")) {
-    localStorage.setItem("monocle:places", JSON.stringify([ROOT]));
+  try {
+    if (!localStorage.getItem("monocle:places")) {
+      localStorage.setItem("monocle:places", JSON.stringify([ROOT]));
+    }
+  } catch {
+    // Preview without storage still shows the demo folder.
   }
 }

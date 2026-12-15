@@ -186,3 +186,21 @@ describe("fitting the panes to a small window", () => {
     expect(fitPaneWidths(720, true, false, 440, 460)).toEqual({ sidebar: 420, right: 0 });
   });
 });
+
+describe("blocked storage", () => {
+  const broken = {
+    getItem() {
+      throw new Error("storage is blocked");
+    },
+    setItem() {
+      throw new Error("storage is full");
+    },
+  } as unknown as Storage;
+
+  it("falls back to defaults and never throws", () => {
+    expect(readWidth(CONTENT, broken)).toBe(CONTENT.default);
+    expect(() => storeWidth(CONTENT, broken, 1000)).not.toThrow();
+    expect(readOpen(LEFT_OPEN_KEY, broken)).toBe(true);
+    expect(() => storeOpen(LEFT_OPEN_KEY, broken, false)).not.toThrow();
+  });
+});
