@@ -983,6 +983,59 @@ describe("G5 tokens and the right panel", () => {
     TEXTS[`${ROOT}/CLAUDE.md`] = original;
   });
 
+  it("switching notes clears the Context tab's old links and backlinks", async () => {
+    await boot();
+    await openClaude();
+    click(q("[data-tab='context']"));
+    await tick(80);
+    expect(qa("[data-context-linked]").map((e) => e.textContent)).toEqual([
+      expect.stringContaining("architecture.md"),
+    ]);
+    await act(async () => {
+      await useStore.getState().openNote(`${ROOT}/README.md`);
+    });
+    await tick(30);
+    expect(qa("[data-context-linked]").map((e) => e.textContent)).toEqual([
+      expect.stringContaining("CLAUDE.md"),
+    ]);
+    expect(qa("[data-context-backlink]")).toEqual([]);
+    expect(text()).toContain("No other file links here.");
+  });
+
+  it("Context backlinks include notes past the 400th", async () => {
+    await boot();
+    await openClaude();
+    click(q("[data-tab='context']"));
+    await tick(60);
+    const many = Array.from({ length: 405 }, (_, i) => ({
+      name: `n${i}.md`,
+      path: `${ROOT}/n${i}.md`,
+    }));
+    const late = `${ROOT}/zlate.md`;
+    TEXTS[late] = "See [guide](CLAUDE.md).\n";
+    act(() => {
+      useStore.setState({ notes: [...many, { name: "zlate.md", path: late }] });
+    });
+    await tick(120);
+    expect(qa("[data-context-backlink]").map((e) => e.textContent)).toContain("zlate.md");
+    delete TEXTS[late];
+  });
+
+  it("Context notes are not re-read on a rescan without file changes", async () => {
+    const fs = await import("./lib/fs");
+    await boot();
+    await openClaude();
+    click(q("[data-tab='context']"));
+    await tick(80);
+    const reads = vi.mocked(fs.readNote);
+    reads.mockClear();
+    await act(async () => {
+      await useStore.getState().refreshDirs([ROOT]);
+    });
+    await tick(50);
+    expect(reads).not.toHaveBeenCalled();
+  });
+
   it("the Context tab shows this file, linked files, the total, backlinks and the path", async () => {
     await boot();
     await openClaude();

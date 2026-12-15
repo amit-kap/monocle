@@ -31,6 +31,7 @@
 - **T42** `bug` Push picks the first remote alphabetically: push now uses `origin` when present, otherwise the branch's configured remote, and the warning host follows it.
 - **T43** `bug` Opening a folder runs repo-defined commands: git calls now disable the repository's fsmonitor, hooks and external diff, so a hostile `.git/config` cannot run a command.
 - **T44** `bug` Discarding every hunk can leave a diff: the merged result now takes its final newline from the side of the last kept change, so discarding all hunks matches HEAD byte for byte.
+- **T45** `bug` Context tab shows stale and partial links: its lists now clear on note switch, backlinks cover every note, and note reads are cached per file so rescans without changes read nothing.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

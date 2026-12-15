@@ -212,6 +212,11 @@ type State = {
   home: string | null;
   tree: TreeNode[];
   notes: NoteFile[];
+  /**
+   * Bumped per path whenever that note's text changes (our save, an outside
+   * edit, a revert): the Context tab re-reads only those notes.
+   */
+  fileRevs: Record<string, number>;
   expanded: Set<string>;
   selectedDir: string | null;
   /** The folder whose page is open in the centre, if any. */
@@ -407,6 +412,16 @@ function storeExpanded(expanded: Set<string>): void {
   storeList(EXPANDED_KEY, expanded);
 }
 
+/** Mark these paths as changed for the Context tab's per-file cache. */
+function bumpFileRevs(revs: Record<string, number>, paths: string[]): Record<string, number> {
+  let next: Record<string, number> | null = null;
+  for (const path of paths) {
+    if (!next) next = { ...revs };
+    next[path] = (next[path] ?? 0) + 1;
+  }
+  return next ?? revs;
+}
+
 /** `path` moved from `from` to `to`: where it is now. */
 function rebase(path: string | null, from: string, to: string): string | null {
   if (!path) return path;
@@ -597,6 +612,7 @@ export const useStore = create<State>((set, get) => ({
   home: null,
   tree: [],
   notes: [],
+  fileRevs: {},
   expanded: new Set<string>(),
   selectedDir: null,
   folderPage: null,
@@ -1237,6 +1253,9 @@ export const useStore = create<State>((set, get) => ({
         // Apply the result only to the same note at the same edit: typing
         // during the write leaves it dirty, and a note switch keeps its own
         // diskText and status.
+        set((state) => ({
+          fileRevs: bumpFileRevs(state.fileRevs, [activePath]),
+        }));
         const state = get();
         if (state.activePath === activePath && state.editCount === editCount) {
           set({ status: "saved", error: null, diskText: markdown });
@@ -1278,6 +1297,10 @@ export const useStore = create<State>((set, get) => ({
       return place !== null && isShown(place, p, showHidden);
     });
     if (shown.length === 0) return;
+    const changedNotes = shown.filter((p) => /\.(md|markdown)$/i.test(p));
+    if (changedNotes.length > 0) {
+      set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, changedNotes) }));
+    }
     await get().refreshDirs(dirsToRescan(shown));
     const notices: Record<string, ChangeNotice> = {};
     // Notes edited back to the text they had before any unreviewed edit.
@@ -1396,6 +1419,7 @@ export const useStore = create<State>((set, get) => ({
       }
       await fs.writeNote(path, notice.before);
       lastSeen.set(path, notice.before);
+      set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, [path]) }));
       if (path === state.activePath) {
         set({
           changes: rest,
@@ -1440,6 +1464,7 @@ export const useStore = create<State>((set, get) => ({
     try {
       await fs.writeNote(path, after);
       lastSeen.set(path, after);
+      set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, [path]) }));
       const rest = { ...get().changes };
       if (after === notice.before) delete rest[path];
       else rest[path] = { ...notice, after };
@@ -1553,7 +1578,10 @@ export const useStore = create<State>((set, get) => ({
     set({ gitBusy: "discard" });
     try {
       await fs.gitDiscard(activePath);
-      set({ gitWarning: null });
+      set((state) => ({
+        gitWarning: null,
+        fileRevs: bumpFileRevs(state.fileRevs, [activePath]),
+      }));
       void get().refreshGitDirty();
       const text = await fs.readNote(activePath);
       lastSeen.set(activePath, text);
@@ -1588,13 +1616,14 @@ export const useStore = create<State>((set, get) => ({
       await fs.writeNote(activePath, text);
       lastSeen.set(activePath, text);
       void get().refreshGitDirty();
-      set({
+      set((state) => ({
         activeContent: text,
         diskText: text,
         liveText: text,
         loadId: get().loadId + 1,
         status: "idle",
-      });
+        fileRevs: bumpFileRevs(state.fileRevs, [activePath]),
+      }));
     } catch (error) {
       set({ error: String(error) });
     }
@@ -1629,6 +1658,7 @@ export const useStore = create<State>((set, get) => ({
       set({ gitWarning: null });
       const text = await fs.readNote(activePath);
       lastSeen.set(activePath, text);
+      set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, [activePath]) }));
       if (get().activePath === activePath && text !== get().diskText) {
         set({
           activeContent: text,

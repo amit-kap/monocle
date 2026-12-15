@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T45** `bug` **Context tab shows stale and partial links**
-
-  (from audit) `linked` and `backlinks` in `RightPanel.tsx` are not reset on note switch, so the new note shows the last note's lists. Backlinks read only the first 400 notes, so "No other file links here" can be false, and every rescan re-reads them.
-
-  Done when: state clears on switch, the cap is removed or shown, and reads rerun only when files change.
-
 - **T46** `bug` **Pull that removes the open note warns**
 
   (from audit) When a pull deletes or renames the open note, the following `readNote` throws and the catch shows "Git couldn't pull" while the editor keeps the deleted text.

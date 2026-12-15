@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "../store/useStore";
 import { RIGHT_TABS, type RightTab } from "../types";
 import { RIGHT_PANEL, clampWidth, readWidth, storeWidth } from "../lib/layout";
@@ -129,62 +129,101 @@ function OutlineTab() {
 }
 
 /** What an agent loads with this file: its tokens, the files it links to, who links here. */
-function ContextTab() {
+type CachedNote = { rev: number; text: string };
+
+function ContextTab({ cache }: { cache: { current: Map<string, CachedNote> } }) {
   const activePath = useStore((s) => s.activePath);
   const liveText = useStore((s) => s.liveText);
   const notes = useStore((s) => s.notes);
-  const [linked, setLinked] = useState<{ path: string; tokens: number }[]>([]);
-  const [backlinks, setBacklinks] = useState<string[]>([]);
+  const fileRevs = useStore((s) => s.fileRevs);
+  const [linkedState, setLinkedState] = useState<{ path: string; rows: { path: string; tokens: number }[] }>({
+    path: "",
+    rows: [],
+  });
+  const [backlinkState, setBacklinkState] = useState<{ path: string; paths: string[] }>({
+    path: "",
+    paths: [],
+  });
   const own = estimateTokens(liveText);
   const linkKey = activePath
     ? linkedFiles(liveText, activePath).join("\n")
     : "";
+  // The path is part of the state so a switch never shows the old note's rows.
+  const linked = linkedState.path === activePath ? linkedState.rows : [];
+  const backlinks = backlinkState.path === activePath ? backlinkState.paths : [];
+  const notesKey = notes.map((note) => note.path).join("\n");
 
   useEffect(() => {
     if (!activePath) return;
     let cancelled = false;
     const paths = linkKey ? linkKey.split("\n") : [];
+    if (paths.length === 0) {
+      setLinkedState({ path: activePath, rows: [] });
+      return;
+    }
     void Promise.all(
       paths.map(async (path) => {
         try {
           // A link to a file that is not there loads nothing.
           if (!(await pathExists(path))) return null;
-          return { path, tokens: estimateTokens(await readNote(path)) };
+          const rev = fileRevs[path] ?? 0;
+          const cached = cache.current.get(path);
+          let text = cached && cached.rev === rev ? cached.text : "";
+          if (!cached || cached.rev !== rev) {
+            text = await readNote(path);
+            cache.current.set(path, { rev, text });
+          }
+          return { path, tokens: estimateTokens(text) };
         } catch {
           return null;
         }
       }),
     ).then((rows) => {
-      if (!cancelled)
-        setLinked(
-          rows.filter((r): r is { path: string; tokens: number } => r !== null),
-        );
+      if (!cancelled) {
+        setLinkedState({
+          path: activePath,
+          rows: rows.filter((r): r is { path: string; tokens: number } => r !== null),
+        });
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [activePath, linkKey]);
+  }, [activePath, linkKey, fileRevs, cache]);
 
-  // Who links here needs every note read once; it follows the file, not the keystrokes.
+  // Who links here needs every note read once, cached until its text changes.
   useEffect(() => {
     if (!activePath) return;
     let cancelled = false;
     void (async () => {
       const texts = new Map<string, string>();
-      for (const note of notes.slice(0, 400)) {
+      for (const note of notes) {
         if (note.path === activePath) continue;
+        const rev = fileRevs[note.path] ?? 0;
+        const cached = cache.current.get(note.path);
+        if (cached && cached.rev === rev) {
+          texts.set(note.path, cached.text);
+          continue;
+        }
         try {
-          texts.set(note.path, await readNote(note.path));
+          const text = await readNote(note.path);
+          cache.current.set(note.path, { rev, text });
+          texts.set(note.path, text);
         } catch {
+          cache.current.delete(note.path);
           // Unreadable: it cannot be said to link here.
         }
       }
-      if (!cancelled) setBacklinks(linkedFrom(texts, activePath));
+      if (!cancelled) {
+        setBacklinkState({ path: activePath, paths: linkedFrom(texts, activePath) });
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [activePath, notes]);
+    // notesKey stands in for notes: same paths, no need to re-read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePath, notesKey, fileRevs, cache]);
 
   if (!activePath) return null;
   const total = own + linked.reduce((sum, f) => sum + f.tokens, 0);
@@ -681,6 +720,8 @@ export function RightPanel() {
     Boolean(s.activePath && s.changes[s.activePath]),
   );
   const hunkCount = useHunks().length;
+  // Kept at the panel level so switching notes or tabs reuses what was read.
+  const noteCache = useRef(new Map<string, CachedNote>());
   const [width, setWidth] = useState(() =>
     readWidth(RIGHT_PANEL, localStorage),
   );
@@ -771,7 +812,7 @@ export function RightPanel() {
             ) : tab === "outline" ? (
               <OutlineTab />
             ) : tab === "context" ? (
-              <ContextTab />
+              <ContextTab cache={noteCache} />
             ) : (
               <ChangesTab />
             )}
