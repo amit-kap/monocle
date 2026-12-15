@@ -119,11 +119,11 @@ export function SettingsModal() {
                   data-hidden-toggle
                   onClick={() => void setShowHidden(!showHidden)}
                   className={`relative h-5 w-[34px] shrink-0 rounded-full transition-colors ${
-                    showHidden ? "bg-[var(--accent)]" : "bg-[var(--border-strong)]"
+                    showHidden ? "bg-[var(--accent)]" : "bg-[var(--switch-off)]"
                   }`}
                 >
                   <span
-                    className={`absolute top-0.5 size-4 rounded-full bg-white transition-[left] ${
+                    className={`absolute top-0.5 size-4 rounded-full bg-[var(--switch-knob)] transition-[left] ${
                       showHidden ? "left-4" : "left-0.5"
                     }`}
                   />

@@ -6,7 +6,7 @@
 :root {
   color-scheme: light;
   --bg: #fbfaf7;
-  --bg-sidebar: #f3f1ec;
+  --bg-sidebar: #f8f6f3;
   --bg-menu: #ffffff;
   --bg-elevated: #ffffff;
   --bg-hover: rgba(35, 33, 28, 0.05);
@@ -55,13 +55,16 @@
   --code-keyword: #a23b2a;
   --code-string: #4e6b45;
   --code-number: #8a5a1e;
-  --code-comment: #8a857b;
+  --code-comment: #6d675d;
   --code-function: #6b4e86;
   --code-type: #8a5a1e;
   --code-variable: #23211c;
   --code-punctuation: #6e6a62;
   --code-tag: #4e6b45;
   --code-attr: #8a5a1e;
+  --diff-add: #2f6b3a;
+  --switch-off: #777268;
+  --switch-knob: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -110,6 +113,9 @@
     --code-punctuation: #938e84;
     --code-tag: #a9c08f;
     --code-attr: #e2b65c;
+    --diff-add: #8fce9a;
+    --switch-off: #7d8290;
+    --switch-knob: #16171b;
   }
 }
 
@@ -158,6 +164,9 @@
   --code-punctuation: #938e84;
   --code-tag: #a9c08f;
   --code-attr: #e2b65c;
+  --diff-add: #8fce9a;
+  --switch-off: #7d8290;
+  --switch-knob: #16171b;
 }
 
 /* Page tint: the editor's writing column, app-wide rather than per note. Each
@@ -223,6 +232,17 @@
 :root[data-theme="light"] .page[data-tint] {
   --text-faint: #6a645a;
   --text-muted: #5f594f;
+}
+
+/* Dark tints are deeper too: lift faint ink so it clears 4.5:1 on sand,
+   sage, rose and fog as well as bone. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .page[data-tint] {
+    --text-faint: #9c978d;
+  }
+}
+:root[data-theme="dark"] .page[data-tint] {
+  --text-faint: #9c978d;
 }
 
 * {

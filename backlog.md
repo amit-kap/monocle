@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T71** `bug` **Text contrast below AA in places**
-
-  (from audit) Light `--text-faint` on the sidebar is 4.35:1; dark faint on the sand, sage, rose and fog tints is 4.25–4.45; light `--code-comment` is 3.25:1; the hard-coded diff green is about 2.5:1 in dark mode; the Settings switch is 4.0:1 on and 1.5:1 off. Rule 3.
-
-  Done when: each pair reaches 4.5:1 for text and 3:1 for the switch, in both themes.
-
 - **T72** `ux` **Modals do not hold focus**
 
   (from audit) Settings never moves focus in, traps Tab or restores focus, so typing still edits the note and ⌘N, ⌘T and ⌘W still act. `ModalHost` has no Tab trap, and two window Escape handlers close stacked dialogs together.

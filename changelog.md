@@ -57,6 +57,7 @@
 - **T68** `bug` Closing the window on the last tab fails: the window now has close permission, so ⌘W on the last tab closes through the unsaved-changes guard instead of rejecting.
 - **T69** `bug` Side panes crowd out the editor: stored pane widths are fitted to the window leaving at least 300 px for the editor, and the top bar compacts when tight.
 - **T70** `bug` Brass used as text and icon colour: inline code, footnote refs, links, the Copy path, Review diff and row hovers now use neutral ink, and rows use a background tint for hover/active.
+- **T71** `bug` Text contrast below AA in places: lifted light sidebar and dark tint faint ink, light code comments, dark diff green, and the Settings switch track/knob to reach 4.5:1 text and 3:1 switch contrast.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.
