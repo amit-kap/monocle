@@ -111,9 +111,12 @@ fn store_asset(note: &Path, bytes: &[u8], ext: &str) -> Result<(String, std::pat
 }
 
 /// Whether a changed path could change the tree: a note, or a folder. Paths
-/// inside skipped folders (dependencies, caches, packages) never are.
-fn worth_reporting(path: &Path) -> bool {
-    for part in path.components() {
+/// inside skipped folders (dependencies, caches, packages) never are — but
+/// only below the Place root: a Place can itself live in `~/Library` (iCloud
+/// Drive), `build`, `dist` or `target`.
+fn worth_reporting(root: &Path, path: &Path) -> bool {
+    let relative = path.strip_prefix(root).unwrap_or(path);
+    for part in relative.components() {
         if let Some(name) = part.as_os_str().to_str() {
             // Hidden folders are filtered by the UI, which knows the toggle.
             if tree::skip_dir(name, true) {
@@ -131,6 +134,16 @@ fn worth_reporting(path: &Path) -> bool {
         Ok(meta) => meta.is_dir(),
         Err(_) => path.extension().is_none(),
     }
+}
+
+/// The watched Place holding `path`, longest first, so a nested Place strips
+/// its own root rather than the outer one.
+fn place_root<'a>(roots: &'a [String], path: &Path) -> Option<&'a Path> {
+    roots
+        .iter()
+        .map(|root| Path::new(root.as_str()))
+        .filter(|root| path.starts_with(root))
+        .max_by_key(|root| root.components().count())
 }
 
 /// The tree under `root`, read natively. Async so a large folder never blocks
@@ -158,6 +171,7 @@ fn start_watch(
     // Dropping the old watcher closes its channel, which ends its thread.
     *state.0.lock().unwrap() = Some(watcher);
 
+    let watch_roots = roots;
     let self_writes = writes.0.clone();
     std::thread::spawn(move || {
         let mut pending: HashSet<String> = HashSet::new();
@@ -178,8 +192,11 @@ fn start_watch(
                         for path in event.paths {
                             if let Some(root) = git::moves_head(&path) {
                                 repos.insert(root.to_string_lossy().to_string());
-                            } else if worth_reporting(&path) {
-                                pending.insert(path.to_string_lossy().to_string());
+                            } else {
+                                let root = place_root(&watch_roots, &path);
+                                if worth_reporting(root.unwrap_or(Path::new("")), &path) {
+                                    pending.insert(path.to_string_lossy().to_string());
+                                }
                             }
                         }
                     }
@@ -385,19 +402,40 @@ mod tests {
 
     #[test]
     fn reports_markdown_and_folders_but_not_other_files() {
-        assert!(worth_reporting(Path::new("/p/CLAUDE.md")));
-        assert!(worth_reporting(Path::new("/p/notes.MARKDOWN")));
-        assert!(worth_reporting(Path::new("/p/new-folder")));
-        assert!(!worth_reporting(Path::new("/p/image.png")));
-        assert!(!worth_reporting(Path::new("/p/.CLAUDE.md.tmp-brief")));
+        let root = Path::new("/p");
+        assert!(worth_reporting(root, Path::new("/p/CLAUDE.md")));
+        assert!(worth_reporting(root, Path::new("/p/notes.MARKDOWN")));
+        assert!(worth_reporting(root, Path::new("/p/new-folder")));
+        assert!(!worth_reporting(root, Path::new("/p/image.png")));
+        assert!(!worth_reporting(root, Path::new("/p/.CLAUDE.md.tmp-brief")));
     }
 
     #[test]
-    fn ignores_skipped_folders() {
-        assert!(!worth_reporting(Path::new("/p/node_modules/x/readme.md")));
-        assert!(!worth_reporting(Path::new("/p/.git/HEAD.md")));
-        assert!(!worth_reporting(Path::new("/Users/me/Library/notes.md")));
-        assert!(!worth_reporting(Path::new("/p/Photos Library.photoslibrary/x")));
+    fn ignores_skipped_folders_below_the_place_root() {
+        let root = Path::new("/p");
+        assert!(!worth_reporting(root, Path::new("/p/node_modules/x/readme.md")));
+        assert!(!worth_reporting(root, Path::new("/p/.git/HEAD.md")));
+        assert!(!worth_reporting(
+            Path::new("/Users/me"),
+            Path::new("/Users/me/Library/notes.md")
+        ));
+        assert!(!worth_reporting(root, Path::new("/p/Photos Library.photoslibrary/x")));
+    }
+
+    #[test]
+    fn reports_notes_in_a_place_inside_icloud_library_and_build_folders() {
+        let icloud = Path::new("/Users/me/Library/Mobile Documents/com~apple~CloudDocs/notes");
+        assert!(worth_reporting(icloud, &icloud.join("CLAUDE.md")));
+        assert!(worth_reporting(icloud, &icloud.join("docs/readme.md")));
+        assert!(!worth_reporting(icloud, &icloud.join("node_modules/x/readme.md")));
+        let build = Path::new("/p/build/project");
+        assert!(worth_reporting(build, &build.join("note.md")));
+        assert!(!worth_reporting(build, &build.join("dist/out.md")));
+        let nested = vec!["/Users/me".to_string(), icloud.to_string_lossy().into_owned()];
+        assert_eq!(
+            place_root(&nested, &icloud.join("CLAUDE.md")),
+            Some(icloud)
+        );
     }
 
     #[test]

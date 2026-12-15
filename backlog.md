@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T55** `bug` **Watcher ignores Places under Library or build**
-
-  (from audit) `worth_reporting` in `lib.rs` tests every part of the absolute path with `skip_dir`, so a Place inside `~/Library` (iCloud Drive), `build`, `dist` or `target` gets no outside-edit notices, rescans or dots.
-
-  Done when: the Place root is stripped before the test, with a Rust test for an iCloud Drive path.
-
 - **T56** `bug` **Watcher misses dotted folders and bursts**
 
   (from audit) A deleted folder named like `v1.0` is not reported, and the watcher flushes only after 300 ms of quiet, so a steady stream of events delays it indefinitely.

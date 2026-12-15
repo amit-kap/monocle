@@ -29,7 +29,7 @@ What the app does now (1.0.0).
 - Keyboard: arrows move through the tree and open the note they land on, ←/→ fold and unfold, Enter or Space opens or folds. `⌘P` results walk with ↑/↓ inside the box; Enter opens and hands the caret to the editor.
 - A note opened from outside every Place (Finder "Open With") opens without switching anything. The breadcrumb offers "Add folder to sidebar".
 - Notes: create (`⌘N`), rename, delete. Titles are editable inline and rename the file; the extension is kept.
-- One watcher covers every Place. Outside edits rescan only the changed folder's parent; Monocle's own saves are ignored.
+- One watcher covers every Place. Outside edits rescan only the changed folder's parent; Monocle's own saves are ignored. The skip list (`node_modules`, `build`, `dist`, `target`, `~/Library`, packages) applies only below the Place root, so a Place inside iCloud Drive or a build folder still gets outside-edit notices.
 
 **Tabs**
 - A tab is a view. A tree click changes the selected tab; `+` or `⌘T` opens one; `⌘`-click opens in a new one; `⌘W` closes (the last closes the window). Also `⌘⇧[ ]`, `⌘1–9` and middle-click close.
