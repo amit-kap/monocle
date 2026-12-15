@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T15** `bug` **Search by folder name shows nothing**
-
-  (from Duet) Searching a folder's name, such as "agent" for the Agents folder, matches it but leaves its Place collapsed, so no results show. `searchTree` in `src/lib/fs.ts` opens a parent only when a file under it matches.
-
-  Done when: searching "agent" with an Agents folder shows that folder under its expanded Place, with a test in `fs.test.ts`.
-
 - **T16** `bug` **Commit row overflows the right panel**
 
   (from Duet) In the git Changes view, the Discard all, Pull, Push and Commit row is wider than the 280px panel, so Commit is cut off.

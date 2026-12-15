@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T15** `bug` Search by folder name shows nothing: searching a folder's name now opens its parent Place so the matching folder shows.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

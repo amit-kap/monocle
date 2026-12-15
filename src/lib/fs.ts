@@ -61,7 +61,7 @@ export const SEARCH_LIMIT = 200;
 export type SearchResult = {
   /** The tree cut down to the matches and the folders that lead to them. */
   nodes: TreeNode[];
-  /** Folders to show open: only those on the way to a matching file. */
+  /** Folders to show open: only those on the way to a matching file or folder. */
   open: Set<string>;
   /** Whether matches were left out to stay under the limit. */
   capped: boolean;
@@ -70,8 +70,8 @@ export type SearchResult = {
 /**
  * Filter the tree by name. A file matches on its name; a folder whose own name
  * matches stays with everything in it, but shut, so one letter can't open the
- * whole disk. Only the folders leading to a matching file open, and at most
- * `limit` matches are kept.
+ * whole disk. Only the folders leading to a matching file or folder open, and
+ * at most `limit` matches are kept.
  */
 export function searchTree(
   nodes: TreeNode[],
@@ -103,7 +103,7 @@ export function searchTree(
       const children = walk(node.children ?? []);
       if (children.length > 0) {
         out.push({ ...node, children });
-        if (children.some((c) => c.kind === "file" || open.has(c.path))) open.add(node.path);
+        open.add(node.path);
       }
     }
     return out;

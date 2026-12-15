@@ -165,6 +165,22 @@ describe("searchTree", () => {
     expect(result.capped).toBe(false);
   });
 
+  it("opens the Place holding a folder whose own name matches", async () => {
+    const { searchTree } = await import("./fs");
+    const places = [
+      {
+        ...d("/p/home", [d("/p/home/Agents", [f("/p/home/Agents/a.md")]), d("/p/home/Other", [])]),
+        place: true,
+      },
+    ];
+    const result = searchTree(places, "agent");
+    expect(result.nodes.map((n) => n.path)).toEqual(["/p/home"]);
+    expect(result.nodes[0].children?.map((n) => n.path)).toEqual(["/p/home/Agents"]);
+    expect(result.open.has("/p/home")).toBe(true);
+    // The matching folder itself stays shut, as before.
+    expect(result.open.has("/p/home/Agents")).toBe(false);
+  });
+
   it("stops at the limit and says so", async () => {
     const { searchTree } = await import("./fs");
     const many = Array.from({ length: 5 }, (_, i) => f(`/p/note${i}.md`));
