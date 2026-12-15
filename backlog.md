@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T23** `bug` **Image-only table cell is erased on edit**
-
-  (from audit) `writeCell` in `MarkdownTable.ts` skips cells whose text is empty, so a cell holding only an image or footnote ref saves empty when another cell in its row is edited.
-
-  Done when: a fixture with an image-only and a ref-only cell survives an edit to a neighbouring cell.
-
 - **T24** `bug` **Header row menu destroys the table**
 
   (from audit) With the caret in the header row, Insert above or Delete row in `TableControls.tsx` leaves an invalid table that is written as plain `a | b` lines and reopens as paragraphs.

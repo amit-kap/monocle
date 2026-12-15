@@ -82,7 +82,10 @@ export const MarkdownTable = Table.extend({
           // which older WebKit cannot even parse.
           const writeCell = (cell: Cell) => {
             const content = cell.firstChild;
-            if (!content?.textContent.trim()) return;
+            // A cell can hold inline atoms (an image, a footnote ref) whose
+            // text is empty; it still has to be rendered. An empty paragraph
+            // renders nothing by itself.
+            if (!content) return;
 
             const from = out.out.length;
             out.renderInline(content);

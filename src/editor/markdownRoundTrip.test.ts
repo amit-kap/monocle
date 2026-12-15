@@ -180,6 +180,13 @@ const FIXTURES: Array<{ name: string; input: string; expected: string }> = [
     expected: "| a |\n| --- |\n| x \\| y |\n",
   },
   {
+    // Image-only and footnote-ref-only cells have no text, so the serializer
+    // used to skip them and save them empty.
+    name: "table with image-only and footnote-ref-only cells",
+    input: "| a | b | c |\n| --- | --- | --- |\n| ![img](x.png) | [^1] | one |\n\n[^1]: Note.\n",
+    expected: "| a | b | c |\n| --- | --- | --- |\n| ![img](x.png) | [^1] | one |\n\n[^1]: Note.",
+  },
+  {
     name: "two tables separated by a blank line",
     input: "| a |\n| --- |\n| 1 |\n\n| b |\n| --- |\n| 2 |\n",
     expected: "| a |\n| --- |\n| 1 |\n\n| b |\n| --- |\n| 2 |\n",
