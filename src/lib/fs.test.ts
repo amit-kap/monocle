@@ -80,6 +80,21 @@ describe("the plan's file rules", () => {
     expect(invokeMock).toHaveBeenCalledWith("create_dir", { path: "/notes/untitled folder 2" });
   });
 
+  it("keeps the typed capitalization on a case-only note or folder rename", async () => {
+    const { renameNoteFile, renameDirectory } = await import("./fs");
+    const pluginFs = await import("@tauri-apps/plugin-fs");
+    const exists = vi.mocked(pluginFs.exists);
+    const rename = vi.mocked(pluginFs.rename);
+    exists.mockReset();
+    exists.mockResolvedValue(true);
+    rename.mockClear();
+    expect(await renameNoteFile("/notes/foo.md", "Foo")).toBe("/notes/Foo.md");
+    expect(rename).toHaveBeenLastCalledWith("/notes/foo.md", "/notes/Foo.md");
+    expect(await renameDirectory("/notes/notes", "Notes")).toBe("/notes/Notes");
+    expect(rename).toHaveBeenLastCalledWith("/notes/notes", "/notes/Notes");
+    exists.mockResolvedValue(false);
+  });
+
   it("moves to the system Trash through the Rust command", async () => {
     const { trashPath } = await import("./fs");
     await trashPath("/notes/a.md");

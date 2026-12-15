@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T59** `bug` **Case-only rename fails**
-
-  (from audit) Renaming `foo.md` to `Foo` gives `Foo 2.md`, and `notes` to `Notes` throws "already exists", because APFS reports the same file as existing.
-
-  Done when: case-only renames keep the typed name, with tests.
-
 - **T60** `bug` **Rename accepts slashes and hidden names**
 
   (from audit) Rename checks only empty and unchanged names, so `a/b` moves the item into a sibling folder with a wrong tree, and `.x` hides the open note.

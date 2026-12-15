@@ -1,4 +1,4 @@
-import { exists, readTextFile, rename } from "@tauri-apps/plugin-fs";
+import { exists, readTextFile, rename, stat } from "@tauri-apps/plugin-fs";
 import { invoke } from "@tauri-apps/api/core";
 import { dirname, join } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -173,6 +173,20 @@ export async function createDirectory(parent: string): Promise<string> {
   return candidate;
 }
 
+/** Whether two paths name the same entry, including a case-only rename. */
+async function sameEntry(path: string, target: string): Promise<boolean> {
+  if (path.toLowerCase() !== target.toLowerCase()) return false;
+  try {
+    const [a, b] = await Promise.all([stat(path), stat(target)]);
+    if (a.ino != null && b.ino != null && a.dev != null && b.dev != null) {
+      return a.ino === b.ino && a.dev === b.dev;
+    }
+  } catch {
+    // No stat to confirm; a case-only name on a case-insensitive volume is the same entry.
+  }
+  return true;
+}
+
 /** Renames a folder. Notes go through `renameNoteFile`, which keeps `.md`. */
 export async function renameDirectory(
   path: string,
@@ -180,7 +194,11 @@ export async function renameDirectory(
 ): Promise<string> {
   const target = await join(await dirname(path), newName.trim());
   if (target === path) return path;
-  if (await exists(target)) throw new Error(`"${newName}" already exists`);
+  // A case-only rename on APFS sees its own new name as existing; rename
+  // straight to it so the typed capitalization is kept.
+  if (!(await sameEntry(path, target)) && (await exists(target))) {
+    throw new Error(`"${newName}" already exists`);
+  }
   await rename(path, target);
   return target;
 }
@@ -195,7 +213,9 @@ export async function renameNoteFile(
   const ext = MD_EXT.exec(path)?.[0] ?? ".md";
   const target = await join(folder, `${base}${ext}`);
   if (target === path) return path;
-  const uniqueTarget = await uniqueNotePath(folder, base, ext);
+  const uniqueTarget = (await sameEntry(path, target))
+    ? target
+    : await uniqueNotePath(folder, base, ext);
   await rename(path, uniqueTarget);
   return uniqueTarget;
 }
