@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { homeDir } from "@tauri-apps/api/path";
+import * as pathApi from "@tauri-apps/api/path";
 import {
   RIGHT_TABS,
   type ChangeNotice,
@@ -493,6 +494,17 @@ let dirtyAgain = false;
 // Which refreshGit ask is the latest; older answers are dropped even if they
 // land after a newer one.
 let gitAsk = 0;
+
+/** A root with symlinks resolved when the platform can, else the path itself. */
+async function canonicalRoot(path: string): Promise<string> {
+  const normalize = (pathApi as { normalize?: (p: string) => Promise<string> }).normalize;
+  if (typeof normalize !== "function") return path;
+  try {
+    return await normalize(path);
+  } catch {
+    return path;
+  }
+}
 
 /** Folders in the tree that are the top of a git repository. */
 function repoFolders(nodes: TreeNode[], out: string[] = []): string[] {
@@ -1545,7 +1557,14 @@ export const useStore = create<State>((set, get) => ({
 
   handleGitChange: async (roots) => {
     const { git } = get();
-    if (git && roots.includes(git.root)) await get().refreshGit();
+    if (git) {
+      let matches = roots.includes(git.root);
+      if (!matches) {
+        const root = await canonicalRoot(git.root);
+        matches = (await Promise.all(roots.map(canonicalRoot))).includes(root);
+      }
+      if (matches) await get().refreshGit();
+    }
     await get().refreshGitDirty();
   },
 

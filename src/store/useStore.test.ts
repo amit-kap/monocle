@@ -4,6 +4,7 @@ import type { TreeNode } from "../types";
 vi.mock("@tauri-apps/api/path", () => ({
   dirname: vi.fn(),
   homeDir: vi.fn(async () => "/home/me"),
+  normalize: vi.fn(async (p: string) => (p === "/link" ? "/real" : p)),
 }));
 vi.mock("../lib/fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/fs")>();
@@ -716,6 +717,13 @@ describe("notes git tracks", () => {
     readNote.mockResolvedValue("b\n");
     await useStore.getState().handleFsChange(["/notes/B.md"]);
     expect(useStore.getState().changes["/notes/B.md"]).toBeUndefined();
+  });
+
+  it("matches git-change roots through a symlinked Place", async () => {
+    useStore.setState({ git: { ...committed, root: "/real" } });
+    gitNote.mockClear();
+    await useStore.getState().handleGitChange(["/link"]);
+    expect(gitNote).toHaveBeenCalledWith("/notes/A.md");
   });
 
   it("ignores an older refresh answer that lands after a newer one", async () => {

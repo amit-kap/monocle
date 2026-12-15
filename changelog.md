@@ -39,6 +39,7 @@
 - **T50** `bug` Git commands can hang or deadlock: git output is drained while running, killed children are reaped, and Commit and Discard have time limits.
 - **T51** `bug` Overlapping git refreshes show stale state: each git refresh has a sequence number, so only the latest answer is applied.
 - **T52** `ux` Commit message carries over between notes: the git changes view is remounted per note, clearing a half-typed commit message on switch.
+- **T53** `bug` Outside commits missed in some repos: git-dir changes in linked worktrees and submodules resolve to their worktree root, and root matching resolves symlinked Places.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

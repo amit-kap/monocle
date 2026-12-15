@@ -3,6 +3,7 @@
 //! a note's committed text, commit that one note, put it back to the last
 //! commit, and push. Decision 40 in `docs/decisions.md`.
 
+use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -259,6 +260,7 @@ pub fn note(path: &Path) -> Result<Option<GitNote>, String> {
     let Some((root, rel)) = tracked_root(path) else {
         return Ok(None);
     };
+    let root = fs::canonicalize(&root).unwrap_or(root);
     let head = run(&root, &["show", &format!("HEAD:{rel}")])
         .ok()
         .filter(|o| o.status.success())
@@ -500,22 +502,86 @@ fn rebasing(root: &Path) -> bool {
         .any(|p| root.join(p.trim()).exists())
 }
 
+/// Where the working tree lives for an actual git dir. A normal repo's
+/// `.git` folder is beside its worktree; a linked worktree names its `.git`
+/// file in `worktrees/<name>/gitdir`; a submodule's gitdir lives under the
+/// superproject's `.git/modules/` and records `core.worktree` in its config.
+fn worktree_of_gitdir(gitdir: &Path) -> Option<PathBuf> {
+    let gitdir_file = gitdir.join("gitdir");
+    if let Ok(text) = fs::read_to_string(&gitdir_file) {
+        let target = text.trim();
+        if !target.is_empty() {
+            let target_path = if Path::new(target).is_absolute() {
+                PathBuf::from(target)
+            } else {
+                gitdir.join(target)
+            };
+            let root = if target_path.file_name().and_then(|n| n.to_str()) == Some(".git") {
+                target_path.parent().map(Path::to_path_buf)
+            } else {
+                Some(target_path)
+            };
+            if let Some(root) = root {
+                return Some(root);
+            }
+        }
+    }
+    if let Ok(config) = fs::read_to_string(gitdir.join("config")) {
+        for line in config.lines() {
+            let trimmed = line.trim();
+            if let Some(value) = trimmed
+                .strip_prefix("worktree")
+                .and_then(|rest| rest.trim_start().strip_prefix('='))
+            {
+                let value = value.trim();
+                if !value.is_empty() {
+                    let root = if Path::new(value).is_absolute() {
+                        PathBuf::from(value)
+                    } else {
+                        gitdir.join(value)
+                    };
+                    return Some(root);
+                }
+            }
+        }
+    }
+    // A submodule gitdir under `.git/modules/a/b` sits below the same
+    // relative path in the superproject.
+    let parts: Vec<_> = gitdir.components().collect();
+    let at = parts.iter().position(|c| c.as_os_str() == ".git");
+    if let Some(at) = at {
+        let rest: Vec<_> = parts[at + 1..]
+            .iter()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        if rest.first().map(String::as_str) == Some("modules") && rest.len() > 1 {
+            let super_root: PathBuf = parts[..at].iter().collect();
+            let mut root = super_root;
+            for part in &rest[1..] {
+                root.push(part);
+            }
+            return Some(root);
+        }
+    }
+    if gitdir.file_name().and_then(|n| n.to_str()) == Some(".git") {
+        return gitdir.parent().map(Path::to_path_buf);
+    }
+    None
+}
+
 /// Whether a changed path inside `.git` can change what the Changes pane shows:
 /// a commit, a checkout, a reset or a push moves HEAD or a ref.
 pub fn moves_head(path: &Path) -> Option<PathBuf> {
     let parts: Vec<_> = path.components().collect();
     let at = parts.iter().position(|c| c.as_os_str() == ".git")?;
-    let inside: Vec<_> = parts[at + 1..]
-        .iter()
-        .map(|c| c.as_os_str().to_string_lossy())
-        .collect();
-    let first = inside.first()?;
-    let relevant = matches!(first.as_ref(), "HEAD" | "packed-refs" | "refs");
-    if !relevant {
-        return None;
-    }
-    let root: PathBuf = parts[..at].iter().collect();
-    Some(root)
+    let rel = parts[at + 1..].iter().position(|c| {
+        matches!(c.as_os_str().to_str(), Some("HEAD" | "packed-refs" | "refs"))
+    })? + at + 1;
+    // Everything before HEAD/packed-refs/refs is the actual git dir, which may
+    // be `.git/worktrees/<name>` or `.git/modules/<path>`.
+    let gitdir: PathBuf = parts[..rel].iter().collect();
+    let root = worktree_of_gitdir(&gitdir)?;
+    Some(fs::canonicalize(&root).unwrap_or(root))
 }
 
 #[cfg(test)]
@@ -892,6 +958,72 @@ mod tests {
         assert!(err.contains("would be overwritten"), "{err}");
         assert_eq!(fs::read_to_string(&a).unwrap(), "one\nunsaved\nthree\n");
         clean_up(&[&remote, &ours, &theirs]);
+    }
+
+    #[test]
+    fn follows_linked_worktree_and_submodule_gitdirs() {
+        use std::os::unix::fs::symlink;
+        let main = repo("wt-main");
+        let a = main.join("a.md");
+        fs::write(&a, "x\n").unwrap();
+        commit(&a, "init").unwrap();
+        run_ok(&main, &["branch", "other"]).unwrap();
+        let wt = scratch("wt-other");
+        fs::remove_dir_all(&wt).unwrap();
+        run_ok(
+            &main,
+            &["worktree", "add", "-q", wt.to_str().unwrap(), "other"],
+        )
+        .unwrap();
+        // The worktree directory name is derived from the checkout path.
+        let moved = main
+            .join(".git/worktrees")
+            .read_dir()
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path()
+            .join("HEAD");
+        assert_eq!(moves_head(&moved), Some(wt.canonicalize().unwrap()));
+
+        // A submodule's gitdir is under the superproject's .git/modules.
+        let origin = repo("sub-origin");
+        fs::write(origin.join("s.md"), "s\n").unwrap();
+        commit(&origin.join("s.md"), "sub init").unwrap();
+        let superp = repo("super");
+        run_ok(
+            &superp,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                "-q",
+                origin.to_str().unwrap(),
+                "mods/sub",
+            ],
+        )
+        .unwrap();
+        let sub_head = superp.join(".git/modules/mods/sub/HEAD");
+        assert_eq!(
+            moves_head(&sub_head),
+            Some(superp.join("mods/sub").canonicalize().unwrap())
+        );
+
+        // A symlinked Place resolves to the same canonical root as git_note.
+        let link = scratch("real-link");
+        fs::remove_dir_all(&link).unwrap();
+        symlink(&main, &link).unwrap();
+        let via_link = note(&link.join("a.md")).unwrap().unwrap();
+        assert_eq!(via_link.root, main.canonicalize().unwrap().to_string_lossy());
+        assert_eq!(
+            moves_head(&main.join(".git/HEAD")),
+            Some(main.canonicalize().unwrap())
+        );
+        let _ = link;
+
+        clean_up(&[&main, &wt, &origin, &superp]);
     }
 
     #[test]

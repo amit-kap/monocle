@@ -90,6 +90,7 @@ vi.mock("@tauri-apps/api/path", () => ({
   homeDir: vi.fn(async () => "/Users/me"),
   dirname: vi.fn(async (p: string) => p.slice(0, p.lastIndexOf("/"))),
   join: vi.fn(async (...parts: string[]) => parts.join("/")),
+  normalize: vi.fn(async (p: string) => p),
 }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null) }));

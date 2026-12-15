@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T53** `bug` **Outside commits missed in some repos**
-
-  (from audit) `moves_head` ignores refs when `.git` is a file (submodule or worktree), and `handleGitChange` compares roots as plain strings, so a Place added through a symlink never matches canonical paths.
-
-  Done when: a commit in a submodule and in a symlinked Place updates the pane.
-
 - **T54** `bug` **Git edge cases in status and host**
 
   (from audit) A decomposed (NFD) file name is not recomposed before `git show`, so the note looks never committed. `url_host` misreads a URL with `@` in its path. `parse_status` mishandles `R` in the second column. A failed `git status` silently drops that repo's dots.
