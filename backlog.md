@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T35** `bug` **Outside edit jumps the note to the top**
-
-  (from audit) A reload of the open note bumps `loadId`, and `EditorPane` restores scroll, caret and undo only on a tab switch. When an agent saves the open note, the editor jumps to the top and the caret is lost.
-
-  Done when: a reload of the same path keeps scroll and, where the text allows, the caret.
-
 - **T36** `bug` **Split view sync can drop a source edit**
 
   (from audit) Both sync directions share `syncTimer` in `EditorPane.tsx`. A rich or properties edit within 250 ms of a source edit cancels the source-to-rich sync, and the source edit is overwritten.

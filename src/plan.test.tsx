@@ -855,6 +855,43 @@ describe("G6 changes", () => {
     TEXTS[`${ROOT}/CLAUDE.md`] = CLAUDE;
   });
 
+  it("reloading the open note keeps its scroll and caret", async () => {
+    await boot();
+    await openClaude();
+    const scroller = q(".editor-scroll")!;
+    scroller.scrollTop = 180;
+    type TestEditor = {
+      commands: { setTextSelection: (pos: number) => boolean };
+      state: {
+        doc: { descendants: (f: (n: { isText: boolean; text?: string }, p: number) => void) => void };
+        selection: { from: number; to: number };
+      };
+    };
+    const ed = (q(".tiptap") as unknown as { editor: TestEditor }).editor;
+    let caret = -1;
+    ed.state.doc.descendants((node, pos) => {
+      if (caret >= 0 || !node.isText) return;
+      const at = node.text?.indexOf("Run tests.") ?? -1;
+      if (at >= 0) caret = pos + at + 4;
+    });
+    expect(caret).toBeGreaterThan(0);
+    act(() => {
+      ed.commands.setTextSelection(caret);
+    });
+    expect(ed.state.selection.from).toBe(caret);
+
+    TEXTS[`${ROOT}/CLAUDE.md`] = edited;
+    await act(async () => {
+      await useStore.getState().handleFsChange([`${ROOT}/CLAUDE.md`]);
+    });
+    await tick(30);
+    expect(scroller.scrollTop).toBe(180);
+    // The edit was below the caret, so it lands on the same text position.
+    const now = (q(".tiptap") as unknown as { editor: TestEditor }).editor;
+    expect(now.state.selection.from).toBe(caret);
+    TEXTS[`${ROOT}/CLAUDE.md`] = CLAUDE;
+  });
+
   it("the Changes tab counts the changes and keeps or reverts one at a time", async () => {
     await boot();
     await openClaude();

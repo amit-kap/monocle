@@ -18,7 +18,7 @@ import {
   setCursorHeadingProvider,
 } from "../lib/editorBuffer";
 import { noteDir } from "../lib/imagePath";
-import { loadDocument } from "../editor/loadDocument";
+import { loadDocument, restoreSelection } from "../editor/loadDocument";
 import { splitFrontmatter } from "../lib/frontmatter";
 import { composeNote } from "../lib/compose";
 import { headingAtLine, parseHeadings } from "../lib/outline";
@@ -330,6 +330,14 @@ export function EditorPane() {
     for (const id of tabStates.current.keys()) {
       if (!tabs.some((t) => t.id === id)) tabStates.current.delete(id);
     }
+    // Reloading the open note from an outside edit keeps the same tab and path.
+    const sameNoteReload =
+      leaving.path !== null && leaving.path === activePath && leaving.tab === activeTab;
+    const previousSelection = sameNoteReload ? editor.state.selection : null;
+    const previousScroller = editorDom?.closest(".editor-scroll") as HTMLElement | null;
+    const previousScroll = sameNoteReload
+      ? (previousScroller?.scrollTop ?? lastScroll.current)
+      : 0;
     shown.current = { tab: activeTab, path: activePath };
     if (!activePath) return;
     cancelAutosave();
@@ -342,9 +350,14 @@ export function EditorPane() {
     // nothing is saved against the wrong note; then attach this note's.
     setFoldPath(editor.view, null);
     if (restore) editor.view.updateState(restore.state);
-    else loadDocument(editor, split.body);
+    else {
+      loadDocument(editor, split.body);
+      if (sameNoteReload && previousSelection) {
+        restoreSelection(editor, { from: previousSelection.from, to: previousSelection.to });
+      }
+    }
     setFoldPath(editor.view, activePath);
-    const scrollTo = restore?.scroll ?? 0;
+    const scrollTo = restore?.scroll ?? (sameNoteReload ? previousScroll : 0);
     lastScroll.current = scrollTo;
     doc.current = {
       original: activeContent,

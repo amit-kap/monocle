@@ -21,6 +21,7 @@
 - **T32** `bug` Block after an unclosed fence becomes code: the patch now writes the closing fence before a paragraph added after a block whose fence was never closed.
 - **T33** `bug` Frontmatter swallows body text: a top `---` block without any `key:` line stays body text, and a BOM-prefixed frontmatter is detected and kept.
 - **T34** `bug` Empty tags list cannot be edited: an empty list is now an editable property field, and duplicate tag chips render without a key warning.
+- **T35** `bug` Outside edit jumps the note to the top: reloading the open note now keeps its scroll position and the caret where the text allows.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.
