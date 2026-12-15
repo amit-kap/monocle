@@ -1,13 +1,21 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { EditorState, Annotation, Transaction } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  redo as redoCommand,
+  undo as undoCommand,
+} from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 
 export type SourceHandle = {
   /** Replace the text from outside (a rich edit, a reload). Not reported back. */
   setText: (text: string) => void;
   getText: () => string;
+  undo: () => boolean;
+  redo: () => boolean;
   /** Scroll so the given zero-based line is at the top. */
   scrollToLine: (line: number) => void;
   /** The zero-based line the cursor is on. */
@@ -117,6 +125,14 @@ export const SourcePane = forwardRef<
       });
     },
     getText: () => view.current?.state.doc.toString() ?? "",
+    undo: () => {
+      const editor = view.current;
+      return editor ? undoCommand(editor) : false;
+    },
+    redo: () => {
+      const editor = view.current;
+      return editor ? redoCommand(editor) : false;
+    },
     scrollToLine(line) {
       const editor = view.current;
       if (!editor) return;

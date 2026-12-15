@@ -17,6 +17,7 @@ import {
   setAutosaveStopper,
   setBufferSerializer,
   setCursorHeadingProvider,
+  setHistoryRunner,
 } from "../lib/editorBuffer";
 import { noteDir } from "../lib/imagePath";
 import { loadDocument, restoreSelection } from "../editor/loadDocument";
@@ -431,6 +432,18 @@ export function EditorPane() {
     if (!editor) return;
     setBufferSerializer(() => composeText());
     setAutosaveStopper(cancelAutosave);
+    setHistoryRunner((action) => {
+      const mode = useStore.getState().view;
+      const useSource =
+        mode === "source" || (mode === "split" && lastFocus.current === "source");
+      if (useSource) {
+        return action === "undo"
+          ? Boolean(sourceRef.current?.undo())
+          : Boolean(sourceRef.current?.redo());
+      }
+      if (!editor) return false;
+      return action === "undo" ? editor.commands.undo() : editor.commands.redo();
+    });
     setCursorHeadingProvider(() => {
       const mode = useStore.getState().view;
       const useSource =
@@ -453,6 +466,7 @@ export function EditorPane() {
       setBufferSerializer(null);
       setAutosaveStopper(null);
       setCursorHeadingProvider(null);
+      setHistoryRunner(null);
     };
     // composeText reads refs and the editor; it needs no other dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps

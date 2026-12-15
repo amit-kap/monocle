@@ -76,7 +76,15 @@ vi.mock("@tauri-apps/api/window", () => ({
     destroy: vi.fn(async () => {}),
   }),
 }));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const listenHandlers = vi.hoisted(
+  () => new Map<string, (event: { payload: unknown }) => void>(),
+);
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
+    listenHandlers.set(name, handler);
+    return () => listenHandlers.delete(name);
+  }),
+}));
 const invoke = vi.hoisted(() =>
   vi.fn(async (cmd: string, _args?: unknown): Promise<unknown> =>
     cmd === "save_asset" ? "assets/image-1.png" : undefined,
@@ -1344,6 +1352,47 @@ describe("G4 editing", () => {
     expect(host.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(buttons[0]);
     act(() => r.unmount());
+  });
+
+  it("Edit menu Undo and Redo go through the rich and source editor histories", async () => {
+    await boot();
+    await openClaude();
+    const ed = (q(".tiptap") as unknown as {
+      editor: { commands: { insertContent: (text: string) => boolean } };
+    }).editor;
+    act(() => {
+      ed.commands.insertContent("XYZ");
+    });
+    expect(q(".tiptap")!.textContent).toContain("XYZ");
+    act(() => {
+      listenHandlers.get("menu")?.({ payload: "undo" });
+    });
+    await tick();
+    expect(q(".tiptap")!.textContent).not.toContain("XYZ");
+    act(() => {
+      listenHandlers.get("menu")?.({ payload: "redo" });
+    });
+    await tick();
+    expect(q(".tiptap")!.textContent).toContain("XYZ");
+
+    click(q("button[data-view='source']"));
+    await tick();
+    const { EditorView } = await import("@codemirror/view");
+    const view = EditorView.findFromDOM(q("[data-source-pane] .cm-editor")!)!;
+    act(() => {
+      view.dispatch({ changes: { from: 0, insert: "SRC" } });
+    });
+    expect(q("[data-source-pane] .cm-content")!.textContent).toContain("SRC");
+    act(() => {
+      listenHandlers.get("menu")?.({ payload: "undo" });
+    });
+    await tick();
+    expect(q("[data-source-pane] .cm-content")!.textContent).not.toContain("SRC");
+    act(() => {
+      listenHandlers.get("menu")?.({ payload: "redo" });
+    });
+    await tick();
+    expect(q("[data-source-pane] .cm-content")!.textContent).toContain("SRC");
   });
 
   it("the slash menu offers every block type", async () => {

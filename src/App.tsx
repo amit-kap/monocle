@@ -10,7 +10,7 @@ import { FolderPage } from "./components/FolderPage";
 import { TopBar } from "./components/TopBar";
 import { RightPanel } from "./components/RightPanel";
 import { StatusBar } from "./components/StatusBar";
-import { bufferMarkdown } from "./lib/editorBuffer";
+import { bufferMarkdown, runHistory } from "./lib/editorBuffer";
 import { openNextInNewTab, useStore } from "./store/useStore";
 import { modalOpen } from "./lib/modalFocus";
 import {
@@ -122,7 +122,13 @@ function App() {
         else state.openSettings();
         return;
       }
-      if (useStore.getState().settingsOpen || useModalPrompt.getState().pending) return;
+      if (modalOpen() || useStore.getState().settingsOpen || useModalPrompt.getState().pending) {
+        return;
+      }
+      if (event.payload === "undo" || event.payload === "redo") {
+        runHistory(event.payload);
+        return;
+      }
       if (event.payload === "new-tab") void state.newTab();
       if (event.payload === "close-tab") {
         void state.closeTab().then((closed) => {

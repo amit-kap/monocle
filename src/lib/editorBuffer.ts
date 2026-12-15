@@ -40,3 +40,16 @@ export function stopPendingAutosave(): void {
 export function cursorHeadingIndex(): number {
   return cursorHeading ? cursorHeading() : -1;
 }
+
+// Undo/redo from the app menu goes through whichever editor pane has the
+// keyboard, so WKWebView's native undo manager never bypasses the document.
+
+let historyRunner: ((action: "undo" | "redo") => boolean) | null = null;
+
+export function setHistoryRunner(fn: ((action: "undo" | "redo") => boolean) | null): void {
+  historyRunner = fn;
+}
+
+export function runHistory(action: "undo" | "redo"): boolean {
+  return historyRunner ? historyRunner(action) : false;
+}

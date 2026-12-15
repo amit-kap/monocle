@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T82** `bug` **Undo menu items may bypass the editor**
-
-  (from audit) The Edit menu uses native Undo and Redo items, which in WKWebView may go to the native undo manager instead of ProseMirror or CodeMirror history. Not verified.
-
-  Done when: ⌘Z and ⇧⌘Z from the menu undo and redo through the editor history in both panes.
-
 - **T83** `bug` **Link clicks may open in the webview**
 
   (from audit) StarterKit's Link has `openOnClick` on and calls `window.open`, which is not routed through the opener plugin. Not verified in the built app.
