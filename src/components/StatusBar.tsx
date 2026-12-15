@@ -41,8 +41,8 @@ export function StatusBar() {
   // Keyed on the outside edit, not on liveText: typing must not re-diff the
   // whole note for a notice that has not changed.
   const summary = useMemo(
-    () => (notice ? changeSummary(notice.before, notice.after) : ""),
-    [notice?.before, notice?.after],
+    () => (notice && !notice.gone ? changeSummary(notice.before, notice.after) : ""),
+    [notice?.before, notice?.after, notice?.gone],
   );
 
   function review() {
@@ -74,7 +74,9 @@ export function StatusBar() {
           <>
             <span className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
             <span data-change-notice className="truncate">
-              Changed on disk {timeAgo(notice.at)} · {summary}
+              {notice.gone
+                ? `Deleted or moved outside Monocle ${timeAgo(notice.at)}`
+                : `Changed on disk ${timeAgo(notice.at)} · ${summary}`}
             </span>
             <button
               type="button"

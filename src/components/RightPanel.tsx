@@ -388,11 +388,13 @@ function ChangesTab() {
   return (
     <div className="flex h-full flex-col">
       <div className="shrink-0 px-5 pt-4" data-changes-header>
-        <Caption left="CHANGED ON DISK" />
+        <Caption left={notice.gone ? "DELETED OR MOVED ON DISK" : "CHANGED ON DISK"} />
         <p className="text-[13px] leading-5">
-          Edited outside the app {timeAgo(notice.at)}.
+          {notice.gone
+            ? `This note was deleted or moved outside the app ${timeAgo(notice.at)}.`
+            : `Edited outside the app ${timeAgo(notice.at)}.`}
         </p>
-        {unsaved && (
+        {!notice.gone && unsaved && (
           <p className="mt-1 text-[12px] leading-[18px] text-[var(--text-muted)]">
             You have unsaved edits. Keep all loads the outside version and
             replaces them. Revert all saves your edits over it.
@@ -434,7 +436,7 @@ function ChangesTab() {
                     {hunk.removed > 0 && `−${hunk.removed}`}
                   </span>
                 </button>
-                {!unsaved && (
+                {!unsaved && !notice.gone && (
                   <>
                     <button
                       type="button"

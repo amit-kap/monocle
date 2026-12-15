@@ -52,6 +52,7 @@
 - **T63** `bug` Missing Places stay unwatched and mislabelled: refresh re-arms watches, rescanning clears a stale missing mark, and adding or removing a Place keeps missing marks on the others.
 - **T64** `ux` Missing favourite notes still shown: a starred note or folder no longer in the tree is dimmed and disabled, with its star still available to remove it.
 - **T65** `bug` Folder rename leaves state behind: folder renames now rebase folded Places, change notices, watcher last-seen text and file revisions too.
+- **T66** `bug` Open note deleted outside is recreated: a deleted or moved open note now shows a notice, stops autosave, and later saves refuse to recreate the old path.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

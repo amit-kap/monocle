@@ -1348,6 +1348,13 @@ export const useStore = create<State>((set, get) => ({
       set({ status: "idle" });
       return;
     }
+    if (get().changes[activePath]?.gone) {
+      set({
+        status: "error",
+        error: "This note was deleted or moved outside Monocle. It was not saved there.",
+      });
+      return;
+    }
     set({ status: "saving" });
     const write = (async () => {
       try {
@@ -1425,6 +1432,24 @@ export const useStore = create<State>((set, get) => ({
       try {
         text = await fs.readNote(path);
       } catch {
+        const state = get();
+        if (path === state.activePath) {
+          // Deleted or moved outside: stop autosave, show the notice, and do
+          // not recreate the old path on the next save.
+          stopPendingAutosave();
+          lastSeen.delete(path);
+          const rest = { ...state.changes };
+          rest[path] = {
+            before: state.diskText,
+            after: "",
+            at: Date.now(),
+            gone: true,
+          };
+          set({
+            changes: rest,
+            status: state.status === "dirty" || state.status === "saving" ? "idle" : state.status,
+          });
+        }
         continue;
       }
       const state = get();
@@ -1486,6 +1511,23 @@ export const useStore = create<State>((set, get) => ({
     if (!notice) return;
     const rest = { ...get().changes };
     delete rest[path];
+    if (notice.gone) {
+      if (path === get().activePath) {
+        const parent = parentDir(path);
+        set({
+          changes: rest,
+          activePath: null,
+          activeContent: "",
+          diskText: "",
+          liveText: "",
+          loadId: get().loadId + 1,
+          status: "idle",
+          folderPage: placeOf(get().places, parent) ? parent : null,
+          selectedDir: null,
+        });
+      } else set({ changes: rest });
+      return;
+    }
     if (path === get().activePath && get().diskText !== notice.after) {
       lastSeen.set(path, notice.after);
       set({
@@ -1510,6 +1552,23 @@ export const useStore = create<State>((set, get) => ({
     delete rest[path];
     const state = get();
     try {
+      if (notice.gone) {
+        const text = notice.before ?? "";
+        await fs.writeNote(path, text);
+        lastSeen.set(path, text);
+        set((s) => ({ fileRevs: bumpFileRevs(s.fileRevs, [path]) }));
+        if (path === state.activePath) {
+          set({
+            changes: rest,
+            activeContent: text,
+            diskText: text,
+            liveText: text,
+            loadId: get().loadId + 1,
+            status: "idle",
+          });
+        } else set({ changes: rest });
+        return;
+      }
       if (path === state.activePath && state.diskText !== notice.after) {
         set({ changes: rest });
         const buffer = bufferMarkdown();
@@ -1545,7 +1604,7 @@ export const useStore = create<State>((set, get) => ({
   keepHunk: (path, index) => {
     const state = get();
     const notice = state.changes[path];
-    if (!notice || notice.before === null) return;
+    if (!notice || notice.before === null || notice.gone) return;
     if (path === state.activePath && state.diskText !== notice.after) return;
     const before = mergeHunks(notice.before, notice.after, (i) =>
       i === index ? "after" : "before",
@@ -1559,7 +1618,7 @@ export const useStore = create<State>((set, get) => ({
   revertHunk: async (path, index) => {
     const state = get();
     const notice = state.changes[path];
-    if (!notice || notice.before === null) return;
+    if (!notice || notice.before === null || notice.gone) return;
     if (path === state.activePath && state.diskText !== notice.after) return;
     const after = mergeHunks(notice.before, notice.after, (i) =>
       i === index ? "before" : "after",

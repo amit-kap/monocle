@@ -33,6 +33,8 @@ export type ChangeNotice = {
   before: string | null;
   after: string;
   at: number;
+  /** The file was deleted or moved away outside the app. */
+  gone?: boolean;
 };
 
 /** What git knows about the open note, when it lives in a repository. */

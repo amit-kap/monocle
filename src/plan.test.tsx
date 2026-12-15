@@ -1799,6 +1799,35 @@ describe("T8 git changes", () => {
     expect(q("[data-git-summary]")!.textContent).toBe("No changes since the last commit.");
   });
 
+  it("a deleted open note shows a notice and is never written back", async () => {
+    const fs = await import("./lib/fs");
+    await boot();
+    await openClaude();
+    const editorEl = q(".tiptap")!;
+    const ed = (editorEl as unknown as {
+      editor: { commands: { insertContent: (text: string) => boolean } };
+    }).editor;
+    act(() => {
+      ed.commands.insertContent("Unsaved ");
+    });
+    const path = `${ROOT}/CLAUDE.md`;
+    vi.mocked(fs.readNote).mockRejectedValueOnce(new Error("No such file or directory"));
+    await act(async () => {
+      await useStore.getState().handleFsChange([path]);
+    });
+    await tick(30);
+    expect(useStore.getState().changes[path]?.gone).toBe(true);
+    expect(q("[data-change-notice]")!.textContent).toMatch(/Deleted or moved/i);
+    await tick(1200);
+    expect(fsMock.writes).toEqual([]);
+    // Typing after the deletion still must not recreate the old path.
+    act(() => {
+      ed.commands.insertContent("More ");
+    });
+    await tick(1200);
+    expect(fsMock.writes).toEqual([]);
+  });
+
   it("a half-typed commit message does not carry over to another note", async () => {
     await boot();
     await openClaude();

@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T66** `bug` **Open note deleted outside is recreated**
-
-  (from audit) When the open note is deleted or moved outside the app, `handleFsChange` skips it, and the next autosave recreates it at the old path, giving a duplicate after an agent's move.
-
-  Done when: a deleted or moved open note shows a notice and is not written back.
-
 - **T67** `bug` **Nested Places share row identity**
 
   (from audit) Rows are found by path alone, so with Places `~` and `~/.claude` the folder appears twice and selection, focus and rename resolve to the first copy.
