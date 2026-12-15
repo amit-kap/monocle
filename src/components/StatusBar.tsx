@@ -106,7 +106,8 @@ export function StatusBar() {
                 role="img"
                 aria-label={warning.text}
                 title={warning.text}
-                className="flex items-center text-[var(--danger)]"
+                tabIndex={0}
+                className="flex items-center rounded text-[var(--danger)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
               >
                 <WarningIcon className="size-3.5" />
               </span>

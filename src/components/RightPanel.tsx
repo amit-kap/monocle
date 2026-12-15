@@ -448,6 +448,7 @@ function ChangesTab() {
                     <button
                       type="button"
                       data-keep-hunk
+                      aria-label={`Keep changes at line ${hunk.line}`}
                       onClick={() => keepHunk(activePath, hunk.index)}
                       className={HUNK_BTN}
                     >
@@ -456,6 +457,7 @@ function ChangesTab() {
                     <button
                       type="button"
                       data-revert-hunk
+                      aria-label={`Revert changes at line ${hunk.line}`}
                       onClick={() => void revertHunk(activePath, hunk.index)}
                       className={HUNK_BTN}
                     >
@@ -620,6 +622,7 @@ function GitChanges() {
                 <button
                   type="button"
                   data-discard-hunk
+                  aria-label={`Discard changes at line ${hunk.line}`}
                   onClick={() => void discardGitHunk(hunk.index)}
                   className={HUNK_BTN}
                 >

@@ -276,6 +276,9 @@ function App() {
       {error && (
         <button
           type="button"
+          role="alert"
+          aria-label={error}
+          title="Dismiss"
           onClick={() => setError(null)}
           className="absolute bottom-3 right-3 max-w-[420px] rounded-[var(--radius)] border border-[var(--border)] bg-[var(--bg-menu)] px-3 py-2 text-left text-[12px] text-[var(--danger)] shadow-[var(--shadow-menu)]"
         >

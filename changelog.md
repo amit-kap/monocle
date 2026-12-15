@@ -62,6 +62,7 @@
 - **T73** `ux` Tab strips are not keyboard operable: both strips now have roving tabindex, arrow/Home/End keys, aria-controls to their panel, and close buttons stay focusable.
 - **T74** `ux` Sidebar tree and row menu need keyboard: tree roles and aria-expanded, F10/Context-menu opens the row menu with focus and arrow keys, and the hidden More button is not tabbable.
 - **T75** `ux` Editor menus and handles are mouse-only: the block handle, block/table/Turn-into menus are keyboard reachable with focus, arrows, Enter and Escape, and the code language label shows for the caret.
+- **T76** `ux` Errors and warnings are not announced: the error toast is an alert with an accessible name, the git warning is focusable, and hunk buttons name their line.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

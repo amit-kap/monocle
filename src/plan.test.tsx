@@ -1301,6 +1301,37 @@ describe("G4 editing", () => {
 });
 
 describe("G5 tokens and the right panel", () => {
+  it("announces failures, makes git warnings focusable and names hunk buttons by line", async () => {
+    await boot();
+    await openClaude();
+    act(() => useStore.getState().setError("Couldn't save the note."));
+    const toast = q<HTMLElement>('[role="alert"]')!;
+    expect(toast).not.toBeNull();
+    expect(toast.getAttribute("aria-label")).toBe("Couldn't save the note.");
+    click(toast);
+    expect(useStore.getState().error).toBeNull();
+
+    act(() => {
+      useStore.setState({
+        gitWarning: { kind: "action", text: "Git couldn't commit: index.lock exists." },
+      });
+    });
+    const warning = q<HTMLElement>("[data-git-warning]")!;
+    expect(warning.tabIndex).toBe(0);
+    act(() => warning.focus());
+    expect(document.activeElement).toBe(warning);
+
+    TEXTS[`${ROOT}/CLAUDE.md`] = CLAUDE.replace("Run tests.", "Run all tests.");
+    await act(async () => {
+      await useStore.getState().handleFsChange([`${ROOT}/CLAUDE.md`]);
+    });
+    click(q("[data-tab='changes']"));
+    await tick(30);
+    expect(q("[data-keep-hunk]")!.getAttribute("aria-label")).toMatch(/Keep.*line \d+/);
+    expect(q("[data-revert-hunk]")!.getAttribute("aria-label")).toMatch(/Revert.*line \d+/);
+    TEXTS[`${ROOT}/CLAUDE.md`] = CLAUDE;
+  });
+
   it("the status bar shows the save state and the file type on the right", async () => {
     await boot();
     await openClaude();

@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T76** `ux` **Errors and warnings are not announced**
-
-  (from audit) The error toast has no `role=alert` and no accessible name, the git warning icon is not focusable, and hunk buttons are all named just Keep, Revert or Discard.
-
-  Done when: a failed save is announced, the warning is reachable, and hunk buttons name their line.
-
 - **T77** `bug` **Copy menu flashes wrong and copies stale path**
 
   (from audit) `flash()` in `TopBar.tsx` never clears its timer, so a second copy's message is cut short. The path reference refreshes only while the menu is open, so the first click after switching notes copies the old path.
