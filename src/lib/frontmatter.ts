@@ -8,8 +8,16 @@ export type Split = {
 };
 
 export function splitFrontmatter(text: string): Split {
-  const match = /^---[ \t]*\r?\n([\s\S]*?\r?\n)?---[ \t]*(\r?\n|$)/.exec(text);
+  // A UTF-8 BOM sits before the opening delimiter. It stays part of the
+  // frontmatter so saving writes the file back byte-for-byte.
+  const match = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?\r?\n)?---[ \t]*(\r?\n|$)/.exec(text);
   if (!match) return { frontmatter: "", body: text };
+  // A horizontal rule pair at the top of a note (`---`, text, `---`) is not
+  // frontmatter unless it is empty or at least one `key: value` line parses
+  // out of it.
+  const inner = match[1] ?? "";
+  const empty = inner.trim() === "";
+  if (!empty && parseProperties(match[0]).length === 0) return { frontmatter: "", body: text };
   return {
     frontmatter: match[0],
     body: text.slice(match[0].length),

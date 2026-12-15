@@ -24,6 +24,19 @@ describe("splitFrontmatter", () => {
     expect(splitFrontmatter("---\n---\nbody").frontmatter).toBe("---\n---\n");
     expect(splitFrontmatter("---\r\na: 1\r\n---\r\nbody").body).toBe("body");
   });
+
+  it("keeps a block with no key: lines as body text", () => {
+    const text = "---\n\nHello\n\n---\n";
+    expect(splitFrontmatter(text)).toEqual({ frontmatter: "", body: text });
+  });
+
+  it("detects frontmatter after a UTF-8 BOM", () => {
+    const text = "\uFEFF---\ntitle: x\n---\nbody\n";
+    expect(splitFrontmatter(text)).toEqual({
+      frontmatter: "\uFEFF---\ntitle: x\n---\n",
+      body: "body\n",
+    });
+  });
 });
 
 describe("parseProperties", () => {

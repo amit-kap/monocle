@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T33** `bug` **Frontmatter swallows body text**
-
-  (from audit) The regex in `frontmatter.ts` treats any `---` … `---` at the top as frontmatter, so `---\n\nHello\n\n---` hides Hello in rich view because no `key:` lines parse. A BOM-prefixed file is not detected at all.
-
-  Done when: a block with no `key:` lines shows as body text, and the BOM case is tested.
-
 - **T34** `bug` **Empty tags list cannot be edited**
 
   (from audit) `tags: []` renders as a zero-width button in `PropertiesBlock.tsx`, so there is nothing to click. `tags: [a, a]` also gives duplicate React keys.
