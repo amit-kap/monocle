@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T49** `bug` **Git warnings blame the login wrongly**
-
-  (from audit) `gitWarning.ts` matches `Permission denied` and network words for every action, so a commit failing on `.git/index.lock: Permission denied` tells the user to save their login.
-
-  Done when: auth and network messages apply only to push and pull, with tests.
-
 - **T50** `bug` **Git commands can hang or deadlock**
 
   (from audit) `run_timed` in `git.rs` reads stdout and stderr only after exit, so more than about 64 KB of output blocks until the 60 s kill, and the killed child is not reaped. `commit` and `discard` have no timeout, so a hanging hook keeps the panel busy forever.

@@ -78,6 +78,21 @@ describe("the git warning", () => {
     ).toBe("Nothing has changed since the last commit.");
   });
 
+  it("keeps login and network sentences for push and pull only", () => {
+    expect(
+      gitWarning(
+        "commit",
+        "fatal: Unable to create '/p/.git/index.lock': Permission denied",
+      ),
+    ).toBe("Git couldn't commit: Unable to create '/p/.git/index.lock': Permission denied.");
+    expect(gitWarning("commit", "Could not resolve host: example.com")).toBe(
+      "Git couldn't commit: Could not resolve host: example.com.",
+    );
+    expect(gitWarning("discard", "fatal: Permission denied")).toBe(
+      "Git couldn't discard: Permission denied.",
+    );
+  });
+
   it("falls back to git's first line, cleaned", () => {
     expect(gitWarning("commit", "fatal: pathspec 'x' did not match any files\nhint: more")).toBe(
       "Git couldn't commit: pathspec 'x' did not match any files.",

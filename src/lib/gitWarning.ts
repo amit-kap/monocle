@@ -31,7 +31,10 @@ export function gitWarning(
   const text = String(error);
   const remote = remoteName(host);
   if (text.includes(GIT_MISSING)) return MISSING_SENTENCE;
-  if (/Please tell me who you are|Author identity unknown|empty ident name|unable to auto-detect email/i.test(text)) {
+  if (
+    action === "commit" &&
+    /Please tell me who you are|Author identity unknown|empty ident name|unable to auto-detect email/i.test(text)
+  ) {
     return "Git needs your name and email to commit. Set them once in Terminal.";
   }
   if (
@@ -51,15 +54,23 @@ export function gitWarning(
       return `This branch isn't on ${remote === "The remote" ? "the remote" : remote} yet. Push it first.`;
     }
   }
-  if (/\[rejected\]|fetch first|non-fast-forward|Updates were rejected/i.test(text)) {
+  if (action === "push" && /\[rejected\]|fetch first|non-fast-forward|Updates were rejected/i.test(text)) {
     return `${remote} has newer commits. Pull them first, then push.`;
   }
-  if (/could not read Username|terminal prompts disabled|Authentication failed|Permission denied|Could not read from remote|Repository not found|Host key verification failed|returned error: 40[13]/i.test(text)) {
+  // Login and network wording belongs to the commands that talk to a remote:
+  // a commit refused on a locked index file is not a login problem.
+  if (
+    (action === "push" || action === "pull") &&
+    /could not read Username|terminal prompts disabled|Authentication failed|Permission denied|Could not read from remote|Repository not found|Host key verification failed|returned error: 40[13]/i.test(text)
+  ) {
     return action === "pull"
       ? `${remote} didn't let Monocle pull. Pull once from Terminal to save your login.`
       : `${remote} didn't accept the push. Push once from Terminal to save your login.`;
   }
-  if (/Could not resolve host|Network is unreachable|Connection refused|timed out|took too long/i.test(text)) {
+  if (
+    (action === "push" || action === "pull") &&
+    /Could not resolve host|Network is unreachable|Connection refused|timed out|took too long/i.test(text)
+  ) {
     const verb = action === "pull" ? "Pull" : "Push";
     return `Can't reach ${remote === "The remote" ? "the remote" : remote}. ${verb} again when you're online.`;
   }
