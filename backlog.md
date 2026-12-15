@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T64** `ux` **Missing favourite notes still shown**
-
-  (from audit) Favourite notes are shown without checking the file exists, so a deleted favourite opens to a read error.
-
-  Done when: missing favourite notes are hidden or dimmed like missing folders.
-
 - **T65** `bug` **Folder rename leaves state behind**
 
   (from audit) `renameEntry` rebases expanded folders, Places, favourites, recents and tabs, but not `collapsedPlaces`, `lastSeen` or `changes`. A folded Place reopens after rename and changed-on-disk dots are lost.

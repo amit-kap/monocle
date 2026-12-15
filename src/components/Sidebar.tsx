@@ -13,7 +13,7 @@ import { SEARCH_LIMIT, SEARCH_MIN, searchTree } from "../lib/fs";
 import { SIDEBAR, clampWidth, readWidth, storeWidth } from "../lib/layout";
 import { scrollDelta } from "../lib/scroll";
 import { stepRow, visibleRows, type TreeRow } from "../lib/treeNav";
-import { baseName, findNode, foldTree, parentDir, placeOf } from "../lib/treeView";
+import { baseName, findNode, foldTree, parentDir } from "../lib/treeView";
 import { formatTokens, tokensFromBytes } from "../lib/tokens";
 import { copyPathReference } from "../lib/agentActions";
 import type { TreeNode } from "../types";
@@ -650,12 +650,13 @@ export function Sidebar() {
                 {favorites.map(({ path, kind }) => {
                   const isFolder = kind === "folder";
                   const active = isFolder ? path === folderPage && !activePath : path === activePath;
-                  // A folder's page lists what the tree holds, so a folder
-                  // outside every Place (its Place was removed) has nothing to
-                  // show. A note still opens by path.
-                  const missing = isFolder && !placeOf(places, path);
+                  const found = findNode(tree, path);
+                  // A starred note or folder the tree no longer holds (deleted,
+                  // or its Place is gone) is dimmed and cannot be opened; the
+                  // star still works so it can be removed.
+                  const missing = !found;
                   const node: TreeNode = isFolder
-                    ? (findNode(tree, path) ?? { name: baseName(path), path, kind: "dir", children: [] })
+                    ? (found ?? { name: baseName(path), path, kind: "dir", children: [] })
                     : { name: baseName(path), path, kind: "file" };
                   return (
                     <div key={path} data-favorite-row className="group/row relative">
@@ -664,7 +665,8 @@ export function Sidebar() {
                         data-favorite={path}
                         data-favorite-kind={kind}
                         data-active={active}
-                        title={missing ? `${path} (not in any place)` : path}
+                        data-missing={missing || undefined}
+                        title={missing ? `${path} (not found)` : path}
                         disabled={missing}
                         onClick={() => void (isFolder ? openFolder(path, false) : openNote(path))}
                         onContextMenu={(event) => {

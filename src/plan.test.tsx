@@ -457,6 +457,26 @@ describe("G2 root and tree", () => {
     expect(section.querySelectorAll("[data-favorite]").length).toBe(1);
   });
 
+  it("dims a favorite note that is gone and still lets it be unstarred", async () => {
+    const gone = `${ROOT}/gone.md`;
+    await boot({
+      favorites: [
+        { path: gone, kind: "note" },
+        { path: `${ROOT}/README.md`, kind: "note" },
+      ],
+    });
+    const missingRow = q<HTMLButtonElement>(`[data-favorite="${gone}"]`)!;
+    expect(missingRow.disabled).toBe(true);
+    expect(missingRow.dataset.missing).toBe("true");
+    const liveRow = q<HTMLButtonElement>(`[data-favorite="${ROOT}/README.md"]`)!;
+    expect(liveRow.disabled).toBe(false);
+    expect(liveRow.dataset.missing).toBeUndefined();
+    click(q(`[data-favorite-remove="${gone}"]`));
+    expect(useStore.getState().favorites.map((f) => f.path)).toEqual([
+      `${ROOT}/README.md`,
+    ]);
+  });
+
   it("a favorite row shows a star that removes it from Favorites", async () => {
     await boot({
       favorites: [
