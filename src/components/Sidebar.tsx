@@ -895,7 +895,6 @@ export function Sidebar() {
               activePath={activePath}
               folderPage={folderPage}
               expanded={effectiveExpanded}
-              forceExpand={false}
               tabbableKey={focusedKey ?? activeKey}
               activePlace={activePlace}
               folderPlace={folderPlace}

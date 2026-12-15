@@ -73,6 +73,7 @@
 - **T84** `chore` Move heavy work off the main thread: scans run off the async workers, image bytes cross IPC base64, source view avoids per-render serialisation, foldables cache per document, unchanged images keep their src, and note edits skip tree rescans.
 - **T85** `chore` Guard every localStorage write: all storage reads, writes and removals now catch blocked or full storage, including theme, tint, widths, layout and the store.
 - **T86** `chore` Narrow file access or record why: removed unused fs write/mkdir/remove permissions and static scopes, runtime opens only picked Places for files and images, and set a CSP.
+- **T87** `chore` Remove dead code and CSS: removed the unused AppearanceMenu popover and its CSS, duplicate modal-backdrop, deleted helpers/props and unused stop_watch command.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

@@ -21,7 +21,6 @@ type Handlers = {
   /** The folder whose page is open. */
   folderPage: string | null;
   expanded: Set<string>;
-  forceExpand: boolean;
   /** The row Tab reaches (Place + path), so the tree is keyboard-reachable at all. */
   tabbableKey: string | null;
   /** The Place owning the open note and folder page, for selected rows. */
@@ -443,7 +442,7 @@ export function FileTree({
         const highlighted = node.path === handlers.highlightPath;
         if (node.kind === "dir") {
           const open =
-            !isEmptyDir(node) && (handlers.forceExpand || handlers.expanded.has(node.path));
+            !isEmptyDir(node) && handlers.expanded.has(node.path);
           const selected =
             handlers.folderPage !== null &&
             handlers.folderPlace === rowPlace &&

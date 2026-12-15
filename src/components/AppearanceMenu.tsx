@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { getStoredTheme, storeTheme, type Theme } from "../lib/theme";
 import { TINTS } from "../lib/tint";
 import { CONTENT } from "../lib/layout";
@@ -64,37 +58,13 @@ function MoonIcon() {
   );
 }
 
-/** Three rules with their knobs: the appearance controls, in one glyph. */
-function SlidersIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M6.666 3.334H2M8 12.667H2M5.334 8H2" />
-      <path d="M9.334 2v2.667M10.666 11.334v2.666M5.334 6.667v2.667" />
-      <path d="M14 8h-6M14 12.667h-3.334M14 3.334h-4.666" />
-    </svg>
-  );
-}
-
 const THEME_OPTIONS: { value: Theme; label: string; icon: ReactNode }[] = [
   { value: "system", label: "System theme", icon: <MonitorIcon /> },
   { value: "light", label: "Light theme", icon: <SunIcon /> },
   { value: "dark", label: "Dark theme", icon: <MoonIcon /> },
 ];
 
-/**
- * Theme, page tint and page width. They live in the Settings window; the popover
- * below reuses them.
- */
+/** Theme, page tint and page width, shown in the Settings window. */
 export function AppearanceControls() {
   const [theme, setTheme] = useState<Theme>(getStoredTheme);
   const tint = useStore((s) => s.tint);
@@ -189,92 +159,5 @@ export function AppearanceControls() {
       </div>
 
     </>
-  );
-}
-
-// Long enough for the exit transition in styles.css to finish before the panel
-// leaves the DOM.
-const POPOVER_EXIT = 110;
-
-/**
- * The titlebar's appearance button and the popover it opens: theme, page tint
- * and page width in one place, so nothing floats over the page while writing.
- */
-export function AppearanceMenu() {
-  const [open, setOpen] = useState(false);
-  // The panel outlives `open` by one animation so it can fade out: `rendered`
-  // keeps it mounted, and the CSS reads `data-closing` for the way out. Being
-  // open is the resting style, so nothing here can hide a panel that should
-  // be showing.
-  const [rendered, setRendered] = useState(false);
-  const anchorRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (open) {
-      setRendered(true);
-      return;
-    }
-    if (!rendered) return;
-    const timer = window.setTimeout(() => setRendered(false), POPOVER_EXIT);
-    return () => window.clearTimeout(timer);
-  }, [open, rendered]);
-
-  // Tell the panel which way it is going; the enter is a keyframe on mount, so
-  // only the way out needs a cue.
-  useEffect(() => {
-    const panel = panelRef.current;
-    if (!panel) return;
-    panel.dataset.closing = open ? "false" : "true";
-  }, [open, rendered]);
-
-  useEffect(() => {
-    if (!open) return;
-    function onDown(event: MouseEvent) {
-      if (!anchorRef.current?.contains(event.target as Node)) setOpen(false);
-    }
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
-    }
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div ref={anchorRef} className="relative">
-      <button
-        type="button"
-        title="Appearance"
-        aria-label="Appearance"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="appearance-btn"
-      >
-        <SlidersIcon />
-      </button>
-
-      {rendered && (
-        <div
-          ref={panelRef}
-          role="dialog"
-          aria-labelledby="appearance-title"
-          aria-hidden={!open}
-          className="appearance-popover"
-        >
-          <div className="appearance-titlebar">
-            <h2 id="appearance-title" className="appearance-title">
-              Appearance
-            </h2>
-          </div>
-
-          <AppearanceControls />
-        </div>
-      )}
-    </div>
   );
 }

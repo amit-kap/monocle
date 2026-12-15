@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T87** `chore` **Remove dead code and CSS**
-
-  (from audit) Unused: the `AppearanceMenu` popover and about 150 lines of its CSS, a duplicate `.modal-backdrop`, `.footnote-def.is-target`, `ancestorDirs`, `isInside`, `stopWatch` and `stop_watch`, `forceExpand`, `filterTree`, `getImageBaseDir`, TopBar's `trailing` prop and duplicate import.
-
-  Done when: they are gone and `npm test && npm run build` pass.
-
 - **T88** `chore` **Align the PRD with the code**
 
   (from audit) The PRD says arrows open notes, a refresh button exists, every row shows tokens, the sidebar is 180–480 px, autosave is 800 ms and About reads 1.0. The code does none of these (`AUTOSAVE_DELAY` is 1000, width is 200–440, version is 1.1).

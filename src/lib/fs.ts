@@ -119,28 +119,8 @@ export function searchTree(
   return { nodes: walk(nodes), open, capped };
 }
 
-export function filterTree(nodes: TreeNode[], query: string): TreeNode[] {
-  return searchTree(nodes, query, Infinity).nodes;
-}
-
-export function ancestorDirs(root: string, filePath: string): string[] {
-  const relative = filePath.slice(root.length).split("/").filter(Boolean);
-  const dirs: string[] = [];
-  let current = root;
-  for (let i = 0; i < relative.length - 1; i += 1) {
-    current = `${current}/${relative[i]}`;
-    dirs.push(current);
-  }
-  return dirs;
-}
-
 export function stripExt(name: string): string {
   return name.replace(MD_EXT, "");
-}
-
-export function isInside(root: string, path: string): boolean {
-  const base = root.endsWith("/") ? root.slice(0, -1) : root;
-  return path === base || path.startsWith(`${base}/`);
 }
 
 export function readNote(path: string): Promise<string> {
@@ -299,10 +279,6 @@ export function gitPull(path: string): Promise<void> {
 /** Push the note's branch to its remote. */
 export function gitPush(path: string): Promise<void> {
   return invoke("git_push", { path });
-}
-
-export function stopWatch(): Promise<void> {
-  return invoke("stop_watch");
 }
 
 export async function pathExists(path: string): Promise<boolean> {

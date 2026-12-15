@@ -51,7 +51,6 @@ type Args = Record<string, unknown>;
 const handlers: Record<string, (args: Args) => unknown> = {
   frontend_ready: () => null,
   start_watch: () => null,
-  stop_watch: () => null,
   scan_tree: (a) => scan(a.root as string),
   write_file_atomic: (a) => void files.set(a.path as string, a.contents as string),
   create_dir: (a) => void dirs.add(a.path as string),

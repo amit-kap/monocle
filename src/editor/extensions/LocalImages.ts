@@ -12,10 +12,6 @@ export function setImageBaseDir(dir: string | null): void {
   baseDir = dir;
 }
 
-export function getImageBaseDir(): string | null {
-  return baseDir;
-}
-
 /**
  * Flags a failed image on its wrapper (see ImageView), which CSS turns into a
  * placeholder box. The <img> keeps its src and the document is untouched, so

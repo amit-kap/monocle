@@ -536,11 +536,6 @@ async fn git_pull(path: String) -> Result<(), String> {
     off_thread(move || git::pull(Path::new(&path))).await
 }
 
-#[tauri::command]
-fn stop_watch(state: tauri::State<WatchState>) {
-    *state.0.lock().unwrap() = None;
-}
-
 #[derive(Default)]
 struct PendingOpen(Mutex<Vec<String>>);
 
@@ -592,7 +587,6 @@ pub fn run() {
             create_dir,
             save_asset,
             start_watch,
-            stop_watch,
             scan_tree,
             set_places,
             git_note,

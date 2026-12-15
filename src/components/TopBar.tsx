@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "../store/useStore";
-import { cursorHeadingIndex } from "../lib/editorBuffer";
-import { bufferMarkdown } from "../lib/editorBuffer";
+import { bufferMarkdown, cursorHeadingIndex } from "../lib/editorBuffer";
 import { parseHeadings, sectionText } from "../lib/outline";
 import { copyFullContents, pathReferenceFor } from "../lib/agentActions";
 import { formatTokens, estimateTokens } from "../lib/tokens";
@@ -31,7 +30,7 @@ const VIEWS: { id: ViewMode; title: string; icon: typeof TypeIcon }[] = [
  * toggle, at the spot it had inside the pane. Where the note lives shows in
  * the page itself, above its title.
  */
-export function TopBar({ trailing }: { trailing?: React.ReactNode }) {
+export function TopBar() {
   const home = useStore((s) => s.home);
   const activePath = useStore((s) => s.activePath);
   const leftOpen = useStore((s) => s.leftOpen);
@@ -278,7 +277,6 @@ export function TopBar({ trailing }: { trailing?: React.ReactNode }) {
           )}
         </div>
       </div>
-      {trailing && <div className="relative flex items-center">{trailing}</div>}
       {!rightOpen && (
         <div className="relative">
           <PaneToggle side="right" open={false} onClick={toggleRight} />

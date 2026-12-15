@@ -113,55 +113,6 @@ describe("the plan's file rules", () => {
   });
 });
 
-describe("filterTree", () => {
-  const tree = [
-    {
-      name: "CompLibs",
-      path: "/p/CompLibs",
-      kind: "dir" as const,
-      children: [
-        {
-          name: "glaze",
-          path: "/p/CompLibs/glaze",
-          kind: "dir" as const,
-          children: [{ name: "README.md", path: "/p/CompLibs/glaze/README.md", kind: "file" as const }],
-        },
-      ],
-    },
-    { name: "notes.md", path: "/p/notes.md", kind: "file" as const },
-  ];
-
-  it("matches a file by name", async () => {
-    const { filterTree } = await import("./fs");
-    expect(filterTree(tree, "notes").map((n) => n.name)).toEqual(["notes.md"]);
-  });
-
-  it("matches a folder by name and keeps everything inside it", async () => {
-    const { filterTree } = await import("./fs");
-    const [top] = filterTree(tree, "glaze");
-    expect(top.name).toBe("CompLibs");
-    expect(top.children?.[0].name).toBe("glaze");
-    expect(top.children?.[0].children?.[0].name).toBe("README.md");
-  });
-});
-
-describe("filterTree with places", () => {
-  it("keeps a place only while something in it matches, whatever its name", async () => {
-    const { filterTree } = await import("./fs");
-    const tree = [
-      {
-        name: "notes",
-        path: "/notes",
-        kind: "dir" as const,
-        place: true,
-        children: [{ name: "plan.md", path: "/notes/plan.md", kind: "file" as const }],
-      },
-    ];
-    expect(filterTree(tree, "notes")).toEqual([]);
-    expect(filterTree(tree, "plan")[0].children?.map((n) => n.name)).toEqual(["plan.md"]);
-  });
-});
-
 describe("searchTree", () => {
   const f = (path: string) => ({ name: path.split("/").pop()!, path, kind: "file" as const });
   const d = (path: string, children: ReturnType<typeof f>[] | object[]) => ({

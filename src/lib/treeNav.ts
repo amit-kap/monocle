@@ -30,7 +30,7 @@ export type TreeRow = {
  */
 export function visibleRows(
   nodes: TreeNode[],
-  options: { expanded: Set<string>; forceExpand?: boolean },
+  options: { expanded: Set<string> },
   depth = 0,
   parent: string | null = null,
   place: string | null = null,
@@ -45,7 +45,7 @@ export function visibleRows(
       continue;
     }
     const empty = (node.children?.length ?? 0) === 0;
-    const open = !empty && (Boolean(options.forceExpand) || options.expanded.has(node.path));
+    const open = !empty && options.expanded.has(node.path);
     rows.push({
       key,
       place: root,

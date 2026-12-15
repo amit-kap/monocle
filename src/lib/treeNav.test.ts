@@ -46,8 +46,10 @@ describe("visibleRows", () => {
     expect(rows.find((row) => row.path === "/n/Work/B.md")?.depth).toBe(1);
   });
 
-  it("shows everything when the tree is force-expanded by a search", () => {
-    const rows = visibleRows(tree, { expanded: new Set(), forceExpand: true });
+  it("shows everything when every folder is expanded", () => {
+    const rows = visibleRows(tree, {
+      expanded: new Set(["/n/Work", "/n/Work/Deep"]),
+    });
     expect(rows.map((row) => row.path)).toEqual([
       "/n/A.md",
       "/n/Work",
@@ -100,7 +102,9 @@ describe("stepRow", () => {
   });
 
   it("never toggles while searching", () => {
-    const all = visibleRows(tree, { expanded: new Set(), forceExpand: true });
+    const all = visibleRows(tree, {
+      expanded: new Set(["/n/Work", "/n/Work/Deep"]),
+    });
     // A folder that is open only because of the search: ← walks out of it
     // instead of folding it, and → steps into it.
     expect(stepRow(all, 3, "ArrowLeft", { canToggle: false })).toEqual({

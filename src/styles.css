@@ -931,14 +931,6 @@ body {
 }
 
 /* Modal alert: the unsaved-changes prompt. */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: grid;
-  place-items: center;
-  background: rgba(35, 33, 28, 0.32);
-}
 
 .modal-card {
   position: relative;
@@ -1109,107 +1101,6 @@ body {
 }
 
 
-
-/* Appearance: one titlebar button and the popover it opens. The popover is
-   anchored to the button's right edge, clear of the 36px titlebar, so nothing
-   floats over the page while writing. */
-.appearance-btn {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  cursor: default;
-}
-
-.appearance-btn:hover,
-.appearance-btn[aria-expanded="true"] {
-  background: var(--bg-hover-strong);
-}
-
-.appearance-btn:focus-visible {
-  outline: none;
-  box-shadow:
-    0 0 0 2px var(--bg),
-    0 0 0 4px var(--accent);
-}
-
-.appearance-popover {
-  position: absolute;
-  /* 8px below the 40px toolbar: the button sits 6px down, so 42px from its own
-     top edge. */
-  top: 42px;
-  right: 0;
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  /* One gap between groups, the same gap under the title's rule, and a tighter
-     one inside a group: label to control. */
-  gap: 20px;
-  width: 240px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-menu);
-  box-shadow: var(--shadow-menu);
-  font-family: var(--font-sans);
-  /* Open is the resting state, so a missed cue can only ever cost the motion,
-     never the panel: it grows out of the button on mount, and turns away when
-     it is closing. */
-  transform-origin: top right;
-  animation: appearance-in 130ms cubic-bezier(0.2, 0.9, 0.3, 1);
-  transition:
-    opacity 90ms ease-in,
-    transform 90ms ease-in;
-}
-
-.appearance-popover[data-closing="true"] {
-  opacity: 0;
-  transform: translateY(-3px) scale(0.99);
-  pointer-events: none;
-}
-
-@keyframes appearance-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .appearance-popover {
-    animation: none;
-  }
-  .appearance-popover,
-  .appearance-popover[data-closing="true"] {
-    transform: none;
-    transition: opacity 90ms linear;
-  }
-}
-
-/* The panel's title, and a hairline that closes it off from the controls, the
-   way a menu header is separated. */
-.appearance-titlebar {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.appearance-title {
-  margin: 0;
-  font-size: 13px;
-  line-height: 16px;
-  font-weight: 600;
-  color: var(--text);
-  letter-spacing: -0.005em;
-}
 
 .appearance-group {
   display: flex;
@@ -1465,7 +1356,6 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 .tiptap .footnote-def > p { margin: 0; }
-.tiptap .footnote-def.is-target { background: var(--bg-hover); border-radius: 4px; }
 
 /* Selection toolbar buttons: tints come from the toolbar's own ink, so they
    read on the dark toolbar (light theme) and the light one (dark theme). */
@@ -1562,6 +1452,11 @@ button:focus-visible {
 }
 
 .modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
   background: rgba(35, 33, 28, 0.24);
   backdrop-filter: blur(2px) saturate(1.1);
   -webkit-backdrop-filter: blur(2px) saturate(1.1);
@@ -1593,7 +1488,6 @@ button:focus-visible {
 .block-menu-item,
 .modal-btn,
 .modal-close,
-.appearance-btn,
 .block-handle,
 .code-lang,
 .table-add,
@@ -1605,7 +1499,6 @@ button:focus-visible {
 .block-menu-item:hover,
 .modal-btn:hover,
 .modal-close:hover,
-.appearance-btn:hover,
 .block-handle:hover,
 .code-lang:hover,
 .table-add:hover,
