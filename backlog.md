@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T27** `bug` **Deleting the only list item leaves a bullet**
-
-  (from audit) `deleteBlock` in `blockUtils.ts` removes the item but not its list, so deleting `- only` leaves `- `. `moveBlockTo` already handles this case.
-
-  Done when: deleting the only item removes the whole list, with a test.
-
 - **T28** `bug` **Edited list line loses its marker**
 
   (from audit) The line patch rewrites an edited item with `-` or `1.`, so editing `a` in `* a\n* b` saves `- aZ\n* b`, which CommonMark reads as two lists. Same for `+`, `1)` and `* [ ]`.

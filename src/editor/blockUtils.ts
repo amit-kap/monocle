@@ -764,7 +764,22 @@ function removeEmptyLists(
 }
 
 export function deleteBlock(editor: Editor, from: number, to: number): void {
-  editor.chain().focus().deleteRange({ from, to }).run();
+  const node = editor.state.doc.nodeAt(from);
+  const $from = editor.state.doc.resolve(from);
+  let delFrom = from;
+  let delTo = to;
+  // Removing the last item would leave an empty list behind (`- `), so take
+  // the list out with it.
+  if (
+    node &&
+    isListItem(node) &&
+    LIST_TYPES.has($from.parent.type.name) &&
+    $from.parent.childCount === 1
+  ) {
+    delFrom = $from.before();
+    delTo = $from.after();
+  }
+  editor.chain().focus().deleteRange({ from: delFrom, to: delTo }).run();
   if (editor.state.doc.childCount === 0) {
     editor.chain().focus().insertContentAt(0, { type: "paragraph" }).run();
   }

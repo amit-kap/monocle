@@ -4,6 +4,7 @@ import { toMarkdown } from "../lib/markdown";
 import {
   blockForm,
   blockLabel,
+  deleteBlock,
   canInsertAt,
   movableBlocks,
   moveBlockTo,
@@ -446,6 +447,27 @@ describe("turnIntoBlock on lists and atoms", () => {
     expect(toMarkdown(editor)).toBe(onDisk("- [ ] one\n- [ ] two"));
     turnIntoBlock(editor, itemPos(editor, "one"), "orderedList");
     expect(toMarkdown(editor)).toBe(onDisk("1. one\n2. two"));
+    editor.destroy();
+  });
+});
+
+describe("deleteBlock", () => {
+  it("removes the whole list when its only item is deleted", () => {
+    const editor = makeTestEditor("- only\n");
+    const item = movableBlocks(editor.state.doc).find((b) => b.node.type.name === "listItem")!;
+    deleteBlock(editor, item.from, item.to);
+    expect(toMarkdown(editor)).toBe(onDisk(""));
+    expect(editor.state.doc.firstChild?.type.name).toBe("paragraph");
+    editor.destroy();
+  });
+
+  it("keeps the list when another item remains", () => {
+    const editor = makeTestEditor("- one\n- two\n");
+    const item = movableBlocks(editor.state.doc).find(
+      (b) => b.node.type.name === "listItem" && b.node.textContent === "one",
+    )!;
+    deleteBlock(editor, item.from, item.to);
+    expect(toMarkdown(editor)).toBe(onDisk("- two"));
     editor.destroy();
   });
 });
