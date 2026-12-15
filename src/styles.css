@@ -372,7 +372,7 @@ body {
   font-size: 0.85em;
   background: color-mix(in srgb, var(--text) 8%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
-  color: var(--accent);
+  color: var(--text);
   padding: 0.15em 0.4em;
   border-radius: 4px;
 }
@@ -526,10 +526,10 @@ body {
 }
 
 .tiptap a {
-  /* Brass is state-only, so a link keeps the ink and takes a brass rule. */
+  /* Brass is state-only: a link keeps the ink and a neutral rule. */
   color: var(--text);
   text-decoration: underline;
-  text-decoration-color: var(--accent);
+  text-decoration-color: var(--text-muted);
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
   cursor: pointer;
@@ -818,7 +818,7 @@ body {
 
 .block-menu-check {
   margin-left: auto;
-  color: var(--accent);
+  color: var(--text);
 }
 
 .block-menu-item.is-danger {
@@ -1425,7 +1425,7 @@ button:focus-visible {
 /* Footnotes: a small superscript marker, and a definition with its label. */
 .tiptap .footnote-ref {
   font-size: 0.7em;
-  color: var(--accent);
+  color: var(--text);
   cursor: pointer;
   padding: 0 0.1em;
 }
@@ -1663,30 +1663,48 @@ kbd {
   color: var(--selection-ink);
 }
 
-/* Tree hover and selection speak the right pane's language: the row's name
-   and icon turn brass, as an outline entry does. */
-:is([data-tree-row]:hover, [data-tree-row][data-active="true"]),
+/* Tree hover and selection use a background tint and neutral ink/icons
+   (brass is state-only, never text or icons). */
+:is([data-tree-row]:hover, [data-tree-row][data-active="true"]) {
+  background-color: var(--bg-hover);
+}
+[data-tree-row][data-active="true"] {
+  background-color: var(--bg-active);
+}
 :is([data-tree-row]:hover, [data-tree-row][data-active="true"]) > svg,
 :is([data-tree-row]:hover, [data-tree-row][data-active="true"]) > span:not([data-changed-dot]),
 :is([data-tree-row]:hover, [data-tree-row][data-active="true"]) > span > span:first-child {
-  color: var(--accent);
+  color: var(--text);
 }
 
 /* A favorite is the same row as in the tree, so it answers the same way, in
-   the sidebar and in ⌘P. One whose folder is gone stays faint. */
+   the sidebar and in ⌘P: background tint, neutral text and icons. One whose
+   folder is gone stays faint. */
 :is([data-favorite-row]:hover > [data-favorite]:enabled, [data-favorite][data-active="true"]),
+:is([data-search-favorite]:hover, [data-search-favorite][data-active="true"]) {
+  background-color: var(--bg-hover);
+}
+:is([data-favorite][data-active="true"], [data-search-favorite][data-active="true"]) {
+  background-color: var(--bg-active);
+}
 :is([data-favorite-row]:hover > [data-favorite]:enabled, [data-favorite][data-active="true"]) > svg,
 :is([data-search-favorite]:hover, [data-search-favorite][data-active="true"]) > svg,
 :is([data-search-favorite]:hover, [data-search-favorite][data-active="true"]) > span:first-of-type {
-  color: var(--accent);
+  color: var(--text);
 }
 
-/* The folder page's rows follow the tree: the name and icon turn brass on
-   hover and on keyboard focus (its "selected" row). The kind and token count
+/* The folder page's rows follow the tree: background tint and neutral ink/icons
+   on hover and on keyboard focus (its "selected" row). The kind and token count
    stay muted, as an outline entry's count does. */
+:is([data-folder-row]:hover, [data-folder-row]:focus-visible) {
+  background-color: var(--bg-hover);
+}
+[data-folder-row]:focus-visible {
+  background-color: var(--bg-active);
+}
 :is([data-folder-row]:hover, [data-folder-row]:focus-visible) > svg,
 :is([data-folder-row]:hover, [data-folder-row]:focus-visible) > span > span:first-child {
-  color: var(--accent);
+  color: var(--text);
 }
 
 /* The tab strip scrolls sideways when tabs run out of room, without a bar. */

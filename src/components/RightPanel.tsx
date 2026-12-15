@@ -91,7 +91,7 @@ function OutlineTab() {
             data-outline-item
             onClick={() => goToHeading(heading.line, heading.index)}
             style={{ marginLeft: (heading.level - smallest) * 10 }}
-            className="flex min-h-7 w-auto items-center border-l-2 border-[var(--border)] pl-3 text-left text-[13px] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+            className="flex min-h-7 w-auto items-center border-l-2 border-[var(--border)] pl-3 text-left text-[13px] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
           >
             <span className="flex-1 truncate">{heading.title}</span>
             <em className="ml-2 text-[12px] not-italic tabular-nums text-[var(--text-muted)]">

@@ -56,6 +56,7 @@
 - **T67** `bug` Nested Places share row identity: tree rows are keyed by Place and path, so focus, selection and ArrowLeft stay in the second copy.
 - **T68** `bug` Closing the window on the last tab fails: the window now has close permission, so ⌘W on the last tab closes through the unsaved-changes guard instead of rejecting.
 - **T69** `bug` Side panes crowd out the editor: stored pane widths are fitted to the window leaving at least 300 px for the editor, and the top bar compacts when tight.
+- **T70** `bug` Brass used as text and icon colour: inline code, footnote refs, links, the Copy path, Review diff and row hovers now use neutral ink, and rows use a background tint for hover/active.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

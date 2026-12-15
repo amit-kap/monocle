@@ -221,7 +221,7 @@ export function TopBar({ trailing }: { trailing?: React.ReactNode }) {
               >
                 <span className="min-w-0">
                   Path reference
-                  <code className="block truncate font-mono text-[11px] text-[var(--accent)]">
+                  <code className="block truncate font-mono text-[11px] text-[var(--text)]">
                     {reference}
                   </code>
                 </span>

@@ -82,7 +82,7 @@ export function StatusBar() {
               type="button"
               data-review-diff
               onClick={review}
-              className="shrink-0 font-semibold text-[var(--accent)] hover:underline"
+              className="shrink-0 font-semibold text-[var(--text)] hover:underline"
             >
               Review diff
             </button>

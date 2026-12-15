@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T70** `bug` **Brass used as text and icon colour**
-
-  (from audit) `--accent` colours inline code, footnote refs, tree row text and icons on hover, the Copy menu path, Review diff, and a sidebar icon button. Light brass on bone is 3.84:1, so these also fail AA. Rule 2.
-
-  Done when: no `--accent` text or icon colour remains; tree, favourite and folder-page rows show hover and active with a background tint and neutral text and icons (Amit, 2026-12-13).
-
 - **T71** `bug` **Text contrast below AA in places**
 
   (from audit) Light `--text-faint` on the sidebar is 4.35:1; dark faint on the sand, sage, rose and fog tints is 4.25–4.45; light `--code-comment` is 3.25:1; the hard-coded diff green is about 2.5:1 in dark mode; the Settings switch is 4.0:1 on and 1.5:1 off. Rule 3.

@@ -93,7 +93,7 @@ function PlacesBar() {
         title="Add a folder to the sidebar"
         data-add-place-button
         onClick={() => void chooseFolder()}
-        className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius)] px-2 text-left text-[13px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent)]"
+        className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius)] px-2 text-left text-[13px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
       >
         <FolderPlusIcon />
         <span className="min-w-0 flex-1 truncate font-medium">Add place…</span>
@@ -105,7 +105,7 @@ function PlacesBar() {
         data-fold-all
         disabled={!anyExpanded}
         onClick={collapseAll}
-        className="grid size-8 shrink-0 place-items-center rounded-[var(--radius)] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] disabled:pointer-events-none disabled:opacity-40"
+        className="grid size-8 shrink-0 place-items-center rounded-[var(--radius)] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] disabled:pointer-events-none disabled:opacity-40"
       >
         <ChevronsDownUp />
       </button>
@@ -609,7 +609,7 @@ export function Sidebar() {
                   data-new-note
                   title="New note (⌘N)"
                   onClick={() => void createNote()}
-                  className="mb-0.5 flex h-8 w-full items-center gap-2 rounded-[var(--radius)] px-2 text-left text-[13px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent)]"
+                  className="mb-0.5 flex h-8 w-full items-center gap-2 rounded-[var(--radius)] px-2 text-left text-[13px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
                 >
                   <SquarePenIcon className="size-4 shrink-0" />
                   <span className="min-w-0 flex-1 truncate">New note</span>
@@ -622,7 +622,7 @@ export function Sidebar() {
                   data-search-button
                   title="Search (⌘P)"
                   onClick={() => setSearchOpen(true)}
-                  className="flex h-8 w-full items-center gap-2 rounded-[var(--radius)] px-2 text-left text-[13px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--accent)]"
+                  className="flex h-8 w-full items-center gap-2 rounded-[var(--radius)] px-2 text-left text-[13px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
                 >
                   <SearchGlyph className="size-4 shrink-0" />
                   <span className="min-w-0 flex-1 truncate">Search</span>
@@ -732,7 +732,7 @@ export function Sidebar() {
                         title="Remove from favorites"
                         aria-label={`Remove ${baseName(path)} from favorites`}
                         onClick={() => toggleFavorite(path, kind)}
-                        className="absolute right-1 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-[var(--accent)] opacity-0 hover:bg-[var(--bg-active)] focus-visible:opacity-100 group-hover/row:opacity-100"
+                        className="absolute right-1 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-active)] hover:text-[var(--text)] focus-visible:opacity-100 group-hover/row:opacity-100"
                       >
                         <StarIcon className="size-3.5 fill-current" />
                       </button>
