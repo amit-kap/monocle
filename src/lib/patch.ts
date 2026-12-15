@@ -26,6 +26,19 @@ function alignLines(base: string[], o: string[]): Map<number, number> {
   return map;
 }
 
+// Leading indentation, a list marker (`-`, `*`, `+`, `1.`, `1)`) and the
+// spaces after it. The editor always writes canonical `-` / `1.` markers, so
+// an edited line has to take its marker back from the file or a `*` list
+// would split into two lists on save.
+const LIST_LINE = /^([ \t]*)([-+*]|\d{1,9}[.)])([ \t]+)([\s\S]*)$/;
+
+function withOriginalMarker(original: string, edited: string): string {
+  const o = LIST_LINE.exec(original);
+  const e = LIST_LINE.exec(edited);
+  if (!o || !e) return edited;
+  return o[1] + o[2] + o[3] + e[4];
+}
+
 const wordsOf = (lines: string[]): string[] =>
   lines.join("\n").split(/\s+/).filter(Boolean);
 
@@ -155,8 +168,15 @@ export function patchOriginal(
     end = Math.max(start, end);
     let replacement = hunk.lines;
     if (hunk.b > hunk.a && hunk.lines.length > 0 && end > start) {
+      const originalLines = o.slice(start, end);
       replacement =
-        reflow(o.slice(start, end), base.slice(hunk.a, hunk.b), hunk.lines) ?? hunk.lines;
+        reflow(originalLines, base.slice(hunk.a, hunk.b), hunk.lines) ?? hunk.lines;
+      if (
+        originalLines.length === replacement.length &&
+        base.slice(hunk.a, hunk.b).length === replacement.length
+      ) {
+        replacement = replacement.map((line, i) => withOriginalMarker(originalLines[i], line));
+      }
     }
     out.push(...o.slice(cursor, start), ...replacement);
     cursor = end;

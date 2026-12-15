@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T28** `bug` **Edited list line loses its marker**
-
-  (from audit) The line patch rewrites an edited item with `-` or `1.`, so editing `a` in `* a\n* b` saves `- aZ\n* b`, which CommonMark reads as two lists. Same for `+`, `1)` and `* [ ]`.
-
-  Done when: an edited line keeps its original marker, with fixtures for `*`, `+` and `1)`.
-
 - **T29** `bug` **Typed links and URLs are rewritten**
 
   (from audit) StarterKit's Link autolinks while typing: `https://x.com/a_b ` saves as `<https://x.com/a_b>`, `me@x.com ` as a mailto link, and a typed `[a](http://x.com) ` saves escaped as `\[a\](http://x.com)`.

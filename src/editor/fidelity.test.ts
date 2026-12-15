@@ -100,3 +100,18 @@ describe("Test B: changing one word touches only that line", () => {
     expect(result).toContain("1) Run `pnpm test`");
   });
 });
+
+describe("edited list lines keep their markers", () => {
+  const cases: [string, string][] = [
+    ["* a\n* b\n", "* aZ\n* b\n"],
+    ["+ a\n+ b\n", "+ aZ\n+ b\n"],
+    ["1) a\n1) b\n", "1) aZ\n1) b\n"],
+    ["* [ ] a\n* [ ] b\n", "* [ ] aZ\n* [ ] b\n"],
+  ];
+
+  it.each(cases)("%s", (original, expected) => {
+    const { editor, note } = open(original);
+    replaceWord(editor, "a", "aZ");
+    expect(composeNote(note, toMarkdown(editor))).toBe(expected);
+  });
+});

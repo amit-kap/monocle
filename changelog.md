@@ -14,6 +14,7 @@
 - **T25** `bug` Duplicating a fence with backticks corrupts it: a code block now writes a fence longer than any backtick run inside it, with a fixture.
 - **T26** `bug` Turn into misbehaves on lists and atoms: the block menu now offers only conversions valid for the block, list items lift out of their list without losing children, nested items keep their siblings nested, and image paragraphs are never turned into code.
 - **T27** `bug` Deleting the only list item leaves a bullet: deleting the last item now removes its list instead of leaving an empty bullet.
+- **T28** `bug` Edited list line loses its marker: the line patch now keeps the original `*`, `+`, `1)` or task marker on the edited line.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.
