@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T32** `bug` **Block after an unclosed fence becomes code**
-
-  (from audit) For a note ending in an unclosed fence (```js\ncode), a paragraph typed after the block is saved with no closing fence, so it becomes code (`patch.ts`).
-
-  Done when: the patch writes the closing fence, with a fixture.
-
 - **T33** `bug` **Frontmatter swallows body text**
 
   (from audit) The regex in `frontmatter.ts` treats any `---` … `---` at the top as frontmatter, so `---\n\nHello\n\n---` hides Hello in rich view because no `key:` lines parse. A BOM-prefixed file is not detected at all.

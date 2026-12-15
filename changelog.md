@@ -18,6 +18,7 @@
 - **T29** `bug` Typed links and URLs are rewritten: typed URLs and emails stay plain text, and typed Markdown links save as typed instead of being escaped.
 - **T30** `bug` Editing a line rewrites its inline syntax: angle-bracket link and image destinations no longer percent-encode and autolinks keep their form after an edit; the PRD lists the accepted canonical rewrites.
 - **T31** `bug` Table cell hard break writes a backslash: a hard break inside a table cell now saves as `<br>`.
+- **T32** `bug` Block after an unclosed fence becomes code: the patch now writes the closing fence before a paragraph added after a block whose fence was never closed.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

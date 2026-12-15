@@ -76,3 +76,23 @@ describe("patchOriginal list markers", () => {
     );
   });
 });
+
+describe("patchOriginal unclosed code fence", () => {
+  it("writes the closing fence before a paragraph added after the block", () => {
+    const original = "```js\ncode\n";
+    const baseline = "```js\ncode\n```\n";
+    const edited = "```js\ncode\n```\n\nNew para\n";
+    expect(patchOriginal(original, baseline, edited)).toBe(
+      "```js\ncode\n```\n\nNew para\n",
+    );
+  });
+
+  it("keeps the original fence and ending when they differ from the editor's", () => {
+    const original = "~~~js\ncode";
+    const baseline = "```js\ncode\n```\n";
+    const edited = "```js\ncode\n```\n\nNew para\n";
+    expect(patchOriginal(original, baseline, edited)).toBe(
+      "~~~js\ncode\n~~~\n\nNew para",
+    );
+  });
+});

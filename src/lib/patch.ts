@@ -39,6 +39,27 @@ function withOriginalMarker(original: string, edited: string): string {
   return o[1] + o[2] + o[3] + e[4];
 }
 
+// The closing line for a fenced code block that is still open at the end of
+// the file, or null when every fence is closed. The editor always writes a
+// closing fence, so a file ending inside a fence (```js\ncode) has to get one
+// before any paragraph saved after the block; without it the paragraph joins
+// the code block on the next open.
+function unclosedFence(lines: string[]): string | null {
+  let open: { char: string; length: number } | null = null;
+  for (const line of lines) {
+    if (!open) {
+      const match = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (match) open = { char: match[1][0], length: match[1].length };
+      continue;
+    }
+    const close = new RegExp(
+      `^ {0,3}${open.char === "`" ? "`" : "~"}{${open.length},}[ \\t]*$`,
+    );
+    if (close.test(line)) open = null;
+  }
+  return open ? open.char.repeat(open.length) : null;
+}
+
 const wordsOf = (lines: string[]): string[] =>
   lines.join("\n").split(/\s+/).filter(Boolean);
 
@@ -120,6 +141,8 @@ export function patchOriginal(
   const o = splitLines(source);
   const base = splitLines(baseline);
   const next = splitLines(edited);
+  const missingFence = unclosedFence(o);
+  let fenceAdded = false;
 
   const inOriginal = alignLines(base, o);
   // Hunks of change between the baseline and the edit, as baseline ranges.
@@ -178,7 +201,12 @@ export function patchOriginal(
         replacement = replacement.map((line, i) => withOriginalMarker(originalLines[i], line));
       }
     }
-    out.push(...o.slice(cursor, start), ...replacement);
+    out.push(...o.slice(cursor, start));
+    if (missingFence !== null && !fenceAdded && start >= o.length && replacement.length > 0) {
+      out.push(missingFence);
+      fenceAdded = true;
+    }
+    out.push(...replacement);
     cursor = end;
   }
   out.push(...o.slice(cursor));
