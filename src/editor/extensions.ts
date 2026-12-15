@@ -18,6 +18,7 @@ import { MarkdownText } from "./extensions/MarkdownText";
 import { RawHtmlBlock, RawHtmlInline } from "./extensions/RawHtml";
 import { Folding } from "./extensions/Folding";
 import { FootnoteDef, FootnoteRef } from "./extensions/Footnotes";
+import { ListItemBlocks } from "./extensions/ListBlocks";
 
 // The one extension stack the app ships with, shared by the editor pane and
 // the round-trip fixtures so the tests cannot drift from what runs.
@@ -30,6 +31,8 @@ export const appExtensions = [
     underline: false,
     // Replaced below by the lowlight-backed version.
     codeBlock: false,
+    // Replaced below by ListItemBlocks, which allows any first block.
+    listItem: false,
     // Replaced by MarkdownText, which escapes only the `<` that would open a tag.
     text: false,
   }),
@@ -51,6 +54,7 @@ export const appExtensions = [
   TableCell,
   TaskList,
   TaskItem.configure({ nested: true }),
+  ListItemBlocks,
   Placeholder.configure({ placeholder: "Write something…" }),
   Markdown.configure({
     html: false,

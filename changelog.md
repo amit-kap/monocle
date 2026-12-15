@@ -8,6 +8,7 @@
 - **T19** `bug` Commit and Pull ignore a save in flight: Commit, Pull and note switches now wait for a running save to finish first.
 - **T20** `bug` Save result overwrites newer edits: `save` now applies its result only to the same note at the same edit, so typing during a write stays dirty and a late save never touches another note.
 - **T21** `bug` Trashing an unsaved note can recreate it: trashing the open note now cancels autosave and asks about unsaved changes first, so nothing is written after it leaves the tree.
+- **T22** `bug` List item starting with a block breaks: list items now accept a heading, code fence, quote, table, rule or raw HTML as their first block and keep the item and its markers after an edit.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

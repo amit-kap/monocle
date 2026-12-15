@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T22** `bug` **List item starting with a block breaks**
-
-  (from audit) An item whose first block is a heading, code fence, quote, table, rule or raw HTML (`- ### In list`) opens as an empty bullet plus a lifted block. Editing that block saves without the `- ` and drops fences and quote markers.
-
-  Done when: fixtures with each of those as an item's first block open without a stray bullet and keep their markers after an edit.
-
 - **T23** `bug` **Image-only table cell is erased on edit**
 
   (from audit) `writeCell` in `MarkdownTable.ts` skips cells whose text is empty, so a cell holding only an image or footnote ref saves empty when another cell in its row is edited.
