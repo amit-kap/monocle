@@ -9,6 +9,7 @@ import {
   moveBlockTo,
   moveSibling,
   turnIntoBlock,
+  turnIntoOptions,
   TURN_INTO,
   TURN_INTO_MORE,
 } from "./blockUtils";
@@ -338,6 +339,113 @@ describe("moveSibling", () => {
     const items = movableBlocks(editor.state.doc).filter((b) => b.depth === 1);
     moveSibling(editor, items[1].from, items[1].to, 1);
     expect(toMarkdown(editor)).toBe(before);
+    editor.destroy();
+  });
+});
+
+describe("turnIntoOptions", () => {
+  const ALL_LABELS = [...TURN_INTO, ...TURN_INTO_MORE].map((o) => o.label);
+
+  function optionsFor(markdown: string, pick: (b: ReturnType<typeof movableBlocks>[number]) => boolean) {
+    const editor = makeTestEditor(markdown);
+    const block = movableBlocks(editor.state.doc).find(pick)!;
+    const labels = turnIntoOptions(block.node).map((o) => o.label);
+    editor.destroy();
+    return labels;
+  }
+
+  it("offers every conversion on a list item and a nested item", () => {
+    const listItem = (b: ReturnType<typeof movableBlocks>[number]) =>
+      b.node.type.name === "listItem" && b.node.textContent === "one";
+    expect(optionsFor("- one\n- two\n", listItem)).toEqual(ALL_LABELS);
+
+    const nested = (b: ReturnType<typeof movableBlocks>[number]) =>
+      b.node.type.name === "listItem" && b.node.textContent === "child";
+    expect(optionsFor("- parent\n  - child\n  - sibling\n- after\n", nested)).toEqual(
+      ALL_LABELS,
+    );
+  });
+
+  it("offers nothing for a table", () => {
+    expect(optionsFor("| a | b |\n| --- | --- |\n| 1 | 2 |\n", (b) => b.node.type.name === "table")).toEqual([]);
+  });
+
+  it("offers nothing for a rule, raw HTML or a footnote", () => {
+    expect(optionsFor("---\n\npara\n", (b) => b.node.type.name === "horizontalRule")).toEqual([]);
+    expect(optionsFor("<div>raw</div>\n\npara\n", (b) => b.node.type.name === "rawHtmlBlock")).toEqual([]);
+    expect(optionsFor("Text[^1].\n\n[^1]: Note.\n", (b) => b.node.type.name === "footnoteDef")).toEqual([]);
+  });
+
+  it("keeps the image when offering conversions, without code", () => {
+    const labels = optionsFor("![pic](a.png)\n", (b) => b.node.type.name === "paragraph");
+    expect(labels).not.toContain("Code Block");
+    expect(labels).toContain("Bullet List");
+    expect(labels).toContain("Quote");
+  });
+});
+
+describe("turnIntoBlock on lists and atoms", () => {
+  function itemPos(editor: ReturnType<typeof makeTestEditor>, text: string): number {
+    const block = movableBlocks(editor.state.doc).find(
+      (b) => (b.node.type.name === "listItem" || b.node.type.name === "taskItem") && b.node.textContent.startsWith(text),
+    );
+    if (!block) throw new Error(`item ${text} not found`);
+    return block.from;
+  }
+
+  it("turns a list item into text and quote outside its list", () => {
+    for (const [kind, expected] of [
+      ["paragraph", "one\n\n- two"],
+      ["blockquote", "> one\n\n- two"],
+    ] as const) {
+      const editor = makeTestEditor("- one\n- two\n");
+      turnIntoBlock(editor, itemPos(editor, "one"), kind);
+      expect(toMarkdown(editor), kind).toBe(onDisk(expected));
+      editor.destroy();
+    }
+  });
+
+  it("keeps a list item's children when it becomes a divider", () => {
+    const editor = makeTestEditor("- parent\n  - child\n- after\n");
+    turnIntoBlock(editor, itemPos(editor, "parent"), "divider");
+    const doc = editor.state.doc;
+    expect(doc.firstChild?.type.name).toBe("horizontalRule");
+    expect(doc.textContent).toContain("child");
+    expect(doc.textContent).toContain("after");
+    editor.destroy();
+  });
+
+  it("turns a nested item into a heading without un-nesting its sibling", () => {
+    const editor = makeTestEditor("- parent\n  - child\n  - sibling\n- after\n");
+    turnIntoBlock(editor, itemPos(editor, "child"), 1);
+    const markdown = toMarkdown(editor);
+    // The sibling stays inside the parent's nested list.
+    const reopened = makeTestEditor(markdown);
+    const parent = movableBlocks(reopened.state.doc).find(
+      (b) => b.node.type.name === "listItem" && b.node.textContent.startsWith("parent"),
+    );
+    expect(parent).toBeDefined();
+    expect(parent!.node.type.name).toBe("listItem");
+    expect(parent!.node.childCount).toBe(3);
+    expect(parent!.node.child(1).type.name).toBe("heading");
+    expect(parent!.node.child(2).type.name).toBe("bulletList");
+    expect(parent!.node.child(2).textContent).toBe("sibling");
+    editor.destroy();
+  });
+
+  it("keeps an image when asked for code", () => {
+    const editor = makeTestEditor("![pic](a.png)\n");
+    turnIntoBlock(editor, 0, "codeBlock");
+    expect(toMarkdown(editor)).toContain("![pic](a.png)");
+    editor.destroy();
+  });
+
+  it("changes a list's kind when another list type is picked", () => {
+    const editor = makeTestEditor("- one\n- two\n");
+    turnIntoBlock(editor, itemPos(editor, "one"), "taskList");
+    expect(toMarkdown(editor)).toBe(onDisk("- [ ] one\n- [ ] two"));
+    turnIntoBlock(editor, itemPos(editor, "one"), "orderedList");
+    expect(toMarkdown(editor)).toBe(onDisk("1. one\n2. two"));
     editor.destroy();
   });
 });

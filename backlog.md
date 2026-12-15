@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T26** `bug` **Turn into misbehaves on lists and atoms**
-
-  (from audit) `turnIntoBlock` in `blockUtils.ts`: Text and Quote do nothing on list items, Divider deletes an item with its children, a nested item turned into a heading un-nests its siblings, a table turned into a list is shredded, an image turned into code is lost, and rules, raw HTML and footnotes offer options that do nothing.
-
-  Done when: the menu offers only options valid for the block, with tests for a list item, nested item, table, image and footnote.
-
 - **T27** `bug` **Deleting the only list item leaves a bullet**
 
   (from audit) `deleteBlock` in `blockUtils.ts` removes the item but not its list, so deleting `- only` leaves `- `. `moveBlockTo` already handles this case.

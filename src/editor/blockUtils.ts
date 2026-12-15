@@ -128,9 +128,192 @@ export function blockForm(editor: Editor, from: number): string | null {
   }
 }
 
+/** Blocks whose content cannot survive a conversion are left alone by the menu. */
+const NO_TURN_INTO = new Set(["horizontalRule", "rawHtmlBlock", "footnoteDef", "table"]);
+
+const LIST_KINDS = new Set<TurnIntoKind>(["bulletList", "orderedList", "taskList"]);
+
+function containsImage(node: PMNode): boolean {
+  let found = false;
+  node.descendants((child) => {
+    if (child.type.name === "image") found = true;
+    return !found;
+  });
+  return found;
+}
+
+/**
+ * The options the handle menu offers for a block. A rule, raw HTML, footnote
+ * definition or table has no markdown-preserving conversion, so it gets none.
+ * A paragraph (or heading) holding an image cannot become code, since a code
+ * block can only hold text and the image would be lost.
+ */
+export function turnIntoOptions(node: PMNode | null | undefined): TurnIntoOption[] {
+  if (!node) return [];
+  if (NO_TURN_INTO.has(node.type.name)) return [];
+  if (LIST_TYPES.has(node.type.name)) {
+    return [...TURN_INTO, ...TURN_INTO_MORE].filter((o) => LIST_KINDS.has(o.kind));
+  }
+  if (containsImage(node)) {
+    return [...TURN_INTO, ...TURN_INTO_MORE].filter((o) => o.kind !== "codeBlock");
+  }
+  return [...TURN_INTO, ...TURN_INTO_MORE];
+}
+
+/** Inline content to carry over when a block becomes a text block. */
+function inlineContentFor(node: PMNode): Fragment {
+  if (node.isTextblock) {
+    if (node.type.name === "codeBlock") {
+      const text = node.textContent;
+      return text ? Fragment.from(node.type.schema.text(text)) : Fragment.empty;
+    }
+    return node.content;
+  }
+  if (node.type.name === "blockquote" || isListItem(node) || node.type.name === "footnoteDef") {
+    const first = node.firstChild;
+    if (first) return inlineContentFor(first);
+  }
+  const text = node.textContent;
+  return text ? Fragment.from(node.type.schema.text(text)) : Fragment.empty;
+}
+
+function restOfItem(item: PMNode): PMNode[] {
+  const rest: PMNode[] = [];
+  item.forEach((child, _offset, index) => {
+    if (index > 0) rest.push(child);
+  });
+  return rest;
+}
+
+function itemContentFor(item: PMNode, targetName: string): Fragment {
+  if (targetName !== "taskItem" || item.firstChild?.type.name === "paragraph") {
+    return item.content;
+  }
+  // A task item must start with a paragraph; an item whose first block is a
+  // heading or code block is normalized rather than failing the conversion.
+  const first = item.firstChild;
+  const para = item.type.schema.nodes.paragraph.create(
+    null,
+    first ? inlineContentFor(first) : Fragment.empty,
+  );
+  const rest: PMNode[] = [];
+  item.forEach((child, _offset, index) => {
+    if (index > 0) rest.push(child);
+  });
+  if (first && first.type.name !== "paragraph" && first.isTextblock) {
+    // the first block became the paragraph
+  } else if (first) {
+    rest.unshift(first);
+  }
+  return Fragment.fromArray([para, ...rest]);
+}
+
+/** Converts a whole list (or the list around an item) to another list kind. */
+function convertListKind(editor: Editor, listPos: number, list: PMNode, kind: TurnIntoKind): void {
+  const targetName = kind as string;
+  if (list.type.name === targetName) return;
+  const schema = editor.state.doc.type.schema;
+  const targetList = schema.nodes[targetName];
+  const targetItem = schema.nodes[targetName === "taskList" ? "taskItem" : "listItem"];
+  if (!targetList || !targetItem) return;
+  const items: PMNode[] = [];
+  let valid = true;
+  list.forEach((item) => {
+    try {
+      items.push(targetItem.create(null, itemContentFor(item, targetItem.name)));
+    } catch {
+      valid = false;
+    }
+  });
+  if (!valid || items.length === 0) return;
+  const converted = targetList.create(null, items);
+  const tr = editor.state.tr.replaceWith(listPos, listPos + list.nodeSize, converted);
+  editor.view.dispatch(tr);
+  editor.commands.focus();
+}
+
+/** Replaces a list item with a block at its list's level, keeping its siblings. */
+function convertListItemOut(
+  editor: Editor,
+  from: number,
+  node: PMNode,
+  kind: TurnIntoKind,
+): void {
+  const doc = editor.state.doc;
+  const $from = doc.resolve(from);
+  const list = $from.parent;
+  const listPos = $from.before();
+  const listEnd = $from.after();
+  const index = $from.index();
+  const schema = doc.type.schema;
+  const first = node.firstChild;
+  const rest = restOfItem(node);
+
+  let target: PMNode;
+  switch (kind) {
+    case "paragraph":
+      target = schema.nodes.paragraph.create(null, first ? inlineContentFor(first) : null);
+      break;
+    case "blockquote":
+      target = schema.nodes.blockquote.create(
+        null,
+        schema.nodes.paragraph.create(null, first ? inlineContentFor(first) : null),
+      );
+      break;
+    case "codeBlock": {
+      const text = first ? first.textContent : "";
+      target = schema.nodes.codeBlock.create(
+        { language: null },
+        text ? schema.text(text) : null,
+      );
+      break;
+    }
+    case "divider":
+      target = schema.nodes.horizontalRule.create();
+      break;
+    default:
+      if (typeof kind === "number") {
+        target = schema.nodes.heading.create(
+          { level: kind },
+          first ? inlineContentFor(first) : null,
+        );
+      } else {
+        return;
+      }
+  }
+
+  const before: PMNode[] = [];
+  const after: PMNode[] = [];
+  list.forEach((child, _offset, i) => {
+    if (i < index) before.push(child);
+    else if (i > index) after.push(child);
+  });
+
+  const replacement: PMNode[] = [];
+  if (before.length) replacement.push(list.type.create(list.attrs, before));
+  replacement.push(target, ...rest);
+  if (after.length) replacement.push(list.type.create(list.attrs, after));
+
+  const tr = editor.state.tr.replaceWith(listPos, listEnd, replacement);
+  // A task item must open with a paragraph; keep that invariant when a nested
+  // block was inserted as its first child.
+  const parentType = $from.node($from.depth - 1)?.type.name;
+  if (parentType === "taskItem") {
+    const parentPos = $from.before($from.depth - 1);
+    const parentNode = tr.doc.nodeAt(parentPos);
+    if (parentNode && parentNode.firstChild?.type.name !== "paragraph") {
+      tr.insert(parentPos + 1, schema.nodes.paragraph.create());
+    }
+  }
+  editor.view.dispatch(tr);
+  editor.commands.focus();
+}
+
 /**
  * Convert one block in place. Lists and quotes wrap a text block, so the block
- * is normalised to a paragraph first — a heading cannot sit inside a list item.
+ * is normalised to a paragraph first. A list item converted to a text block or
+ * divider leaves its list (splitting the list around it); a list item changed
+ * to another list kind changes the list it belongs to.
  */
 export function turnIntoBlock(
   editor: Editor,
@@ -139,6 +322,23 @@ export function turnIntoBlock(
 ): void {
   const node = editor.state.doc.nodeAt(from);
   if (!node) return;
+  if (!turnIntoOptions(node).some((option) => option.kind === kind)) return;
+
+  if (LIST_TYPES.has(node.type.name)) {
+    if (LIST_KINDS.has(kind)) convertListKind(editor, from, node, kind);
+    return;
+  }
+
+  if (isListItem(node)) {
+    if (LIST_KINDS.has(kind)) {
+      const $from = editor.state.doc.resolve(from);
+      convertListKind(editor, $from.before(), $from.parent, kind);
+      return;
+    }
+    convertListItemOut(editor, from, node, kind);
+    return;
+  }
+
   const chain = editor.chain().focus();
 
   if (kind === "paragraph") {

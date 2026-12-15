@@ -17,6 +17,7 @@ import {
   moveBlockTo,
   moveSibling,
   turnIntoBlock,
+  turnIntoOptions,
   TURN_INTO,
   TURN_INTO_MORE,
   type BlockHover,
@@ -324,6 +325,9 @@ export function BlockHandles({
   const anchorCenter = (menu as Anchor | null)?.center ?? hover?.center;
   const handleTop = anchorCenter !== undefined ? anchorCenter - 12 : hover ? hover.top : 0;
   const currentForm = menu && editor ? blockForm(editor, menu.from) : null;
+  const allowed = menu && editor ? turnIntoOptions(editor.state.doc.nodeAt(menu.from)) : [];
+  const basicOptions = TURN_INTO.filter((o) => allowed.some((a) => a.kind === o.kind));
+  const moreOptions = TURN_INTO_MORE.filter((o) => allowed.some((a) => a.kind === o.kind));
   const closeSubmenu = () => setSubmenu(null);
 
   return (
@@ -354,7 +358,7 @@ export function BlockHandles({
           }}
         >
           <div className="block-menu-label">{menu.label}</div>
-          {TURN_INTO.map((option) => {
+          {basicOptions.map((option) => {
             const current = option.form === currentForm;
             return (
               <button
@@ -370,17 +374,19 @@ export function BlockHandles({
               </button>
             );
           })}
-          <button
-            type="button"
-            className={`block-menu-item${submenu ? " is-selected" : ""}`}
-            onMouseEnter={openSubmenu}
-            onClick={openSubmenu}
-          >
-            <MoreBlocksIcon />
-            More blocks
-            <ChevronRightIcon />
-          </button>
-          <div className="block-menu-sep" />
+          {moreOptions.length > 0 && (
+            <button
+              type="button"
+              className={`block-menu-item${submenu ? " is-selected" : ""}`}
+              onMouseEnter={openSubmenu}
+              onClick={openSubmenu}
+            >
+              <MoreBlocksIcon />
+              More blocks
+              <ChevronRightIcon />
+            </button>
+          )}
+          {(basicOptions.length > 0 || moreOptions.length > 0) && <div className="block-menu-sep" />}
           <button
             type="button"
             className="block-menu-item"
@@ -428,13 +434,13 @@ export function BlockHandles({
         </div>
       )}
 
-      {menu && submenu && (
+      {menu && submenu && moreOptions.length > 0 && (
         <div
           ref={submenuRef}
           className="block-menu block-submenu"
           style={{ top: submenuY ?? submenu.top, left: submenu.left }}
         >
-          {TURN_INTO_MORE.map((option) => (
+          {moreOptions.map((option) => (
             <button
               key={option.label}
               type="button"
