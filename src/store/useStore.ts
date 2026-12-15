@@ -507,12 +507,19 @@ async function confirmDiscard(): Promise<boolean> {
  * Write the open note's pending edits before its tab hands the view over, so
  * switching tabs never asks. Returns false when they could not be written.
  */
+/** The save currently writing, if any, so callers can wait for it. */
+let saveInFlight: Promise<void> | null = null;
+
 async function settleEdits(): Promise<boolean> {
+  // A save already writing must land before anything reads or replaces the
+  // file (Commit, Pull, a note switch).
+  while (saveInFlight) await saveInFlight;
   const state = useStore.getState();
   if (state.status !== "dirty") return true;
   const markdown = bufferMarkdown();
   if (markdown === null) return confirmDiscard();
   await state.save(markdown);
+  while (saveInFlight) await saveInFlight;
   return useStore.getState().status !== "error";
 }
 
@@ -1208,14 +1215,22 @@ export const useStore = create<State>((set, get) => ({
       return;
     }
     set({ status: "saving" });
+    const write = (async () => {
+      try {
+        await fs.writeNote(activePath, markdown);
+        lastSeen.set(activePath, markdown);
+        set({ status: "saved", error: null, diskText: markdown });
+        // Our own saves never reach the watcher, so the tree's dot is asked here.
+        if (get().git) void get().refreshGitDirty();
+      } catch (error) {
+        set({ status: "error", error: String(error) });
+      }
+    })();
+    saveInFlight = write;
     try {
-      await fs.writeNote(activePath, markdown);
-      lastSeen.set(activePath, markdown);
-      set({ status: "saved", error: null, diskText: markdown });
-      // Our own saves never reach the watcher, so the tree's dot is asked here.
-      if (get().git) void get().refreshGitDirty();
-    } catch (error) {
-      set({ status: "error", error: String(error) });
+      await write;
+    } finally {
+      if (saveInFlight === write) saveInFlight = null;
     }
   },
 

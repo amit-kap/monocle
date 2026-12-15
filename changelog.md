@@ -5,6 +5,7 @@
 - **T16** `bug` Commit row overflows the right panel: the git Changes buttons wrap at narrow panel widths so none is clipped.
 - **T17** `bug` Source undo crosses into another note: switching notes gives the source pane a fresh undo history, and external text loads are not recorded.
 - **T18** `bug` Git reads note names as patterns: commit and discard now treat a note's path literally, so `[WIP] plan.md` never touches `a.md` or another sibling.
+- **T19** `bug` Commit and Pull ignore a save in flight: Commit, Pull and note switches now wait for a running save to finish first.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

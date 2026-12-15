@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T19** `bug` **Commit and Pull ignore a save in flight**
-
-  (from audit) `settleEdits` in `useStore.ts` waits only when status is `dirty`, not `saving`. Clicking Commit or Pull during an autosave commits the old disk text or pulls over a write that lands after.
-
-  Done when: with a slow `writeNote`, a test shows the commit holds the latest text.
-
 - **T20** `bug` **Save result overwrites newer edits**
 
   (from audit) `save` sets `status: saved` and `diskText` after the write without checking that nothing changed. Typing during the write is marked saved, so a switch or quit skips the unsaved prompt; opening another note mid-write gives it the old note's `diskText`.

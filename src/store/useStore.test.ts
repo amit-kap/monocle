@@ -696,6 +696,32 @@ describe("notes git tracks", () => {
     expect(useStore.getState().gitBusy).toBeNull();
   });
 
+  it("waits for a save in flight before committing the latest text", async () => {
+    setBufferSerializer(() => "one\nthree\n");
+    useStore.getState().markDirty();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const order: string[] = [];
+    writeNote.mockImplementationOnce(async () => {
+      await gate;
+      order.push("write");
+    });
+    gitCommit.mockImplementationOnce(async () => {
+      order.push("commit");
+    });
+    const saving = useStore.getState().save("one\nthree\n");
+    expect(useStore.getState().status).toBe("saving");
+    const committing = useStore.getState().commitNote("Edit A");
+    await Promise.resolve();
+    expect(order).toEqual([]);
+    release();
+    await saving;
+    expect(await committing).toBe(true);
+    expect(order).toEqual(["write", "commit"]);
+  });
+
   it("never commits without a message", async () => {
     expect(await useStore.getState().commitNote("   ")).toBe(false);
     expect(gitCommit).not.toHaveBeenCalled();
