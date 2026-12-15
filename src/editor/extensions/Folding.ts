@@ -135,7 +135,7 @@ export function revealHeading(view: EditorView, index: number): void {
   const { doc } = view.state;
   let seen = 0;
   let target = -1;
-  doc.forEach((node, offset) => {
+  doc.descendants((node, offset) => {
     if (node.type.name !== "heading") return;
     if (seen === index) target = offset;
     seen += 1;

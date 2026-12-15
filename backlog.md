@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T40** `bug` **Outline misses headings and jumps wrong**
-
-  (from audit) `outline.ts` finds only `#` headings at column 0: `# Learning C#` shows as "Learning C", setext, indented, quoted and CRLF headings are missed. The editor counts every heading node, so later outline clicks and Copy section land on the wrong heading.
-
-  Done when: one heading definition is shared by both, with tests for `C#`, setext, indented, quoted and CRLF headings.
-
 - **T41** `bug` **Diff freezes the UI on large notes**
 
   (from audit) `diff.ts` builds a full N×M table with no prefix or suffix trimming. `useHunks` reruns on every git refresh even with the panel closed, and `StatusBar` recomputes `changeSummary` on every keystroke while a change notice shows.

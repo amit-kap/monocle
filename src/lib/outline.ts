@@ -1,5 +1,12 @@
+import MarkdownIt from "markdown-it";
 import { blankFrontmatter } from "./frontmatter";
 import { estimateTokens } from "./tokens";
+
+// The same parser settings tiptap-markdown feeds the rich editor, so the
+// outline and the editor agree on what a heading is: ATX or setext, indented
+// up to three spaces, inside a blockquote, or CRLF. Closing hashes are stripped
+// only after a space, so `# Learning C#` keeps the `#`.
+const headingParser = new MarkdownIt({ html: false, linkify: false, breaks: false });
 
 export type Heading = {
   level: number;
@@ -33,13 +40,18 @@ function outsideFences(lines: string[]): boolean[] {
 }
 
 export function parseHeadings(text: string): Heading[] {
-  const lines = blankFrontmatter(text).split("\n");
-  const fenced = outsideFences(lines);
+  const blank = blankFrontmatter(text);
+  const lines = blank.split("\n");
+  const tokens = headingParser.parse(blank, {});
   const found: Omit<Heading, "tokens" | "index">[] = [];
-  lines.forEach((line, i) => {
-    if (fenced[i]) return;
-    const match = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/.exec(line);
-    if (match) found.push({ level: match[1].length, title: match[2], line: i });
+  tokens.forEach((token, i) => {
+    if (token.type !== "heading_open") return;
+    const inline = tokens[i + 1];
+    found.push({
+      level: Number(token.tag.slice(1)),
+      title: inline?.type === "inline" ? inline.content.trim() : "",
+      line: token.map?.[0] ?? 0,
+    });
   });
   return found.map((heading, index) => {
     const end = found[index + 1]?.line ?? lines.length;

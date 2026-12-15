@@ -8,6 +8,7 @@ import {
   stripAnchor,
 } from "./outline";
 import { estimateTokens } from "./tokens";
+import { makeTestEditor } from "../editor/testEditor";
 
 const DOC = `---
 description: x
@@ -105,5 +106,47 @@ describe("stripAnchor", () => {
     expect(stripAnchor("my%20note.md#x")).toBe("my note.md");
     expect(stripAnchor("100%.md")).toBe("100%.md");
     expect(stripAnchor("%zz.md#top")).toBe("%zz.md");
+  });
+});
+
+describe("heading definition shared with the editor", () => {
+  const text =
+    "# Learning C#\n" +
+    "\n" +
+    "Setext one\n" +
+    "===\n" +
+    "\n" +
+    "Setext two\n" +
+    "---\n" +
+    "\n" +
+    "   ### Indented ###\n" +
+    "\n" +
+    "> ## Quoted\n" +
+    "\n" +
+    "## Plain\r\n";
+
+  it("finds C#, setext, indented, quoted and CRLF headings", () => {
+    const headings = parseHeadings(text);
+    expect(headings.map((h) => [h.level, h.title])).toEqual([
+      [1, "Learning C#"],
+      [1, "Setext one"],
+      [2, "Setext two"],
+      [3, "Indented"],
+      [2, "Quoted"],
+      [2, "Plain"],
+    ]);
+    expect(headings.map((h) => h.line)).toEqual([0, 2, 5, 8, 10, 12]);
+  });
+
+  it("matches the rich editor's heading nodes one for one", () => {
+    const editor = makeTestEditor(text);
+    const nodes: [number, string][] = [];
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === "heading") {
+        nodes.push([node.attrs.level as number, node.textContent]);
+      }
+    });
+    expect(parseHeadings(text).map((h) => [h.level, h.title])).toEqual(nodes);
+    editor.destroy();
   });
 });
