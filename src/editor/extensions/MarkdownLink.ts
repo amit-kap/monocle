@@ -1,4 +1,7 @@
+import { Extension } from "@tiptap/core";
 import { Link } from "@tiptap/extension-link";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import type { MarkdownSerializerState } from "prosemirror-markdown";
 import type { Mark } from "@tiptap/pm/model";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -95,5 +98,33 @@ export const MarkdownLink = Link.extend({
         },
       },
     };
+  },
+});
+
+/** Open web and mail links with the system browser, never inside the webview. */
+export const ExternalLinkClicks = Extension.create({
+  name: "externalLinkClicks",
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey("externalLinkClicks"),
+        props: {
+          handleClick(view, _pos, event) {
+            if (event.button !== 0 || !view.editable) return false;
+            const target = event.target as HTMLElement | null;
+            const link = target?.closest("a");
+            if (!link || !view.dom.contains(link)) return false;
+            const href = link.getAttribute("href") ?? link.getAttribute("href");
+            if (!href) return false;
+            event.preventDefault();
+            if (/^(https?:|mailto:)/i.test(href)) {
+              void openUrl(href).catch(() => {});
+            }
+            return true;
+          },
+        },
+      }),
+    ];
   },
 });

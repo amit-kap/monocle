@@ -101,7 +101,7 @@ vi.mock("@tauri-apps/api/path", () => ({
   join: vi.fn(async (...parts: string[]) => parts.join("/")),
   normalize: vi.fn(async (p: string) => p),
 }));
-vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn(), openUrl: vi.fn(async () => {}) }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null) }));
 vi.mock("@tauri-apps/plugin-fs", () => ({
   readDir: vi.fn(),
@@ -1393,6 +1393,41 @@ describe("G4 editing", () => {
     });
     await tick();
     expect(q("[data-source-pane] .cm-content")!.textContent).toContain("SRC");
+  });
+
+  it("clicking a link in the editor opens it through the opener, never the webview", async () => {
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    await boot();
+    TEXTS[`${ROOT}/CLAUDE.md`] = `${CLAUDE}\n\n[site](https://example.com/page)\n`;
+    await openClaude();
+    const link = q<HTMLAnchorElement>('.tiptap a[href="https://example.com/page"]')!;
+    expect(link).not.toBeNull();
+    const ed = (q(".tiptap") as unknown as {
+      editor: {
+        view: {
+          dom: HTMLElement;
+          someProp: (
+            name: string,
+            f: (handler: (view: unknown, pos: number, event: MouseEvent) => boolean) => boolean,
+          ) => boolean;
+        };
+      };
+    }).editor;
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    Object.defineProperty(event, "target", { value: link });
+    let handled = false;
+    act(() => {
+      handled = ed.view.someProp("handleClick", (handler) =>
+        handler(ed.view, 1, event),
+      );
+    });
+    await tick();
+    expect(handled).toBe(true);
+    expect(openUrl).toHaveBeenCalledWith("https://example.com/page");
+    expect(openSpy).not.toHaveBeenCalled();
+    openSpy.mockRestore();
+    TEXTS[`${ROOT}/CLAUDE.md`] = CLAUDE;
   });
 
   it("the slash menu offers every block type", async () => {

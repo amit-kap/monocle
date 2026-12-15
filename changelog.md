@@ -69,6 +69,7 @@
 - **T80** `ux` Folded heading moves without its section: moving, duplicating and deleting a folded heading now act on its whole hidden section.
 - **T81** `ux` View switch resets the source pane: the source pane stays mounted while hidden, keeping its caret, scroll and undo across view switches.
 - **T82** `bug` Undo menu items may bypass the editor: Edit menu Undo/Redo now emit to the frontend and run the rich or source editor history.
+- **T83** `bug` Link clicks may open in the webview: link clicks are intercepted and web/mail links open through the opener plugin; other targets do nothing.
 
 ## 1.1 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.

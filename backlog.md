@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T83** `bug` **Link clicks may open in the webview**
-
-  (from audit) StarterKit's Link has `openOnClick` on and calls `window.open`, which is not routed through the opener plugin. Not verified in the built app.
-
-  Done when: clicking a link in the built app opens it in the browser, or does nothing by design.
-
 - **T84** `chore` **Move heavy work off the main thread**
 
   (from audit) `scan_tree` does blocking I/O on async workers, image bytes cross IPC as a JSON number array, `composeText` runs on every render in source view, Folding recomputes on every transaction, `LocalImages` resets every `img.src` per update, and one note edit rescans the whole Place.
