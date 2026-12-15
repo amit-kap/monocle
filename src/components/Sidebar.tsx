@@ -12,8 +12,8 @@ import { RECENTS_SHOWN, useStore, type Favorite } from "../store/useStore";
 import { SEARCH_LIMIT, SEARCH_MIN, searchTree } from "../lib/fs";
 import { SIDEBAR, clampWidth, readWidth, storeWidth } from "../lib/layout";
 import { scrollDelta } from "../lib/scroll";
-import { stepRow, visibleRows, type TreeRow } from "../lib/treeNav";
-import { baseName, findNode, foldTree, parentDir } from "../lib/treeView";
+import { rowKey, stepRow, visibleRows, type TreeRow } from "../lib/treeNav";
+import { baseName, findNode, foldTree, parentDir, placeOf } from "../lib/treeView";
 import { formatTokens, tokensFromBytes } from "../lib/tokens";
 import { copyPathReference } from "../lib/agentActions";
 import type { TreeNode } from "../types";
@@ -50,14 +50,25 @@ function rowElement(nav: HTMLElement | null, path: string): HTMLElement | null {
   return rows.find((row) => row.dataset.treeRow === path) ?? null;
 }
 
-/** Bring a row into view, moving the sidebar's scroller and nothing else. */
-function revealRow(nav: HTMLElement | null, path: string): void {
-  const row = rowElement(nav, path);
+/** A row by its Place + path identity, so duplicate paths stay apart. */
+function rowElementByKey(nav: HTMLElement | null, key: string): HTMLElement | null {
+  const rows = Array.from(
+    nav?.querySelectorAll<HTMLElement>("[data-row-key]") ?? [],
+  );
+  return rows.find((row) => row.dataset.rowKey === key) ?? null;
+}
+
+function scrollToRow(nav: HTMLElement | null, row: HTMLElement | null): void {
   if (!nav || !row) return;
   nav.scrollTop += scrollDelta(
     nav.getBoundingClientRect(),
     row.getBoundingClientRect(),
   );
+}
+
+/** Bring a row into view, moving the sidebar's scroller and nothing else. */
+function revealRow(nav: HTMLElement | null, path: string): void {
+  scrollToRow(nav, rowElement(nav, path));
 }
 
 /**
@@ -142,8 +153,12 @@ export function Sidebar() {
   // The row the keyboard is on, and the row the ⌘P search is on. They are
   // separate: while the search box has focus the tree cannot take focus, so
   // the search carries its own highlight.
-  const [focusedPath, setFocusedPath] = useState<string | null>(null);
+  const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
+  const activePlace = useMemo(() => placeOf(places, activePath), [places, activePath]);
+  const folderPlace = useMemo(() => placeOf(places, folderPage), [places, folderPage]);
+  const activeKey =
+    activePath && activePlace ? rowKey(activePlace, activePath) : null;
   // WebKit focuses the first row on its own at launch; the brass ring is for
   // the keyboard, so it follows the last input rather than focus alone.
   const [keyboardRing, setKeyboardRing] = useState(false);
@@ -286,12 +301,20 @@ export function Sidebar() {
   const picks = useMemo<TreeRow[]>(
     () =>
       showStarred
-        ? quick.map((node) => ({ path: node.path, kind: node.kind, depth: 0, open: false, parent: null }))
+        ? quick.map((node) => ({
+            key: rowKey(null, node.path),
+            place: null,
+            path: node.path,
+            kind: node.kind,
+            depth: 0,
+            open: false,
+            parent: null,
+          }))
         : files,
     [showStarred, quick, files],
   );
   // A value to depend on: the results, as one string.
-  const pickKey = picks.map((row) => row.path).join("\n");
+  const pickKey = picks.map((row) => row.key).join("\n");
 
   useEffect(() => {
     // A new set of results starts on its first note.
@@ -302,8 +325,8 @@ export function Sidebar() {
     if (highlight) revealRow(navRef.current, highlight);
   }, [highlight]);
 
-  /** Find a row's node in the folded tree. */
-  function nodeAt(path: string): TreeNode | null {
+  /** Find a row's node in the folded tree, inside the given Place copy. */
+  function nodeAt(path: string, place: string | null): TreeNode | null {
     function walk(nodes: TreeNode[]): TreeNode | null {
       for (const node of nodes) {
         if (node.path === path) return node;
@@ -313,6 +336,12 @@ export function Sidebar() {
         }
       }
       return null;
+    }
+    if (place) {
+      const top = shown.find((node) => node.path === place);
+      if (!top) return null;
+      if (top.path === path) return top;
+      return walk(top.children ?? []);
     }
     return walk(shown);
   }
@@ -325,8 +354,10 @@ export function Sidebar() {
     // A dismissed unsaved-changes prompt leaves the old note open: send the
     // focus back to it, so the tree and the editor don't disagree.
     if (useStore.getState().activePath !== path) {
-      setFocusedPath(before);
-      rowElement(navRef.current, before ?? "")?.focus({ preventScroll: true });
+      const beforePlace = before ? placeOf(places, before) : null;
+      const beforeKey = before && beforePlace ? rowKey(beforePlace, before) : null;
+      setFocusedKey(beforeKey);
+      if (beforeKey) rowElementByKey(navRef.current, beforeKey)?.focus({ preventScroll: true });
     }
   }
 
@@ -337,9 +368,10 @@ export function Sidebar() {
   }
 
   function moveTo(row: TreeRow) {
-    setFocusedPath(row.path);
-    rowElement(navRef.current, row.path)?.focus({ preventScroll: true });
-    revealRow(navRef.current, row.path);
+    setFocusedKey(row.key);
+    const el = rowElementByKey(navRef.current, row.key);
+    el?.focus({ preventScroll: true });
+    scrollToRow(navRef.current, el);
   }
 
   function favoriteItem(path: string, kind: Favorite["kind"]): MenuItem {
@@ -455,10 +487,10 @@ export function Sidebar() {
     // focus state cannot be relied on for this: a window that isn't frontmost
     // still moves the caret but fires no focus events.)
     const from =
-      target.closest<HTMLElement>("[data-tree-row]")?.dataset.treeRow ??
-      focusedPath;
-    const focused = rows.find((row) => row.path === from);
-    const node = from ? nodeAt(from) : null;
+      target.closest<HTMLElement>("[data-row-key]")?.dataset.rowKey ??
+      focusedKey;
+    const focused = rows.find((row) => row.key === from);
+    const node = focused ? nodeAt(focused.path, focused.place) : null;
 
     // F2 renames the selected row; ⌘⌫ moves it to the Trash. A Place header
     // is neither renamed nor trashed from here.
@@ -491,7 +523,7 @@ export function Sidebar() {
       return;
     }
 
-    const index = rows.findIndex((row) => row.path === from);
+    const index = rows.findIndex((row) => row.key === from);
     const step = stepRow(rows, index, event.key, { canToggle: true });
     if (!step) return;
     const row = rows[step.index];
@@ -842,7 +874,9 @@ export function Sidebar() {
               folderPage={folderPage}
               expanded={effectiveExpanded}
               forceExpand={false}
-              tabbablePath={focusedPath ?? activePath}
+              tabbableKey={focusedKey ?? activeKey}
+              activePlace={activePlace}
+              folderPlace={folderPlace}
               highlightPath={highlight}
               showTokens={searching}
               keyboardRing={keyboardRing}
@@ -863,7 +897,7 @@ export function Sidebar() {
                 void renameEntry(path, clean);
               }}
               onCancelRename={() => startRename(null)}
-              onFocusRow={setFocusedPath}
+              onFocusRow={setFocusedKey}
               onNewNote={(dir) => void createNote(dir)}
             />
             )}

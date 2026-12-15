@@ -3,6 +3,7 @@ import type { ChangeNotice, TreeNode } from "../types";
 import { useStore } from "../store/useStore";
 import { formatTokens, tokensFromBytes } from "../lib/tokens";
 import { isEmptyDir, isHiddenDir, rowLabel } from "../lib/treeView";
+import { rowKey as makeRowKey } from "../lib/treeNav";
 import {
   ChevronDown,
   ChevronRight,
@@ -21,8 +22,11 @@ type Handlers = {
   folderPage: string | null;
   expanded: Set<string>;
   forceExpand: boolean;
-  /** The row Tab reaches, so the tree is keyboard-reachable at all. */
-  tabbablePath: string | null;
+  /** The row Tab reaches (Place + path), so the tree is keyboard-reachable at all. */
+  tabbableKey: string | null;
+  /** The Place owning the open note and folder page, for selected rows. */
+  activePlace: string | null;
+  folderPlace: string | null;
   /** The row the ⌘P search is on, highlighted while the search box has focus. */
   highlightPath: string | null;
   /** Search results: show each note's token estimate at the right of its row. */
@@ -41,7 +45,7 @@ type Handlers = {
   onMenu: (node: TreeNode, x: number, y: number) => void;
   onRename: (path: string, name: string) => void;
   onCancelRename: () => void;
-  onFocusRow: (path: string) => void;
+  onFocusRow: (key: string) => void;
   /** A Place header's plus: a new note at the top of that Place. */
   onNewNote: (dir: string) => void;
 };
@@ -147,6 +151,8 @@ function DotsButton({
 
 function Row({
   node,
+  rowPlace,
+  identity,
   open,
   selected,
   focused,
@@ -155,6 +161,8 @@ function Row({
   handlers,
 }: {
   node: TreeNode;
+  rowPlace: string;
+  identity: string;
   depth: number;
   open: boolean;
   selected: boolean;
@@ -190,12 +198,14 @@ function Row({
   return (
     <div
       data-tree-row={node.path}
+      data-row-key={identity}
+      data-row-place={rowPlace}
       data-kind={node.kind}
       data-active={selected}
       data-dim={dim || undefined}
       tabIndex={focused ? 0 : -1}
       onMouseDown={focusUnlessControl}
-      onFocus={() => handlers.onFocusRow(node.path)}
+      onFocus={() => handlers.onFocusRow(identity)}
       onClick={() => {
         if (renaming) return;
         if (isDir) handlers.onOpenFolder(node);
@@ -293,6 +303,8 @@ function Row({
  */
 function PlaceRow({
   node,
+  rowPlace,
+  identity,
   open,
   selected,
   focused,
@@ -300,6 +312,8 @@ function PlaceRow({
   handlers,
 }: {
   node: TreeNode;
+  rowPlace: string;
+  identity: string;
   open: boolean;
   selected: boolean;
   focused: boolean;
@@ -314,12 +328,14 @@ function PlaceRow({
   return (
     <div
       data-tree-row={node.path}
+      data-row-key={identity}
+      data-row-place={rowPlace}
       data-kind="dir"
       data-place
       data-active={selected}
       tabIndex={focused ? 0 : -1}
       onMouseDown={focusUnlessControl}
-      onFocus={() => handlers.onFocusRow(node.path)}
+      onFocus={() => handlers.onFocusRow(identity)}
       onClick={() => handlers.onOpenFolder(node)}
       onDoubleClick={(event) => {
         if (empty || (event.target as HTMLElement).closest("button")) return;
@@ -391,18 +407,22 @@ function PlaceRow({
 export function FileTree({
   nodes,
   depth = 0,
+  place = null,
   ...handlers
-}: { nodes: TreeNode[]; depth?: number } & Handlers) {
+}: { nodes: TreeNode[]; depth?: number; place?: string | null } & Handlers) {
   return (
     <div className="flex flex-col gap-0.5">
       {nodes.map((node) => {
-        const focused = node.path === handlers.tabbablePath;
+        const rowPlace = place ?? node.path;
+        const identity = makeRowKey(rowPlace, node.path);
+        const focused = identity === handlers.tabbableKey;
         const highlighted = node.path === handlers.highlightPath;
         if (node.kind === "dir") {
           const open =
             !isEmptyDir(node) && (handlers.forceExpand || handlers.expanded.has(node.path));
           const selected =
             handlers.folderPage !== null &&
+            handlers.folderPlace === rowPlace &&
             (handlers.folderPage === node.path ||
               handlers.folderPage === node.openPath);
           if (node.place) {
@@ -410,9 +430,11 @@ export function FileTree({
             // guide line a folder's contents have, so the Place reads as the
             // root of what is below it.
             return (
-              <div key={node.path} data-place-group>
+              <div key={identity} data-place-group data-place={node.path}>
                 <PlaceRow
                   node={node}
+                  rowPlace={rowPlace}
+                  identity={identity}
                   open={open}
                   selected={selected}
                   focused={focused}
@@ -424,16 +446,23 @@ export function FileTree({
                     className="tree-children mt-0.5"
                     style={{ "--depth": depth + 1 } as React.CSSProperties}
                   >
-                    <FileTree nodes={node.children} depth={depth + 1} {...handlers} />
+                    <FileTree
+                      nodes={node.children}
+                      depth={depth + 1}
+                      place={rowPlace}
+                      {...handlers}
+                    />
                   </div>
                 )}
               </div>
             );
           }
           return (
-            <div key={node.path}>
+            <div key={identity}>
               <Row
                 node={node}
+                rowPlace={rowPlace}
+                identity={identity}
                 open={open}
                 selected={selected}
                 focused={focused}
@@ -446,7 +475,12 @@ export function FileTree({
                   className="tree-children mt-0.5"
                   style={{ "--depth": depth + 1 } as React.CSSProperties}
                 >
-                  <FileTree nodes={node.children} depth={depth + 1} {...handlers} />
+                  <FileTree
+                    nodes={node.children}
+                    depth={depth + 1}
+                    place={rowPlace}
+                    {...handlers}
+                  />
                 </div>
               )}
             </div>
@@ -454,10 +488,14 @@ export function FileTree({
         }
         return (
           <Row
-            key={node.path}
+            key={identity}
             node={node}
+            rowPlace={rowPlace}
+            identity={identity}
             open={false}
-            selected={node.path === handlers.activePath}
+            selected={
+              node.path === handlers.activePath && rowPlace === handlers.activePlace
+            }
             focused={focused}
             highlighted={highlighted}
             depth={depth}

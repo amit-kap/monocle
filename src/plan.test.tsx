@@ -730,6 +730,41 @@ describe("G2 root and tree", () => {
     expect(fsMock.trashed).toContain(`${ROOT}/README.md`);
   });
 
+  it("nested Places keep duplicate rows apart: ArrowLeft stays in the second copy", async () => {
+    await boot();
+    const rootNode = useStore.getState().tree.find((n) => n.path === ROOT)!;
+    const docsNode = rootNode.children!.find((n) => n.path === `${ROOT}/docs`)!;
+    act(() => {
+      useStore.setState({
+        places: [ROOT, `${ROOT}/docs`],
+        tree: [rootNode, { ...docsNode, place: true, path: `${ROOT}/docs`, name: "docs" }],
+        expanded: new Set([`${ROOT}/docs`]),
+      });
+    });
+    await tick();
+    const archPath = `${ROOT}/docs/architecture.md`;
+    const archRows = qa<HTMLElement>(`[data-tree-row="${archPath}"]`);
+    expect(archRows).toHaveLength(2);
+    expect(archRows[0].dataset.rowKey).not.toBe(archRows[1].dataset.rowKey);
+    const second = archRows.find((r) => r.dataset.rowPlace === `${ROOT}/docs`)!;
+    act(() => {
+      second.focus();
+      second.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    });
+    await tick();
+    const focused = document.activeElement as HTMLElement;
+    expect(focused.dataset.treeRow).toBe(`${ROOT}/docs`);
+    expect(focused.dataset.rowPlace).toBe(`${ROOT}/docs`);
+
+    act(() => {
+      second.click();
+    });
+    await tick(30);
+    const activeRows = qa<HTMLElement>(`[data-tree-row="${archPath}"][data-active="true"]`);
+    expect(activeRows).toHaveLength(1);
+    expect(activeRows[0].dataset.rowPlace).toBe(`${ROOT}/docs`);
+  });
+
   it("arrow keys move between rows and never open anything", async () => {
     await boot();
     const opened = useStore.getState().activePath;

@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T67** `bug` **Nested Places share row identity**
-
-  (from audit) Rows are found by path alone, so with Places `~` and `~/.claude` the folder appears twice and selection, focus and rename resolve to the first copy.
-
-  Done when: rows are keyed by Place and path, with a test for ArrowLeft in the second copy.
-
 - **T68** `bug` **Closing the window on the last tab fails**
 
   (from audit) ⌘W on the last tab calls `getCurrentWindow().close()`, but the capability grants `allow-destroy`, not `allow-close`, and the rejection is uncaught.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TreeNode } from "../types";
-import { stepRow, visibleRows } from "./treeNav";
+import { rowKey, stepRow, visibleRows } from "./treeNav";
 
 const tree: TreeNode[] = [
   { name: "A.md", path: "/n/A.md", kind: "file" },
@@ -25,6 +25,8 @@ describe("visibleRows", () => {
     const rows = visibleRows(tree, { expanded: new Set() });
     expect(rows.map((row) => row.path)).toEqual(["/n/A.md", "/n/Work"]);
     expect(rows[1]).toEqual({
+      key: rowKey("/n/Work", "/n/Work"),
+      place: "/n/Work",
       path: "/n/Work",
       kind: "dir",
       depth: 0,
@@ -134,5 +136,45 @@ describe("empty folders", () => {
   it("ArrowRight moves on instead of opening them", () => {
     const rows = visibleRows(withEmpty, { expanded: new Set() });
     expect(stepRow(rows, 0, "ArrowRight")).toEqual({ index: 1 });
+  });
+});
+
+describe("nested Places", () => {
+  const nested: TreeNode[] = [
+    {
+      name: "me",
+      path: "/me",
+      kind: "dir",
+      place: true,
+      children: [
+        {
+          name: ".claude",
+          path: "/me/.claude",
+          kind: "dir",
+          children: [{ name: "a.md", path: "/me/.claude/a.md", kind: "file" }],
+        },
+      ],
+    },
+    {
+      name: ".claude",
+      path: "/me/.claude",
+      kind: "dir",
+      place: true,
+      children: [{ name: "a.md", path: "/me/.claude/a.md", kind: "file" }],
+    },
+  ];
+
+  it("keys duplicate paths by Place and ArrowLeft stays in the second copy", () => {
+    const rows = visibleRows(nested, {
+      expanded: new Set(["/me", "/me/.claude"]),
+    });
+    const files = rows.filter((row) => row.path === "/me/.claude/a.md");
+    expect(files).toHaveLength(2);
+    expect(files[0].key).not.toBe(files[1].key);
+    const second = rows.findIndex((row) => row.key === files[1].key);
+    const step = stepRow(rows, second, "ArrowLeft");
+    expect(step).not.toBeNull();
+    expect(rows[step!.index].key).toBe(rowKey("/me/.claude", "/me/.claude"));
+    expect(rows[step!.index].place).toBe("/me/.claude");
   });
 });

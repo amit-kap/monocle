@@ -4,7 +4,15 @@
 
 import type { TreeNode } from "../types";
 
+/** A row's identity: the Place it is drawn under and its path. */
+export function rowKey(place: string | null, path: string): string {
+  return `${place ?? ""}\u001f${path}`;
+}
+
 export type TreeRow = {
+  key: string;
+  /** The Place root this row is drawn under. */
+  place: string | null;
   path: string;
   kind: "file" | "dir";
   depth: number;
@@ -12,7 +20,7 @@ export type TreeRow = {
   open: boolean;
   /** Folders only: nothing inside, so there is nothing to open. */
   empty?: boolean;
-  /** The row this one sits under, or null at the top level. */
+  /** The parent row's key, or null at the top level. */
   parent: string | null;
 };
 
@@ -25,18 +33,31 @@ export function visibleRows(
   options: { expanded: Set<string>; forceExpand?: boolean },
   depth = 0,
   parent: string | null = null,
+  place: string | null = null,
 ): TreeRow[] {
   const rows: TreeRow[] = [];
   for (const node of nodes) {
+    // A top-level node is a Place root; everything under it belongs to it.
+    const root = place ?? node.path;
+    const key = rowKey(root, node.path);
     if (node.kind === "file") {
-      rows.push({ path: node.path, kind: "file", depth, open: false, parent });
+      rows.push({ key, place: root, path: node.path, kind: "file", depth, open: false, parent });
       continue;
     }
     const empty = (node.children?.length ?? 0) === 0;
     const open = !empty && (Boolean(options.forceExpand) || options.expanded.has(node.path));
-    rows.push({ path: node.path, kind: "dir", depth, open, parent, ...(empty ? { empty } : {}) });
+    rows.push({
+      key,
+      place: root,
+      path: node.path,
+      kind: "dir",
+      depth,
+      open,
+      parent,
+      ...(empty ? { empty } : {}),
+    });
     if (open && node.children) {
-      rows.push(...visibleRows(node.children, options, depth + 1, node.path));
+      rows.push(...visibleRows(node.children, options, depth + 1, key, root));
     }
   }
   return rows;
@@ -95,7 +116,7 @@ export function stepRow(
       }
       const parent = row.parent;
       if (parent === null) return null;
-      const found = rows.findIndex((candidate) => candidate.path === parent);
+      const found = rows.findIndex((candidate) => candidate.key === parent);
       return found === -1 ? null : { index: found };
     }
     default:
