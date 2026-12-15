@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T47** `ux` **Nothing to commit gives a vague warning**
-
-  (from audit) Typing and undoing within the autosave window leaves Commit live; `git commit` then says nothing to commit and the tooltip reads "Git couldn't commit: On branch main."
-
-  Done when: the case gets its own sentence, or Commit is disabled when the saved text equals HEAD.
-
 - **T48** `ux` **Push shown on a detached HEAD**
 
   (from audit) On a detached HEAD, `ahead` still counts, so Push (n) shows and then fails with "You are not currently on a branch."

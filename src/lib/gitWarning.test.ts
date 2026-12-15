@@ -72,6 +72,12 @@ describe("the git warning", () => {
     );
   });
 
+  it("says when there is nothing to commit", () => {
+    expect(
+      gitWarning("commit", "On branch main\nnothing to commit, working tree clean"),
+    ).toBe("Nothing has changed since the last commit.");
+  });
+
   it("falls back to git's first line, cleaned", () => {
     expect(gitWarning("commit", "fatal: pathspec 'x' did not match any files\nhint: more")).toBe(
       "Git couldn't commit: pathspec 'x' did not match any files.",

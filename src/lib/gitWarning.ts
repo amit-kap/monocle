@@ -34,6 +34,12 @@ export function gitWarning(
   if (/Please tell me who you are|Author identity unknown|empty ident name|unable to auto-detect email/i.test(text)) {
     return "Git needs your name and email to commit. Set them once in Terminal.";
   }
+  if (
+    action === "commit" &&
+    /nothing to commit|no changes added to commit|nothing added to commit/i.test(text)
+  ) {
+    return "Nothing has changed since the last commit.";
+  }
   if (action === "pull") {
     if (/would be overwritten|You have unstaged changes|commit or stash|Please commit your changes/i.test(text)) {
       return "Commit or discard your changes first, then pull.";
