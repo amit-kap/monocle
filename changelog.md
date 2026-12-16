@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 1.2 (2026-12-16)
 - **T15** `bug` Search by folder name shows nothing: searching a folder's name now opens its parent Place so the matching folder shows.
 - **T16** `bug` Commit row overflows the right panel: the git Changes buttons wrap at narrow panel widths so none is clipped.
 - **T17** `bug` Source undo crosses into another note: switching notes gives the source pane a fresh undo history, and external text loads are not recorded.
