@@ -1889,7 +1889,12 @@ describe("window chrome", () => {
     expect(conf.app.security.csp).toContain("default-src 'self'");
     expect(conf.app.security.csp).toContain("asset:");
     expect(conf.app.security.csp).toContain("http://ipc.localhost");
-    expect(conf.app.security.assetProtocol.scope).toEqual([]);
+    // Nothing is allowed until a Place is picked; inside one, images in
+    // dot-folders such as .github/assets load too.
+    expect(conf.app.security.assetProtocol.scope).toEqual({
+      allow: [],
+      requireLiteralLeadingDot: false,
+    });
     const cap = JSON.parse(
       Object.values(
         import.meta.glob("../src-tauri/capabilities/default.json", {

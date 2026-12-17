@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T90** `bug` Images in dot-folders do not show: a note now displays images kept under a folder such as `.github`, inside the picked Places only.
 
 ## 1.2 (2026-12-16)
 - **T15** `bug` Search by folder name shows nothing: searching a folder's name now opens its parent Place so the matching folder shows.
