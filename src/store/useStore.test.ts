@@ -21,7 +21,7 @@ vi.mock("../lib/fs", async (importOriginal) => {
     renameDirectory: vi.fn(async () => "/notes/papers"),
     gitNote: vi.fn(async () => null),
     gitInRepo: vi.fn(async (paths: string[]) => paths.map(() => false)),
-    gitDirty: vi.fn(async () => []),
+    gitDirty: vi.fn(async () => ({ notes: [], problem: null })),
     gitCommit: vi.fn(async () => {}),
     gitDiscard: vi.fn(async () => {}),
     gitPush: vi.fn(async () => {}),
@@ -791,7 +791,18 @@ describe("notes git tracks", () => {
     gitDirty.mockRejectedValueOnce(new Error("fatal: not a git repository"));
     await useStore.getState().refreshGitDirty();
     expect(useStore.getState().gitWarning?.text).toContain("Git couldn't check changes");
-    gitDirty.mockResolvedValue([]);
+    gitDirty.mockResolvedValue({ notes: [], problem: null });
+  });
+
+  it("keeps the dots of readable repositories when another one fails", async () => {
+    const gitDirty = vi.mocked(fs.gitDirty);
+    gitDirty.mockResolvedValueOnce({
+      notes: ["/notes/A.md"],
+      problem: "fatal: not a git repository",
+    });
+    await useStore.getState().refreshGitDirty();
+    expect(useStore.getState().gitDirty.has("/notes/A.md")).toBe(true);
+    expect(useStore.getState().gitWarning?.text).toContain("Git couldn't check changes");
   });
 
   it("matches git-change roots through a symlinked Place", async () => {
@@ -913,7 +924,7 @@ describe("notes git tracks", () => {
     const gitDirty = vi.mocked(fs.gitDirty);
     gitDirty.mockClear();
     // Setting the tree asks too, so every ask answers the same.
-    gitDirty.mockResolvedValue(["/notes/A.md"]);
+    gitDirty.mockResolvedValue({ notes: ["/notes/A.md"], problem: null });
     useStore.setState({
       places: ["/notes"],
       tree: [
@@ -932,7 +943,7 @@ describe("notes git tracks", () => {
     await useStore.getState().refreshGitDirty();
     expect(gitDirty).toHaveBeenLastCalledWith(["/notes", "/notes/app"]);
     expect(useStore.getState().gitDirty.has("/notes/A.md")).toBe(true);
-    gitDirty.mockResolvedValue([]);
+    gitDirty.mockResolvedValue({ notes: [], problem: null });
   });
 
   it("saves, pulls, reloads the note and reads git again", async () => {

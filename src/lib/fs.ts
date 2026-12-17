@@ -251,9 +251,16 @@ export function gitInRepo(paths: string[]): Promise<boolean[]> {
   return invoke<boolean[]>("git_in_repo", { paths });
 }
 
+export interface GitDirty {
+  /** Notes with uncommitted changes, from every repository that answered. */
+  notes: string[];
+  /** Git's message from the first repository that could not be read. */
+  problem: string | null;
+}
+
 /** Notes with uncommitted changes in the repositories holding these folders. */
-export function gitDirty(paths: string[]): Promise<string[]> {
-  return invoke<string[]>("git_dirty", { paths });
+export function gitDirty(paths: string[]): Promise<GitDirty> {
+  return invoke<GitDirty>("git_dirty", { paths });
 }
 
 /** Commit this one note; other staged files are left as they are. */

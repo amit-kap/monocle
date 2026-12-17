@@ -35,6 +35,15 @@ pub const GIT_MISSING: &str = "git-missing";
 static GIT: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// What git knows about one note.
+/// What `dirty` found across every repository it asked.
+#[derive(Serialize, Debug, Default, PartialEq)]
+pub struct Dirty {
+    /// Notes with uncommitted changes, from every repository that answered.
+    pub notes: Vec<String>,
+    /// Git's message from the first repository that could not be read.
+    pub problem: Option<String>,
+}
+
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct GitNote {
@@ -345,17 +354,20 @@ pub fn in_repo(paths: &[String]) -> Vec<bool> {
 
 /// Every note with uncommitted changes (staged, unstaged or never committed)
 /// in the repositories that hold `paths`. Each path may be a repository's top
-/// folder or any folder inside one; ignored notes are left out.
-pub fn dirty(paths: &[String]) -> Result<Vec<String>, String> {
+/// folder or any folder inside one; ignored notes are left out. A repository git
+/// can't read never hides the answer of the others, and a leftover worktree
+/// whose repository is gone is skipped: there is nothing to ask.
+pub fn dirty(paths: &[String]) -> Dirty {
     let mut roots: Vec<PathBuf> = paths
         .iter()
         .filter_map(|p| repo_root(Path::new(p)))
+        .filter(|root| !is_orphan(root))
         .collect();
     roots.sort();
     roots.dedup();
-    let mut out = Vec::new();
+    let mut out = Dirty::default();
     for root in roots {
-        let status = run_ok(
+        let status = match run_ok(
             &root,
             &[
                 "status",
@@ -366,12 +378,29 @@ pub fn dirty(paths: &[String]) -> Result<Vec<String>, String> {
                 ":(icase)*.md",
                 ":(icase)*.markdown",
             ],
-        )?;
-        out.extend(parse_status(&status).into_iter().map(|rel| {
+        ) {
+            Ok(status) => status,
+            Err(error) => {
+                out.problem.get_or_insert(error);
+                continue;
+            }
+        };
+        out.notes.extend(parse_status(&status).into_iter().map(|rel| {
             root.join(rel).to_string_lossy().into_owned()
         }));
     }
-    Ok(out)
+    out
+}
+
+/// Whether `root` is a worktree whose `.git` file points at a folder that no
+/// longer exists, as when the repository was moved or the worktree pruned.
+fn is_orphan(root: &Path) -> bool {
+    let Ok(link) = fs::read_to_string(root.join(".git")) else {
+        return false;
+    };
+    link.trim()
+        .strip_prefix("gitdir:")
+        .is_some_and(|dir| matches!(root.join(dir.trim()).try_exists(), Ok(false)))
 }
 
 /// The paths in `git status --porcelain=v1 -z` output. A rename or copy is
@@ -798,19 +827,19 @@ mod tests {
         run_ok(&dir, &["add", "."]).unwrap();
         run_ok(&dir, &["commit", "-q", "-m", "init"]).unwrap();
         let place = dir.join("docs").to_string_lossy().into_owned();
-        assert!(dirty(&[place.clone()]).unwrap().is_empty());
+        assert_eq!(dirty(&[place.clone()]), Dirty::default());
 
         fs::write(dir.join("docs/b.md"), "edited\n").unwrap();
         fs::write(dir.join("New Note.MD"), "new\n").unwrap();
         fs::write(dir.join("skip.md"), "ignored\n").unwrap();
         fs::write(dir.join("code.rs"), "changed\n").unwrap();
-        let mut found = dirty(&[place, dir.to_string_lossy().into_owned()]).unwrap();
+        let mut found = dirty(&[place, dir.to_string_lossy().into_owned()]).notes;
         found.sort();
         let root = dir.to_string_lossy();
         assert_eq!(found, vec![format!("{root}/New Note.MD"), format!("{root}/docs/b.md")]);
 
         commit(&dir.join("docs/b.md"), "Edit b").unwrap();
-        assert_eq!(dirty(&[root.to_string()]).unwrap(), vec![format!("{root}/New Note.MD")]);
+        assert_eq!(dirty(&[root.to_string()]).notes, vec![format!("{root}/New Note.MD")]);
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -880,8 +909,38 @@ mod tests {
         let dir = scratch("bad-status");
         fs::create_dir_all(dir.join(".git")).unwrap();
         let result = dirty(&[dir.to_string_lossy().into_owned()]);
-        assert!(result.is_err());
+        assert!(result.problem.is_some());
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn one_unreadable_repository_never_hides_the_others() {
+        let good = repo("readable");
+        let note = good.join("a.md");
+        fs::write(&note, "new\n").unwrap();
+        let expected = vec![note.to_string_lossy().into_owned()];
+        // Sorts before and after the good one, so order can't hide a failure.
+        let bad = scratch("a-unreadable");
+        let bad_too = scratch("z-unreadable");
+        for dir in [&bad, &bad_too] {
+            fs::create_dir_all(dir.join(".git")).unwrap();
+        }
+        let ask = |dirs: &[&PathBuf]| {
+            dirty(&dirs.iter().map(|d| d.to_string_lossy().into_owned()).collect::<Vec<_>>())
+        };
+        let found = ask(&[&bad, &good, &bad_too]);
+        assert_eq!(found.notes, expected);
+        assert!(found.problem.is_some());
+
+        // A leftover worktree whose repository moved away is not a problem.
+        let orphan = scratch("orphan");
+        fs::write(orphan.join(".git"), "gitdir: /nowhere/.git/worktrees/x\n").unwrap();
+        let found = ask(&[&orphan, &good]);
+        assert_eq!(found, Dirty { notes: expected, problem: None });
+
+        for dir in [good, bad, bad_too, orphan] {
+            fs::remove_dir_all(&dir).unwrap();
+        }
     }
 
     #[test]

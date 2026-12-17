@@ -2233,7 +2233,7 @@ describe("T8 git changes", () => {
       }
       if (cmd === "git_push" && pushFails) throw new Error(pushFails);
       if (cmd === "git_in_repo") return (args as { paths: string[] }).paths.map(() => true);
-      if (cmd === "git_dirty") return TEXTS[path] !== head ? [path] : [];
+      if (cmd === "git_dirty") return { notes: TEXTS[path] !== head ? [path] : [], problem: null };
       if (cmd === "git_commit") {
         head = TEXTS[path];
         ahead += 1;

@@ -502,8 +502,8 @@ async fn git_in_repo(paths: Vec<String>) -> Result<Vec<bool>, String> {
 
 /// Notes with uncommitted changes in the repositories holding these folders.
 #[tauri::command]
-async fn git_dirty(paths: Vec<String>) -> Result<Vec<String>, String> {
-    off_thread(move || git::dirty(&paths)).await
+async fn git_dirty(paths: Vec<String>) -> Result<git::Dirty, String> {
+    off_thread(move || Ok(git::dirty(&paths))).await
 }
 
 #[tauri::command]

@@ -1722,13 +1722,18 @@ export const useStore = create<State>((set, get) => ({
         const { places, tree } = get();
         const folders = [...places, ...repoFolders(tree)];
         let found: string[] = [];
+        let problem: unknown = null;
         try {
           const answer = await fs.gitDirty(folders);
-          if (Array.isArray(answer)) found = answer;
+          found = answer?.notes ?? [];
+          problem = answer?.problem ?? null;
         } catch (error) {
-          // A failed status check is surfaced, and the dots stay as they were.
+          problem = error;
+        }
+        if (problem) {
+          // One unreadable repository is surfaced; the others keep their dots.
           const host = get().git?.host ?? null;
-          set({ gitWarning: { kind: "action", text: gitWarning("status", error, host) } });
+          set({ gitWarning: { kind: "action", text: gitWarning("status", problem, host) } });
         }
         const now = get().gitDirty;
         const same = found.length === now.size && found.every((p) => now.has(p));

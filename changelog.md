@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T91** `bug` One broken repository hides every dot: notes in the other repositories keep their uncommitted dot, and a leftover worktree whose repository is gone no longer raises the git warning.
 - **T90** `bug` Images in dot-folders do not show: a note now displays images kept under a folder such as `.github`, inside the picked Places only.
 
 ## 1.2 (2026-12-16)
