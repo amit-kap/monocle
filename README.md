@@ -1,8 +1,7 @@
-# Monocle
-
-> A simple macOS markdown editor with a Notion-style block editor over plain .md files.
 
 ![Monocle: a Markdown editor for your agents' files](assets/banner.png)
+
+> A simple macOS markdown editor with a Notion-style block editor over plain .md files.
 
 ## Run
 
