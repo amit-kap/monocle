@@ -137,6 +137,7 @@ async function uniqueNotePath(folder: string, base: string, ext = ".md"): Promis
   let index = 2;
   while (await exists(candidate)) {
     candidate = await join(folder, `${base} ${index}${ext}`);
+    await allowNote(candidate);
     index += 1;
   }
   return candidate;
@@ -200,6 +201,8 @@ export async function renameNoteFile(
   const ext = MD_EXT.exec(path)?.[0] ?? ".md";
   const target = await join(folder, `${base}${ext}`);
   if (target === path) return path;
+  // A note outside every Place is readable alone, so its new name is let in too.
+  await allowNote(target);
   const uniqueTarget = (await sameEntry(path, target))
     ? target
     : await uniqueNotePath(folder, base, ext);
@@ -237,7 +240,16 @@ export function startWatch(roots: string[]): Promise<void> {
 
 /** Open the runtime file and image scopes for the picked Places. */
 export function setPlaces(places: string[]): Promise<void> {
-  return invoke("set_places", { places });
+  return invoke("set_places", { places, notes: [] });
+}
+
+/** Let one note outside every Place be read, without opening up its folder. */
+export async function allowNote(path: string): Promise<void> {
+  try {
+    await invoke("set_places", { places: [], notes: [path] });
+  } catch {
+    // Not running under Tauri: there is no native scope to open.
+  }
 }
 
 /** What git knows about a note, or null when it is not in a repository. */

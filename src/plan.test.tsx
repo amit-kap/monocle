@@ -1921,6 +1921,17 @@ describe("window chrome", () => {
     ).toBe(true);
   });
 
+  it("names a note outside every Place after its file", async () => {
+    TEXTS["/elsewhere/lone.md"] = "# Lone\n";
+    await boot();
+    await act(async () => {
+      await useStore.getState().openNote("/elsewhere/lone.md");
+    });
+    await tick(30);
+    expect((q('textarea[placeholder="Untitled"]') as HTMLTextAreaElement).value).toBe("lone");
+    delete TEXTS["/elsewhere/lone.md"];
+  });
+
   it("reserves the traffic lights' room in a div of its own", async () => {
     await boot();
     const slot = q("[data-traffic-lights]") as HTMLElement;

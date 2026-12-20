@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { EditorState } from "@tiptap/pm/state";
+import { baseName as fileName } from "../lib/treeView";
 import { useStore } from "../store/useStore";
 import { modalOpen } from "../lib/modalFocus";
 import { toMarkdown } from "../lib/markdown";
@@ -76,7 +77,6 @@ function showScrollbar(el: HTMLElement) {
 }
 
 export function EditorPane() {
-  const notes = useStore((s) => s.notes);
   const activePath = useStore((s) => s.activePath);
   const activeContent = useStore((s) => s.activeContent);
   const loadId = useStore((s) => s.loadId);
@@ -135,8 +135,8 @@ export function EditorPane() {
     document.body.style.userSelect = "none";
   }
 
-  const activeNote = notes.find((note) => note.path === activePath);
-  const baseName = activeNote ? stripExt(activeNote.name) : "";
+  // From the path, not the tree: a note outside every Place has a name too.
+  const baseName = activePath ? stripExt(fileName(activePath)) : "";
   const [title, setTitle] = useState(baseName);
   const setTitleDraft = useStore((s) => s.setTitleDraft);
 

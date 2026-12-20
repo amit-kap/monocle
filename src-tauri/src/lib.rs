@@ -383,10 +383,13 @@ async fn scan_tree(root: String, show_hidden: bool) -> Result<Vec<tree::Node>, S
 /// Let the fs plugin and the asset protocol reach the Places the user picked.
 /// The capabilities and config start with no file scope; paths are opened only
 /// as Places are added (and remain for the session if a Place is removed).
+/// `notes` are single markdown files outside every Place, such as one opened
+/// from Finder: each is opened alone, never its folder.
 #[tauri::command]
 fn set_places<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     places: Vec<String>,
+    notes: Vec<String>,
 ) -> Result<(), String> {
     let fs_scope = app.fs_scope();
     let asset_scope = app.asset_protocol_scope();
@@ -401,6 +404,9 @@ fn set_places<R: tauri::Runtime>(
         asset_scope
             .allow_directory(path, true)
             .map_err(|e| e.to_string())?;
+    }
+    for note in notes.iter().filter(|note| tree::is_markdown(note)) {
+        fs_scope.allow_file(note).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -652,10 +658,8 @@ mod tests {
         dir
     }
 
-    /// With the app's own config, a picked Place reaches notes and images inside
-    /// its dot-folders (an agent's `.claude/worktrees/…`), and nothing outside.
-    #[test]
-    fn a_place_reaches_into_its_dot_folders() {
+    /// An app with the real config's file scopes, and no window.
+    fn scoped_app() -> tauri::App<tauri::test::MockRuntime> {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let mut context = tauri::test::mock_context(tauri::test::noop_assets());
@@ -663,11 +667,17 @@ mod tests {
             serde_json::from_value(config["plugins"].clone()).unwrap();
         context.config_mut().app.security.asset_protocol =
             serde_json::from_value(config["app"]["security"]["assetProtocol"].clone()).unwrap();
-        let app = tauri::test::mock_builder()
+        tauri::test::mock_builder()
             .plugin(tauri_plugin_fs::init())
             .build(context)
-            .unwrap();
+            .unwrap()
+    }
 
+    /// A picked Place reaches notes and images inside its dot-folders (an
+    /// agent's `.claude/worktrees/…`), and nothing outside.
+    #[test]
+    fn a_place_reaches_into_its_dot_folders() {
+        let app = scoped_app();
         let dir = scratch("scope");
         let place = dir.join("place");
         let inside = place.join(".claude/worktrees/meadow/backlog.md");
@@ -675,12 +685,30 @@ mod tests {
         fs::create_dir_all(inside.parent().unwrap()).unwrap();
         fs::write(&inside, "x").unwrap();
         fs::write(&outside, "x").unwrap();
-        set_places(app.handle().clone(), vec![place.to_string_lossy().into()]).unwrap();
+        set_places(app.handle().clone(), vec![place.to_string_lossy().into()], vec![]).unwrap();
 
         for scope in [app.fs_scope(), app.asset_protocol_scope()] {
             assert!(scope.is_allowed(&inside));
             assert!(!scope.is_allowed(&outside));
         }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_note_outside_every_place_opens_alone() {
+        let app = scoped_app();
+        let dir = scratch("lone-note");
+        let [note, neighbour, other] = ["note.md", "neighbour.md", "keys.txt"].map(|n| dir.join(n));
+        for file in [&note, &neighbour, &other] {
+            fs::write(file, "x").unwrap();
+        }
+        let asked = [&note, &other].map(|p| p.to_string_lossy().into()).to_vec();
+        set_places(app.handle().clone(), vec![], asked).unwrap();
+
+        let scope = app.fs_scope();
+        assert!(scope.is_allowed(&note));
+        assert!(!scope.is_allowed(&neighbour));
+        assert!(!scope.is_allowed(&other), "only markdown files open this way");
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -1,11 +1,5 @@
 ## Inbox
 
-- **T93** `bug` **Notes outside every Place are refused**
-
-  Opening a note from Finder that sits outside the picked Places shows "forbidden path" instead of the note. Likely since T86 narrowed file access to the Places; the app is meant to open such a note in its own tab.
-
-  Done when: a note outside every Place opens from Finder in the built app, and its neighbours stay out of reach.
-
 - **T94** `bug` **Window buttons shift when a note opens**
 
   The red, yellow and green buttons move up and left when a note opens, and stay there. Likely because changing the window title makes macOS put them back, and they are centred again only on resize, focus, theme and scale changes.

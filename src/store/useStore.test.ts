@@ -17,6 +17,7 @@ vi.mock("../lib/fs", async (importOriginal) => {
     trashPath: vi.fn(async () => {}),
     createDirectory: vi.fn(async () => "/notes/untitled folder"),
     startWatch: vi.fn(async () => {}),
+    allowNote: vi.fn(async () => {}),
     renameNoteFile: vi.fn(async () => "/notes/Renamed.md"),
     renameDirectory: vi.fn(async () => "/notes/papers"),
     gitNote: vi.fn(async () => null),
@@ -1209,6 +1210,20 @@ describe("places", () => {
     await useStore.getState().openExternalNote("/elsewhere/n.md");
     expect(useStore.getState().places).toEqual(["/notes"]);
     expect(useStore.getState().activePath).toBe("/elsewhere/n.md");
+  });
+
+  it("lets in a note outside every place before reading it, and only such a note", async () => {
+    const allowNote = vi.mocked(fs.allowNote);
+    const readNote = vi.mocked(fs.readNote);
+    allowNote.mockClear();
+    await useStore.getState().openNote("/notes/A.md");
+    expect(allowNote).not.toHaveBeenCalled();
+    readNote.mockClear();
+    await useStore.getState().openNote("/elsewhere/n.md");
+    expect(allowNote).toHaveBeenCalledWith("/elsewhere/n.md");
+    expect(allowNote.mock.invocationCallOrder[0]).toBeLessThan(
+      readNote.mock.invocationCallOrder[0],
+    );
   });
 
   it("the chevron folds without changing what is open", async () => {

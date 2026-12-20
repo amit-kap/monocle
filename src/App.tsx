@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { baseName } from "./lib/treeView";
 import { listen } from "@tauri-apps/api/event";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Sidebar } from "./components/Sidebar";
@@ -22,7 +23,6 @@ import {
 function App() {
   const init = useStore((s) => s.init);
   const createNote = useStore((s) => s.createNote);
-  const notes = useStore((s) => s.notes);
   const activePath = useStore((s) => s.activePath);
   const error = useStore((s) => s.error);
   const setError = useStore((s) => s.setError);
@@ -221,7 +221,7 @@ function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [createNote, toggleLeft, toggleRight]);
 
-  const activeName = notes.find((note) => note.path === activePath)?.name ?? null;
+  const activeName = activePath ? baseName(activePath) : null;
 
   useEffect(() => {
     void getCurrentWindow().setTitle(activeName ?? "Monocle");

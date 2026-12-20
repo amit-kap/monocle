@@ -627,6 +627,7 @@ async function settleEdits(): Promise<boolean> {
 async function showTab(tab: Tab): Promise<void> {
   const { getState } = useStore;
   if (tab.path) {
+    await allowOutside(tab.path);
     const known =
       getState().notes.some((note) => note.path === tab.path) ||
       (await fs.pathExists(tab.path));
@@ -670,6 +671,11 @@ async function allowPlaces(places: string[]): Promise<void> {
   } catch {
     // Not running under Tauri: the preview mock has no native scope.
   }
+}
+
+/** A note outside every Place (opened from Finder) is let in on its own. */
+async function allowOutside(path: string): Promise<void> {
+  if (!placeOf(useStore.getState().places, path)) await fs.allowNote(path);
 }
 
 /**
@@ -863,6 +869,7 @@ export const useStore = create<State>((set, get) => ({
       return;
     }
     const last = readStored(LAST_NOTE_KEY);
+    if (last) await allowOutside(last);
     const remembered =
       last && (get().notes.some((note) => note.path === last) || (await fs.pathExists(last)))
         ? last
@@ -1104,6 +1111,7 @@ export const useStore = create<State>((set, get) => ({
     }
     if (get().status === "dirty" && !(await confirmDiscard())) return;
     try {
+      await allowOutside(path);
       const content = await fs.readNote(path);
       lastSeen.set(path, content);
       const { changes } = get();
