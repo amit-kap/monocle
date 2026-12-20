@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T94** `bug` Window buttons shift when a note opens: the red, yellow and green buttons stay centred in the top row when a note opens or changes.
 - **T93** `bug` Notes outside every Place are refused: a note opened from Finder, a restored tab or recents now opens from any folder under its own name, without opening up the folder around it.
 - **T92** `bug` Notes in dot-folders do not open: a note under a folder such as `.claude/worktrees` now opens from any picked Place above it, instead of being listed but refused.
 - **T91** `bug` One broken repository hides every dot: notes in the other repositories keep their uncommitted dot, and a leftover worktree whose repository is gone no longer raises the git warning.

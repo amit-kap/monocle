@@ -252,6 +252,11 @@ export async function allowNote(path: string): Promise<void> {
   }
 }
 
+/** Name the window after the open note. */
+export function setWindowTitle(title: string): Promise<void> {
+  return invoke("set_window_title", { title });
+}
+
 /** What git knows about a note, or null when it is not in a repository. */
 export async function gitNote(path: string): Promise<GitNote | null> {
   const found = await invoke<Omit<GitNote, "path"> | null>("git_note", { path });

@@ -1,11 +1,5 @@
 ## Inbox
 
-- **T94** `bug` **Window buttons shift when a note opens**
-
-  The red, yellow and green buttons move up and left when a note opens, and stay there. Likely because changing the window title makes macOS put them back, and they are centred again only on resize, focus, theme and scale changes.
-
-  Done when: in the built app the buttons stay centred in the top row after opening and switching notes.
-
 ---
 
 ## Open items

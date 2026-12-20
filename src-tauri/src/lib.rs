@@ -411,6 +411,15 @@ fn set_places<R: tauri::Runtime>(
     Ok(())
 }
 
+/// Name the window after the open note. AppKit puts the traffic lights back
+/// when the title changes, so they are centred again in the same step.
+#[tauri::command]
+fn set_window_title(window: tauri::Window, title: String) -> Result<(), String> {
+    window.set_title(&title).map_err(|e| e.to_string())?;
+    traffic_lights::place(&window);
+    Ok(())
+}
+
 /// Watch every Place and emit `fs-change` with the changed paths once things
 /// go quiet. Replaces any earlier watch. A Place that can't be watched (moved,
 /// or on a drive that is gone) is skipped; the others still are.
@@ -598,6 +607,7 @@ pub fn run() {
             start_watch,
             scan_tree,
             set_places,
+            set_window_title,
             git_note,
             git_in_repo,
             git_dirty,

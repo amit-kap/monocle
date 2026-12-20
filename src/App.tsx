@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { setWindowTitle } from "./lib/fs";
 import { baseName } from "./lib/treeView";
 import { listen } from "@tauri-apps/api/event";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -224,7 +225,9 @@ function App() {
   const activeName = activePath ? baseName(activePath) : null;
 
   useEffect(() => {
-    void getCurrentWindow().setTitle(activeName ?? "Monocle");
+    setWindowTitle(activeName ?? "Monocle").catch(() => {
+      // Not running under Tauri.
+    });
   }, [activeName]);
 
   useEffect(() => {

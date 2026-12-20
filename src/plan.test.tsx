@@ -1929,7 +1929,14 @@ describe("window chrome", () => {
     });
     await tick(30);
     expect((q('textarea[placeholder="Untitled"]') as HTMLTextAreaElement).value).toBe("lone");
+    expect(invoke).toHaveBeenCalledWith("set_window_title", { title: "lone.md" });
     delete TEXTS["/elsewhere/lone.md"];
+  });
+
+  it("names the window through the command that re-centres the traffic lights", async () => {
+    await boot();
+    await tick(30);
+    expect(invoke.mock.calls.some(([cmd]) => cmd === "set_window_title")).toBe(true);
   });
 
   it("reserves the traffic lights' room in a div of its own", async () => {
