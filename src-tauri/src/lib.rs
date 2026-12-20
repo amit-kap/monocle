@@ -384,7 +384,10 @@ async fn scan_tree(root: String, show_hidden: bool) -> Result<Vec<tree::Node>, S
 /// The capabilities and config start with no file scope; paths are opened only
 /// as Places are added (and remain for the session if a Place is removed).
 #[tauri::command]
-fn set_places(app: tauri::AppHandle, places: Vec<String>) -> Result<(), String> {
+fn set_places<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    places: Vec<String>,
+) -> Result<(), String> {
     let fs_scope = app.fs_scope();
     let asset_scope = app.asset_protocol_scope();
     for place in places {
@@ -647,6 +650,38 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    /// With the app's own config, a picked Place reaches notes and images inside
+    /// its dot-folders (an agent's `.claude/worktrees/…`), and nothing outside.
+    #[test]
+    fn a_place_reaches_into_its_dot_folders() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        context.config_mut().plugins =
+            serde_json::from_value(config["plugins"].clone()).unwrap();
+        context.config_mut().app.security.asset_protocol =
+            serde_json::from_value(config["app"]["security"]["assetProtocol"].clone()).unwrap();
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_fs::init())
+            .build(context)
+            .unwrap();
+
+        let dir = scratch("scope");
+        let place = dir.join("place");
+        let inside = place.join(".claude/worktrees/meadow/backlog.md");
+        let outside = dir.join("other.md");
+        fs::create_dir_all(inside.parent().unwrap()).unwrap();
+        fs::write(&inside, "x").unwrap();
+        fs::write(&outside, "x").unwrap();
+        set_places(app.handle().clone(), vec![place.to_string_lossy().into()]).unwrap();
+
+        for scope in [app.fs_scope(), app.asset_protocol_scope()] {
+            assert!(scope.is_allowed(&inside));
+            assert!(!scope.is_allowed(&outside));
+        }
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

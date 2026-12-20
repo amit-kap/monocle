@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T92** `bug` Notes in dot-folders do not open: a note under a folder such as `.claude/worktrees` now opens from any picked Place above it, instead of being listed but refused.
 - **T91** `bug` One broken repository hides every dot: notes in the other repositories keep their uncommitted dot, and a leftover worktree whose repository is gone no longer raises the git warning.
 - **T90** `bug` Images in dot-folders do not show: a note now displays images kept under a folder such as `.github`, inside the picked Places only.
 
