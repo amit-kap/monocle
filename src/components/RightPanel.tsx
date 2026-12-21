@@ -3,6 +3,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { useStore } from "../store/useStore";
@@ -18,7 +19,8 @@ import {
   type DiffLine,
   type Hunk,
 } from "../lib/diff";
-import { linkedFiles, linkedFrom, runChecks, type Check } from "../lib/context";
+import { linkedFiles, runChecks, type Check } from "../lib/context";
+import { LinkIndex } from "../lib/linkIndex";
 import { pathExists, readNote } from "../lib/fs";
 import { timeAgo } from "../lib/time";
 import { baseName } from "../lib/treeView";
@@ -136,32 +138,42 @@ function OutlineTab() {
 }
 
 /** What an agent loads with this file: its tokens, the files it links to, who links here. */
-type CachedNote = { rev: number; text: string };
+type CachedTokens = { rev: number; tokens: number };
 
-function ContextTab({ cache }: { cache: { current: Map<string, CachedNote> } }) {
+function ContextTab({
+  index,
+  cache,
+}: {
+  index: LinkIndex;
+  cache: { current: Map<string, CachedTokens> };
+}) {
   const activePath = useStore((s) => s.activePath);
   const liveText = useStore((s) => s.liveText);
   const notes = useStore((s) => s.notes);
   const fileRevs = useStore((s) => s.fileRevs);
+  // A hidden panel stays mounted: it does no work until it is shown again.
+  const open = useStore((s) => s.rightOpen);
   const [linkedState, setLinkedState] = useState<{ path: string; rows: { path: string; tokens: number }[] }>({
     path: "",
     rows: [],
   });
-  const [backlinkState, setBacklinkState] = useState<{ path: string; paths: string[] }>({
-    path: "",
-    paths: [],
-  });
-  const own = estimateTokens(liveText);
-  const linkKey = activePath
-    ? linkedFiles(liveText, activePath).join("\n")
-    : "";
+  const own = useMemo(() => (open ? estimateTokens(liveText) : 0), [open, liveText]);
+  const linkKey = useMemo(
+    () => (open && activePath ? linkedFiles(liveText, activePath).join("\n") : ""),
+    [open, liveText, activePath],
+  );
   // The path is part of the state so a switch never shows the old note's rows.
   const linked = linkedState.path === activePath ? linkedState.rows : [];
-  const backlinks = backlinkState.path === activePath ? backlinkState.paths : [];
-  const notesKey = notes.map((note) => note.path).join("\n");
+  // The revisions of the linked files only, so a save elsewhere does not rerun it.
+  const linkedRevs = linkKey
+    ? linkKey
+        .split("\n")
+        .map((path) => fileRevs[path] ?? 0)
+        .join(",")
+    : "";
 
   useEffect(() => {
-    if (!activePath) return;
+    if (!open || !activePath) return;
     let cancelled = false;
     const paths = linkKey ? linkKey.split("\n") : [];
     if (paths.length === 0) {
@@ -173,14 +185,12 @@ function ContextTab({ cache }: { cache: { current: Map<string, CachedNote> } }) 
         try {
           // A link to a file that is not there loads nothing.
           if (!(await pathExists(path))) return null;
-          const rev = fileRevs[path] ?? 0;
+          const rev = useStore.getState().fileRevs[path] ?? 0;
           const cached = cache.current.get(path);
-          let text = cached && cached.rev === rev ? cached.text : "";
-          if (!cached || cached.rev !== rev) {
-            text = await readNote(path);
-            cache.current.set(path, { rev, text });
-          }
-          return { path, tokens: estimateTokens(text) };
+          if (cached && cached.rev === rev) return { path, tokens: cached.tokens };
+          const tokens = estimateTokens(await readNote(path));
+          cache.current.set(path, { rev, tokens });
+          return { path, tokens };
         } catch {
           return null;
         }
@@ -196,41 +206,24 @@ function ContextTab({ cache }: { cache: { current: Map<string, CachedNote> } }) 
     return () => {
       cancelled = true;
     };
-  }, [activePath, linkKey, fileRevs, cache]);
+  }, [open, activePath, linkKey, linkedRevs, cache]);
 
-  // Who links here needs every note read once, cached until its text changes.
+  // Who links here comes from the index. It builds in small steps while this
+  // tab is shown in an open panel, and stops when either goes away.
   useEffect(() => {
-    if (!activePath) return;
-    let cancelled = false;
-    void (async () => {
-      const texts = new Map<string, string>();
-      for (const note of notes) {
-        if (note.path === activePath) continue;
-        const rev = fileRevs[note.path] ?? 0;
-        const cached = cache.current.get(note.path);
-        if (cached && cached.rev === rev) {
-          texts.set(note.path, cached.text);
-          continue;
-        }
-        try {
-          const text = await readNote(note.path);
-          cache.current.set(note.path, { rev, text });
-          texts.set(note.path, text);
-        } catch {
-          cache.current.delete(note.path);
-          // Unreadable: it cannot be said to link here.
-        }
-      }
-      if (!cancelled) {
-        setBacklinkState({ path: activePath, paths: linkedFrom(texts, activePath) });
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // notesKey stands in for notes: same paths, no need to re-read.
+    if (!open) return;
+    index.sync(notes, fileRevs);
+    const run = new AbortController();
+    void index.run(run.signal);
+    return () => run.abort();
+  }, [open, notes, fileRevs, index]);
+  const indexState = useSyncExternalStore(index.subscribe, index.getState);
+  const backlinks = useMemo(
+    () => (open && activePath ? index.backlinks(activePath) : []),
+    // The version changes whenever the index may answer differently.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePath, notesKey, fileRevs, cache]);
+    [open, activePath, index, indexState.version],
+  );
 
   if (!activePath) return null;
   const total = own + linked.reduce((sum, f) => sum + f.tokens, 0);
@@ -265,10 +258,10 @@ function ContextTab({ cache }: { cache: { current: Map<string, CachedNote> } }) 
         </div>
       </Block>
       <Block>
-        <Caption left="LINKED FROM" />
+        <Caption left="LINKED FROM" right={indexState.indexing ? "SEARCHING" : undefined} />
         {backlinks.length === 0 && (
-          <p className="text-[13px] text-[var(--text-muted)]">
-            No other file links here.
+          <p data-context-indexing={indexState.indexing || undefined} className="text-[13px] text-[var(--text-muted)]">
+            {indexState.indexing ? "Searching other files…" : "No other file links here."}
           </p>
         )}
         {backlinks.map((path) => (
@@ -741,7 +734,8 @@ export function RightPanel() {
   );
   const hunkCount = useHunks().length;
   // Kept at the panel level so switching notes or tabs reuses what was read.
-  const noteCache = useRef(new Map<string, CachedNote>());
+  const tokenCache = useRef(new Map<string, CachedTokens>());
+  const [linkIndex] = useState(() => new LinkIndex({ read: readNote }));
   const [resizing, setResizing] = useState(false);
 
   function startResize(startX: number) {
@@ -857,7 +851,7 @@ export function RightPanel() {
             ) : tab === "outline" ? (
               <OutlineTab />
             ) : tab === "context" ? (
-              <ContextTab cache={noteCache} />
+              <ContextTab index={linkIndex} cache={tokenCache} />
             ) : (
               <ChangesTab />
             )}

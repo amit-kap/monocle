@@ -93,27 +93,47 @@ export type Reference = {
   section: string | null;
 };
 
-/** Markdown links and images in the text, outside code. */
-export function extractReferences(text: string): Reference[] {
+/** Lines between checkpoints a caller may yield at. */
+const CHECK_EVERY = 2000;
+
+/**
+ * Markdown links and images in the text, outside code, one at a time. Yields
+ * null every few thousand lines so a caller can pause inside a huge note.
+ * Without sections no markdown-it parse runs and `section` is null.
+ */
+export function* scanReferences(
+  text: string,
+  withSections = true,
+): Generator<Reference | null> {
   const lines = blankFrontmatter(text).split("\n");
   const fenced = outsideFences(lines);
-  const headings = parseHeadings(text);
-  const refs: Reference[] = [];
-  lines.forEach((line, i) => {
-    if (fenced[i]) return;
-    const scrubbed = line.replace(/`[^`]*`/g, (m) => " ".repeat(m.length));
+  const headings = withSections ? parseHeadings(text) : [];
+  // Headings are in document order, so one forward pointer finds the section.
+  let at = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (i > 0 && i % CHECK_EVERY === 0) yield null;
+    // A link needs `](` as written, so other lines cannot match.
+    if (fenced[i] || !lines[i].includes("](")) continue;
+    const scrubbed = lines[i].replace(/`[^`]*`/g, (m) => " ".repeat(m.length));
     const pattern = /(!?)\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;
     let match: RegExpExecArray | null;
     while ((match = pattern.exec(scrubbed))) {
-      refs.push({
+      while (at + 1 < headings.length && headings[at + 1].line <= i) at++;
+      yield {
         kind: match[1] ? "image" : "link",
         alt: match[2],
         target: match[3],
         line: i,
-        section: headingAtLine(headings, i)?.title ?? null,
-      });
+        section: at >= 0 ? headings[at].title : null,
+      };
     }
-  });
+  }
+}
+
+/** Markdown links and images in the text, outside code. */
+export function extractReferences(text: string, withSections = true): Reference[] {
+  const refs: Reference[] = [];
+  for (const ref of scanReferences(text, withSections)) if (ref) refs.push(ref);
   return refs;
 }
 

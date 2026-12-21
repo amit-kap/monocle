@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T95** `bug` **Context tab freezes the whole app**
-
-  With a large Place, the Context tab reads every note, then searches all their text for links on the UI thread. That blocks for 5 to 7 seconds on 26,224 notes, and repeats on note switches, saves and outside edits. Keep a link index per note, built in small steps while the tab is visible, update only the notes that changed, and stop a run when a newer one starts. Backlinks still cover every note, with no cap.
-
-  Done when: with 26,000 notes and Context open, no single step of the index work blocks the UI for more than 50 ms, saving re-reads only the saved note, hiding the panel or leaving the tab stops the work, and the backlinks match today's.
-
 - **T99** `ux` **Show a spinner while work runs**
 
   (from Amit) Loading, scanning and searching must show that something is happening, never a frozen UI. Show a small spinner where the result will appear: the sidebar scan, search, opening a note, and the Context tab's links. It appears only after a short wait, so quick actions do not flicker. It needs T95 first, because a blocked UI cannot respond even with a spinner on screen.

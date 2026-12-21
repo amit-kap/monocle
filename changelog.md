@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T95** `bug` Context tab freezes the whole app: backlinks now come from a link index built in small steps while the tab is visible, so a home folder of 26,000 notes no longer blocks the app, and only notes that changed are read again.
 - **T94** `bug` Window buttons shift when a note opens: the red, yellow and green buttons stay centred in the top row when a note opens or changes.
 - **T93** `bug` Notes outside every Place are refused: a note opened from Finder, a restored tab or recents now opens from any folder under its own name, without opening up the folder around it.
 - **T92** `bug` Notes in dot-folders do not open: a note under a folder such as `.claude/worktrees` now opens from any picked Place above it, instead of being listed but refused.

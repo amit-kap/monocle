@@ -1,4 +1,10 @@
-import { extractReferences, isRelativeFile, stripAnchor, type Reference } from "./outline";
+import {
+  extractReferences,
+  isRelativeFile,
+  scanReferences,
+  stripAnchor,
+  type Reference,
+} from "./outline";
 import { parentDir } from "./treeView";
 
 /** Where a link in `fromFile` points, as an absolute path. */
@@ -15,16 +21,34 @@ export function resolveTarget(fromFile: string, target: string): string {
 
 const MD = /\.(md|markdown)$/i;
 
-/** Links from a note to other markdown files, resolved and de-duplicated. */
-export function linkedFiles(text: string, fromFile: string): string[] {
+/**
+ * Links from a note to other markdown files, resolved and de-duplicated. A
+ * generator that yields null at checkpoints, so a caller can pause inside a
+ * huge note. No headings are parsed: only the targets matter here.
+ */
+export function* scanLinkedFiles(text: string, fromFile: string): Generator<null, string[]> {
+  // Every link has `](`; most notes have none.
+  if (!text.includes("](")) return [];
   const seen = new Set<string>();
-  for (const ref of extractReferences(text)) {
+  for (const ref of scanReferences(text, false)) {
+    if (ref === null) {
+      yield null;
+      continue;
+    }
     if (ref.kind !== "link" || !isRelativeFile(ref.target)) continue;
     if (stripAnchor(ref.target) === "") continue;
     const path = resolveTarget(fromFile, ref.target);
     if (MD.test(path) && path !== fromFile) seen.add(path);
   }
   return [...seen];
+}
+
+/** Links from a note to other markdown files, resolved and de-duplicated. */
+export function linkedFiles(text: string, fromFile: string): string[] {
+  const steps = scanLinkedFiles(text, fromFile);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
 }
 
 export type Check = { message: string; section: string | null };

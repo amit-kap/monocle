@@ -1,0 +1,248 @@
+import { scanLinkedFiles } from "./context";
+
+// Who links to whom, for the Context tab. Per note it keeps only the revision
+// read and the resolved links, never the text, so 26,000 notes stay small.
+// Built in small steps: reads run a few at a time and the work yields to the
+// event loop after a time budget, so no step blocks the UI.
+
+type Entry = { rev: number; links: readonly string[] | null };
+
+const NONE: readonly string[] = [];
+
+export type LinkIndexOptions = {
+  read: (path: string) => Promise<string>;
+  /** Milliseconds, for the time budget. */
+  now?: () => number;
+  /** Gives the event loop a turn: a macrotask, not a microtask. */
+  yieldNow?: () => Promise<void>;
+  /** How long one slice of work may run before it yields. */
+  budgetMs?: number;
+  /** Reads in flight at once. */
+  concurrency?: number;
+};
+
+export type LinkIndexState = { version: number; indexing: boolean };
+
+/** Resolves on a later macrotask. MessageChannel is not clamped like a timer. */
+export function nextMacrotask(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof MessageChannel === "undefined") {
+      setTimeout(resolve, 0);
+      return;
+    }
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(0);
+  });
+}
+
+export class LinkIndex {
+  private readonly read: (path: string) => Promise<string>;
+  private readonly now: () => number;
+  private readonly yieldNow: () => Promise<void>;
+  private readonly budgetMs: number;
+  private readonly concurrency: number;
+  /** path → what was read at that revision. Absent: not read yet. */
+  private entries = new Map<string, Entry>();
+  /** path → the revision it should be at. The notes the index covers. */
+  private want = new Map<string, number>();
+  /** target → the notes that link to it. */
+  private from = new Map<string, Set<string>>();
+  /** Paths to read, in order. */
+  private queue = new Set<string>();
+  private running = 0;
+  /** Time used since the last yield. Waiting on a read does not count. */
+  private spent = 0;
+  private lastNotify = 0;
+  private listeners = new Set<() => void>();
+  private synced = false;
+  private state: LinkIndexState = { version: 0, indexing: true };
+
+  constructor(options: LinkIndexOptions) {
+    this.read = options.read;
+    this.now = options.now ?? (() => performance.now());
+    this.yieldNow = options.yieldNow ?? nextMacrotask;
+    this.budgetMs = options.budgetMs ?? 8;
+    this.concurrency = options.concurrency ?? 4;
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  /** A new object whenever the answers may have changed. */
+  getState = (): LinkIndexState => this.state;
+
+  /** True while some note is not indexed yet. Backlinks may be missing then. */
+  get indexing(): boolean {
+    return !this.synced || this.queue.size > 0 || this.running > 0;
+  }
+
+  /** The notes that link to `target`, sorted. The note itself is not one. */
+  backlinks(target: string): string[] {
+    const sources = this.from.get(target);
+    if (!sources) return [];
+    const out: string[] = [];
+    for (const path of sources) if (path !== target) out.push(path);
+    return out.sort();
+  }
+
+  /**
+   * Match the index to the notes now on disk: drop the ones that are gone and
+   * queue the new ones and those whose revision changed. Reads nothing.
+   */
+  sync(notes: readonly { path: string }[], revs: Readonly<Record<string, number>>): void {
+    const next = new Map<string, number>();
+    for (const note of notes) next.set(note.path, revs[note.path] ?? 0);
+    let changed = false;
+    for (const path of this.want.keys()) {
+      if (next.has(path)) continue;
+      this.drop(path);
+      changed = true;
+    }
+    for (const [path, rev] of next) {
+      const entry = this.entries.get(path);
+      if (entry?.rev === rev) continue;
+      this.queue.add(path);
+    }
+    this.want = next;
+    this.synced = true;
+    if (changed) this.touch();
+  }
+
+  /**
+   * Read and index what is queued, until done or `signal` aborts. What was
+   * finished stays, so the next run carries on. Failed reads are tried once
+   * more at the start of a run, never in a loop.
+   */
+  async run(signal: AbortSignal): Promise<void> {
+    for (const [path, entry] of this.entries) {
+      if (entry.links === null && this.want.has(path)) this.queue.add(path);
+    }
+    this.spent = 0;
+    this.touch();
+    const workers: Promise<void>[] = [];
+    for (let i = 0; i < this.concurrency; i++) workers.push(this.work(signal));
+    try {
+      await Promise.all(workers);
+    } finally {
+      this.touch();
+    }
+  }
+
+  private async work(signal: AbortSignal): Promise<void> {
+    while (!signal.aborted) {
+      const path = this.queue.values().next().value;
+      if (path === undefined) return;
+      this.queue.delete(path);
+      const rev = this.want.get(path);
+      // Dropped by a sync after it was queued, or already read.
+      const entry = this.entries.get(path);
+      if (rev === undefined || (entry?.rev === rev && entry.links !== null)) continue;
+      this.running++;
+      try {
+        await this.index(path, rev, signal);
+      } finally {
+        this.running--;
+      }
+    }
+  }
+
+  private async index(path: string, rev: number, signal: AbortSignal): Promise<void> {
+    let links: readonly string[] | null = null;
+    try {
+      const text = await this.read(path);
+      const found = signal.aborted ? undefined : await this.parse(text, path, signal);
+      if (found === undefined) {
+        // Stopped before it was done: it is tried again next run, unless a
+        // newer run has read it meanwhile.
+        if (!this.isCurrent(path)) this.queue.add(path);
+        return;
+      }
+      links = found;
+    } catch {
+      // Unreadable: it cannot be said to link anywhere.
+    }
+    // A stopped run's late read never replaces what a newer run stored.
+    if (signal.aborted && this.isCurrent(path)) return;
+    // A sync that moved the revision on while this ran makes it stale.
+    if (this.want.get(path) !== rev) {
+      if (this.want.has(path)) this.queue.add(path);
+      return;
+    }
+    this.store(path, { rev, links });
+    await this.pause(signal);
+  }
+
+  /** The links of one note, pausing between slices. Undefined when aborted. */
+  private async parse(
+    text: string,
+    path: string,
+    signal: AbortSignal,
+  ): Promise<readonly string[] | undefined> {
+    const steps = scanLinkedFiles(text, path);
+    for (;;) {
+      const start = this.now();
+      const step = steps.next();
+      this.spent += this.now() - start;
+      if (step.done) return step.value.length ? step.value : NONE;
+      if (await this.pause(signal)) return undefined;
+    }
+  }
+
+  /** After a step: yield when the slice has used its time. True when aborted. */
+  private async pause(signal: AbortSignal): Promise<boolean> {
+    if (this.spent >= this.budgetMs) {
+      this.spent = 0;
+      if (this.now() - this.lastNotify >= 250) this.touch();
+      await this.yieldNow();
+    }
+    return signal.aborted;
+  }
+
+  /** Read at the wanted revision, or no longer wanted at all. */
+  private isCurrent(path: string): boolean {
+    const rev = this.want.get(path);
+    if (rev === undefined) return true;
+    const entry = this.entries.get(path);
+    return entry !== undefined && entry.rev === rev && entry.links !== null;
+  }
+
+  private store(path: string, entry: Entry): void {
+    this.unlink(path);
+    this.entries.set(path, entry);
+    if (entry.links) {
+      for (const target of entry.links) {
+        let sources = this.from.get(target);
+        if (!sources) this.from.set(target, (sources = new Set()));
+        sources.add(path);
+      }
+    }
+  }
+
+  private unlink(path: string): void {
+    const old = this.entries.get(path);
+    if (!old?.links) return;
+    for (const target of old.links) {
+      const sources = this.from.get(target);
+      sources?.delete(path);
+      if (sources?.size === 0) this.from.delete(target);
+    }
+  }
+
+  private drop(path: string): void {
+    this.unlink(path);
+    this.entries.delete(path);
+    this.queue.delete(path);
+  }
+
+  private touch(): void {
+    this.lastNotify = this.now();
+    this.state = { version: this.state.version + 1, indexing: this.indexing };
+    for (const listener of this.listeners) listener();
+  }
+}

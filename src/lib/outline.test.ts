@@ -150,3 +150,17 @@ describe("heading definition shared with the editor", () => {
     editor.destroy();
   });
 });
+
+describe("extractReferences without sections", () => {
+  const text = "---\na: 1\n---\n# One\n[a](a.md) `[x](x.md)`\n\n## Two\n![i](p.png)\n```\n[f](f.md)\n```\n[b](b.md#h)\n";
+
+  it("finds the same references and leaves the section empty", () => {
+    const withSections = extractReferences(text);
+    const without = extractReferences(text, false);
+    expect(without.map((r) => ({ ...r, section: null }))).toEqual(
+      withSections.map((r) => ({ ...r, section: null })),
+    );
+    expect(withSections.map((r) => r.section)).toEqual(["One", "Two", "Two"]);
+    expect(without.every((r) => r.section === null)).toBe(true);
+  });
+});

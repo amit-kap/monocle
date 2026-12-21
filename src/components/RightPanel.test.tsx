@@ -1,0 +1,101 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { useStore } from "../store/useStore";
+import { RightPanel } from "./RightPanel";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const files = vi.hoisted(() => ({
+  text: {} as Record<string, string>,
+  reads: [] as string[],
+}));
+vi.mock("../lib/fs", async (original) => ({
+  ...(await original<typeof import("../lib/fs")>()),
+  readNote: async (path: string) => {
+    files.reads.push(path);
+    return files.text[path] ?? "";
+  },
+  pathExists: async (path: string) => path in files.text,
+}));
+
+let container: HTMLDivElement;
+let root: Root;
+
+const paths = ["/p/a.md", "/p/b.md", "/p/c.md"];
+
+async function flush() {
+  // Reads and the macrotask yields between index slices.
+  for (let i = 0; i < 6; i++) {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+    });
+  }
+}
+
+beforeEach(() => {
+  files.reads.length = 0;
+  files.text = {
+    "/p/a.md": "# A\n",
+    "/p/b.md": "See [a](a.md).\n",
+    "/p/c.md": "Nothing.\n",
+  };
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  useStore.setState({
+    notes: paths.map((path) => ({ path, name: path.slice(3) })) as never,
+    fileRevs: {},
+    activePath: "/p/a.md",
+    liveText: "# A\n",
+    rightOpen: true,
+    rightTab: "context",
+  });
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+
+function backlinkNames() {
+  return [...container.querySelectorAll("[data-context-backlink]")].map((e) => e.textContent);
+}
+
+describe("Context tab backlinks", () => {
+  it("lists who links here once indexed, and switches notes without reading", async () => {
+    act(() => root.render(<RightPanel />));
+    await flush();
+    expect(backlinkNames()).toEqual(["b.md"]);
+    const reads = files.reads.length;
+    act(() => useStore.setState({ activePath: "/p/c.md", liveText: "Nothing.\n" }));
+    await flush();
+    expect(backlinkNames()).toEqual([]);
+    expect(container.textContent).toContain("No other file links here.");
+    expect(files.reads.length).toBe(reads);
+  });
+
+  it("reads nothing while the panel is hidden or another tab is shown", async () => {
+    useStore.setState({ rightOpen: false });
+    act(() => root.render(<RightPanel />));
+    await flush();
+    expect(files.reads).toEqual([]);
+    useStore.setState({ rightOpen: true, rightTab: "outline" });
+    await flush();
+    expect(files.reads).toEqual([]);
+    act(() => useStore.setState({ rightTab: "context" }));
+    await flush();
+    expect(files.reads.sort()).toEqual(paths);
+  });
+
+  it("re-reads just the saved note when its revision bumps", async () => {
+    act(() => root.render(<RightPanel />));
+    await flush();
+    files.reads.length = 0;
+    files.text["/p/c.md"] = "Now [a](a.md).\n";
+    act(() => useStore.setState({ fileRevs: { "/p/c.md": 1 } }));
+    await flush();
+    expect(files.reads).toEqual(["/p/c.md"]);
+    expect(backlinkNames()).toEqual(["b.md", "c.md"]);
+  });
+});
