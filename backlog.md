@@ -1,5 +1,9 @@
 ## Inbox
 
+---
+
+## Open items
+
 - **T95** `bug` **Context tab freezes the whole app**
 
   With a large Place, the Context tab reads every note, then searches all their text for links on the UI thread. That blocks for 5 to 7 seconds on 26,224 notes, and repeats on note switches, saves and outside edits. Keep a link index per note, built in small steps while the tab is visible, update only the notes that changed, and stop a run when a newer one starts. Backlinks still cover every note, with no cap.
@@ -29,10 +33,6 @@
   Coming back after 10 seconds rescans every Place: about 1.2 seconds of disk work and 11 MB sent to the UI, even when nothing changed. The watcher already reports changes, so do a full rescan only for a Place whose watch failed or lost events.
 
   Done when: returning with nothing changed runs no full scan, and changes made while away, a reconnected drive and lost watcher events still show up.
-
----
-
-## Open items
 
 ---
 
