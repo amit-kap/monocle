@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T98** `bug` **Returning to the window rescans everything**
-
-  Coming back after 10 seconds rescans every Place: about 1.2 seconds of disk work and 11 MB sent to the UI, even when nothing changed. The watcher already reports changes, so do a full rescan only for a Place whose watch failed or lost events.
-
-  Done when: returning with nothing changed runs no full scan, and changes made while away, a reconnected drive and lost watcher events still show up.
-
 ---
 
 ## Needs input

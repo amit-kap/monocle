@@ -5,6 +5,8 @@ export type TreeNode = {
   children?: TreeNode[];
   /** Files: size on disk in bytes, for the token estimate. */
   size?: number;
+  /** Files: a link to a note. The watcher reports the target's path, so these are checked when the window returns. */
+  link?: boolean;
   /** Folders: whether a note sits inside, at any depth. Folders without are dimmed. */
   hasNotes?: boolean;
   /** Folders: the top of a git repository. */

@@ -37,12 +37,16 @@ import {
   outermost,
   parentDir,
   nestedContents,
+  linkedNotes,
+  markRepo,
   parentPlace,
   placeNodes,
   placeOf,
   replaceDir,
   renameFileNode,
+  setFileSize,
   trailTo,
+  utf8Length,
 } from "../lib/treeView";
 import { dropFolds, moveFolds } from "../lib/folds";
 import { browserStorage } from "../lib/storage";
@@ -327,6 +331,21 @@ type State = {
   toggleFavorite: (path: string, kind: Favorite["kind"]) => void;
   refresh: (silent?: boolean) => Promise<void>;
   refreshDirs: (dirs: string[]) => Promise<void>;
+  /**
+   * Read these Places again (and any Place inside them), leaving the others as
+   * they are. Silent: no spinner.
+   */
+  rescanPlaces: (places: string[]) => Promise<void>;
+  /**
+   * The window came back: read again only the Places the watcher can't vouch
+   * for (see `check_watch`), and check linked notes. Reads every Place when
+   * the watcher can't be asked.
+   */
+  catchUp: () => Promise<void>;
+  /** The watcher lost events for these Places: read them again. */
+  handleWatchLost: (roots: string[]) => Promise<void>;
+  /** Paths renamed away that the disk no longer has: rescan where the tree held one. */
+  handleFsGone: (paths: string[]) => Promise<void>;
   toggleDir: (path: string) => void;
   expandTo: (path: string) => void;
   collapseAll: () => void;
@@ -713,12 +732,139 @@ async function showTab(tab: Tab): Promise<void> {
   }));
 }
 
-async function startWatching(roots: string[]): Promise<void> {
+// Arming the watch one ask at a time, so an older set of Places never lands
+// after a newer one.
+let watchChain: Promise<void> = Promise.resolve();
+
+/**
+ * Make sure every Place is watched. Idempotent: the native side leaves a
+ * healthy watch of the same Places alone, and when it replaces one the new
+ * watch runs before the old one stops.
+ */
+function startWatching(roots: string[]): Promise<void> {
+  const run = watchChain.then(async () => {
+    try {
+      await fs.startWatch(roots);
+    } catch {
+      // Not running under Tauri, or the folder can't be watched: the tree still
+      // works, it just doesn't update by itself.
+    }
+  });
+  watchChain = run;
+  return run;
+}
+
+// Tree reads (full or per Place) in flight. A change the watcher reports while
+// one runs would be spliced into the old tree and then overwritten by the older
+// answer, so those changes wait here and are applied once the scans are done.
+let scanning = 0;
+// Full refreshes among them.
+let fullScans = 0;
+const deferredDirs = new Set<string>();
+const deferredSizes = new Map<string, number>();
+
+// The tree whose only change is a size or a repository mark: it does not ask
+// git again (the list of repositories did not change as a whole).
+let quietTree: TreeNode[] | null = null;
+
+/** A note's size changed (our save, an outside edit): update its row, in every copy. */
+function applySize(path: string, size: number): void {
+  const { tree } = useStore.getState();
+  const next = setFileSize(tree, path, size);
+  if (next !== tree) {
+    quietTree = next;
+    useStore.setState({ tree: next });
+  }
+  if (scanning > 0) deferredSizes.set(path, size);
+}
+
+/** We wrote this text: remember it, and show its size. Our writes send no event. */
+function wrote(path: string, text: string): void {
+  lastSeen.set(path, text);
+  applySize(path, utf8Length(text));
+}
+
+// Folder reads run one at a time, and so do per-Place rescans: two reads of the
+// same folder could land out of order, and the older answer would stay.
+let dirsChain: Promise<void> = Promise.resolve();
+let rescanChain: Promise<void> = Promise.resolve();
+
+/** Rescan these folders, or wait for the scan that is reading the disk. */
+async function rescanDirs(dirs: string[]): Promise<void> {
+  if (scanning > 0) for (const dir of dirs) deferredDirs.add(dir);
+  else await useStore.getState().refreshDirs(dirs);
+}
+
+/**
+ * Linked notes (`CLAUDE.md -> AGENTS.md`) change when their target does, and
+ * the watcher reports the target's path, not the link's, which may be outside
+ * every Place. Their size is read again, and a link whose target is gone has
+ * its folder read. `skip` are Places being read in full anyway.
+ */
+async function refreshLinks(skip: string[]): Promise<void> {
+  const links = [...linkedNotes(useStore.getState().tree)].filter(
+    ([path]) => !skip.some((place) => path === place || path.startsWith(`${place}/`)),
+  );
+  const broken = new Set<string>();
+  for (let i = 0; i < links.length; i += 64) {
+    await Promise.all(
+      links.slice(i, i + 64).map(async ([path]) => {
+        const size = await fs.fileSize(path);
+        if (size === null) broken.add(parentDir(path));
+        else applySize(path, size);
+      }),
+    );
+  }
+  if (broken.size > 0) await rescanDirs(outermost([...broken]));
+}
+
+/** A scan began; the returned function ends it and applies what waited. */
+function beginScan(): () => void {
+  scanning++;
+  return () => {
+    scanning--;
+    if (scanning > 0) return;
+    const dirs = [...deferredDirs];
+    const sizes = [...deferredSizes];
+    deferredDirs.clear();
+    deferredSizes.clear();
+    for (const [path, size] of sizes) applySize(path, size);
+    if (dirs.length > 0) void useStore.getState().refreshDirs(outermost(dirs));
+  };
+}
+
+async function rescanNow(targets: string[]): Promise<void> {
+  const { places, showHidden } = useStore.getState();
+  const wanted = places.filter((p) =>
+    targets.some((t) => p === t || p.startsWith(`${t}/`)),
+  );
+  if (wanted.length === 0) return;
+  // A full scan that is running may have read these Places already, and would
+  // land over the newer answer: start it over instead.
+  if (wanted.length === places.length || fullScans > 0) {
+    await useStore.getState().refresh(true);
+    return;
+  }
+  // A full refresh that starts meanwhile has the newer answer for everything.
+  const full = refreshAsk;
+  const endScan = beginScan();
   try {
-    await fs.startWatch(roots);
-  } catch {
-    // Not running under Tauri, or the folder can't be watched: the tree still
-    // works, it just doesn't update by itself.
+    const contents = await scanPlaces(wanted, showHidden, () => full !== refreshAsk);
+    if (!contents) return;
+    useStore.setState((state) => {
+      const tree = placeNodes(
+        state.places,
+        state.places.map((p) => {
+          const at = wanted.indexOf(p);
+          if (at >= 0) return contents[at];
+          const old = state.tree.find((n) => n.path === p);
+          return old?.missing ? null : (old?.children ?? []);
+        }),
+      );
+      return { tree, notes: fs.listNotes(tree), error: null };
+    });
+  } finally {
+    endScan();
   }
 }
 
@@ -914,8 +1060,9 @@ export const useStore = create<State>((set, get) => ({
       folderPage: null,
     });
     if (places.length === 0) return;
+    // refresh() arms the watch before it reads, so nothing changes unseen
+    // between the scan and the watch.
     await get().refresh();
-    void startWatching(places);
     // A note is always open on launch: the one open last time if it is still
     // there, otherwise the first note in the tree. A note opened from Finder
     // while starting up wins over both.
@@ -957,6 +1104,9 @@ export const useStore = create<State>((set, get) => ({
       storeList(PLACES_KEY, next);
       set({ places: next });
       await allowPlaces(next);
+      // Watched before it is read, so a change in between is not lost.
+      await startWatching(next);
+      const endScan = beginScan();
       try {
         const children = await fs.readTree(path, get().showHidden);
         set((state) => {
@@ -972,8 +1122,9 @@ export const useStore = create<State>((set, get) => ({
         });
       } catch {
         await get().refresh(true);
+      } finally {
+        endScan();
       }
-      void startWatching(get().places);
     } else if (collapsedPlaces.has(path)) {
       get().toggleDir(path);
     }
@@ -1039,61 +1190,112 @@ export const useStore = create<State>((set, get) => ({
       return;
     }
     if (!silent) set({ loading: true });
-    // The outermost Places are read at once; a Place inside one takes its
-    // contents from that scan. One that can't be read stays in the list,
-    // marked missing, rather than failing the others.
-    while (ask === refreshAsk) {
-      const { showHidden } = get();
-      const contents = await scanPlaces(places, showHidden, () => ask !== refreshAsk);
-      if (!contents) return;
-      const latest = get().places;
-      if (latest === places) {
-        const tree = placeNodes(places, contents);
-        set({ tree, notes: fs.listNotes(tree), error: null, loading: false });
-        // Re-arms a watch for a drive or folder that was not there at launch.
-        void startWatching(places);
-        return;
+    // Watched before it is read, and a watch that failed at launch (a drive
+    // that was not there) is armed again. A healthy one is left alone.
+    await startWatching(places);
+    const endScan = beginScan();
+    fullScans++;
+    try {
+      // The outermost Places are read at once; a Place inside one takes its
+      // contents from that scan. One that can't be read stays in the list,
+      // marked missing, rather than failing the others.
+      while (ask === refreshAsk) {
+        const { showHidden } = get();
+        const contents = await scanPlaces(places, showHidden, () => ask !== refreshAsk);
+        if (!contents) return;
+        const latest = get().places;
+        if (latest === places) {
+          const tree = placeNodes(places, contents);
+          set({ tree, notes: fs.listNotes(tree), error: null, loading: false });
+          return;
+        }
+        // A Place was added (or removed) while the scan ran: scan the new set
+        // under the same refresh so loading ends and every Place is filled.
+        places = latest;
+        if (places.length === 0) {
+          set({ tree: [], notes: [], error: null, loading: false });
+          return;
+        }
+        await startWatching(places);
       }
-      // A Place was added (or removed) while the scan ran: scan the new set
-      // under the same refresh so loading ends and every Place is filled.
-      places = latest;
-      if (places.length === 0) {
-        set({ tree: [], notes: [], error: null, loading: false });
-        return;
-      }
+    } finally {
+      fullScans--;
+      endScan();
     }
+  },
+
+  rescanPlaces: (targets) => {
+    const run = rescanChain.then(() => rescanNow(targets));
+    rescanChain = run.catch(() => {});
+    return run;
+  },
+
+  catchUp: async () => {
+    const { places } = get();
+    if (places.length === 0) return;
+    let untrusted: string[];
+    try {
+      const answer = await fs.checkWatch(places);
+      if (!Array.isArray(answer)) throw new Error("no answer");
+      untrusted = answer;
+    } catch {
+      // Not under Tauri, or the watcher can't say: read everything, as before.
+      await get().refresh(true);
+      return;
+    }
+    // A Place that showed "Not found" may be back.
+    const missing = get().tree.filter((n) => n.place && n.missing).map((n) => n.path);
+    const stale = get().places.filter((p) => untrusted.includes(p) || missing.includes(p));
+    await refreshLinks(stale);
+    if (stale.length === 0) return;
+    // Arm again what was never watched or was replaced, then read it.
+    await startWatching(get().places);
+    await get().rescanPlaces(stale);
+  },
+
+  handleWatchLost: async (roots) => {
+    await startWatching(get().places);
+    await get().rescanPlaces(roots);
   },
 
   // Rescan only the folders that changed and splice them into the tree. A
   // folder the tree doesn't have yet (it was just made, or its parent was)
   // rescans its nearest known ancestor, up to the Place itself.
-  refreshDirs: async (dirs) => {
-    const { showHidden } = get();
-    for (const dir of outermost(dirs)) {
-      let current = dir;
-      for (;;) {
-        if (!placeOf(get().places, current)) break;
-        const node = findNode(get().tree, current);
-        // A Place with no row yet (it was just added): read everything.
-        if (!node && get().places.includes(current)) {
-          await get().refresh(true);
-          break;
-        }
-        if (node?.kind === "dir") {
-          try {
-            const children = await fs.readTree(current, showHidden);
-            const tree = replaceDir(get().tree, current, children);
-            if (tree) {
-              set({ tree, notes: fs.listNotes(tree) });
-              break;
-            }
-          } catch {
-            // Gone since the event: its parent's listing will say so.
+  refreshDirs: (dirs) => {
+    const read = async () => {
+      for (const dir of outermost(dirs)) {
+        let current = dir;
+        for (;;) {
+          if (!placeOf(get().places, current)) break;
+          const node = findNode(get().tree, current);
+          // A Place with no row yet (it was just added): read everything.
+          if (!node && get().places.includes(current)) {
+            await get().refresh(true);
+            break;
           }
+          if (node?.kind === "dir") {
+            const { showHidden } = get();
+            try {
+              const children = await fs.readTree(current, showHidden);
+              // Read under the other setting: the full scan it started may
+              // already have landed, so this answer must not replace it.
+              if (get().showHidden !== showHidden) continue;
+              const tree = replaceDir(get().tree, current, children);
+              if (tree) {
+                set({ tree, notes: fs.listNotes(tree) });
+                break;
+              }
+            } catch {
+              // Gone since the event: its parent's listing will say so.
+            }
+          }
+          current = parentDir(current);
         }
-        current = parentDir(current);
       }
-    }
+    };
+    const run = dirsChain.then(read);
+    dirsChain = run.catch(() => {});
+    return run;
   },
 
   setShowHidden: async (value) => {
@@ -1500,7 +1702,7 @@ export const useStore = create<State>((set, get) => ({
     const write = (async () => {
       try {
         await fs.writeNote(activePath, markdown);
-        lastSeen.set(activePath, markdown);
+        wrote(activePath, markdown);
         // Apply the result only to the same note at the same edit: typing
         // during the write leaves it dirty, and a note switch keeps its own
         // diskText and status.
@@ -1557,18 +1759,25 @@ export const useStore = create<State>((set, get) => ({
     const known = new Set(get().notes.map((note) => note.path));
     const toScan: string[] = [];
     for (const path of shown) {
-      if (/\.(md|markdown)$/i.test(path) && known.has(path)) {
-        let exists = false;
-        try {
-          exists = await fs.pathExists(path);
-        } catch {
-          exists = false;
+      if (/\.(md|markdown)$/i.test(path)) {
+        if (known.has(path)) {
+          let exists = false;
+          try {
+            exists = await fs.pathExists(path);
+          } catch {
+            exists = false;
+          }
+          if (exists) continue;
         }
-        if (exists) continue;
+      } else if (!findNode(get().tree, path) && !(await fs.pathExists(path))) {
+        // Not a note, not in the tree and gone: a lock folder or a temporary
+        // file that came and went. There is nothing to show.
+        continue;
       }
       toScan.push(path);
     }
-    if (toScan.length > 0) await get().refreshDirs(dirsToRescan(toScan));
+    // While a scan is reading the disk its answer would overwrite this one.
+    if (toScan.length > 0) await rescanDirs(dirsToRescan(toScan));
     const notices: Record<string, ChangeNotice> = {};
     // Notes edited back to the text they had before any unreviewed edit.
     const cleared = new Set<string>();
@@ -1609,6 +1818,8 @@ export const useStore = create<State>((set, get) => ({
         }
         continue;
       }
+      // The row's size (the token estimate) follows the text, without a scan.
+      applySize(path, utf8Length(text));
       const state = get();
       if (path === state.activePath) {
         if (text === state.diskText) continue;
@@ -1659,6 +1870,17 @@ export const useStore = create<State>((set, get) => ({
         loadId: get().loadId + 1,
       });
     }
+  },
+
+  handleFsGone: async (paths) => {
+    // Renamed away and not on disk now. Mostly temporary files, which the tree
+    // never held; a folder it did hold (`foo.bak` moved out) is read again.
+    const { places, showHidden, tree } = get();
+    const held = paths.filter((p) => {
+      const place = placeOf(places, p);
+      return place !== null && isShown(place, p, showHidden) && findNode(tree, p) !== null;
+    });
+    if (held.length > 0) await rescanDirs(dirsToRescan(held));
   },
 
   // Accept the outside edit. If the editor never took it (unsaved edits were
@@ -1712,7 +1934,9 @@ export const useStore = create<State>((set, get) => ({
       if (notice.gone) {
         const text = notice.before ?? "";
         await fs.writeNote(path, text);
-        lastSeen.set(path, text);
+        wrote(path, text);
+        // The row went with the file, and our own write is not reported.
+        void rescanDirs([parentDir(path)]);
         set((s) => ({ fileRevs: bumpFileRevs(s.fileRevs, [path]) }));
         if (path === state.activePath) {
           set({
@@ -1737,7 +1961,7 @@ export const useStore = create<State>((set, get) => ({
         return;
       }
       await fs.writeNote(path, notice.before);
-      lastSeen.set(path, notice.before);
+      wrote(path, notice.before);
       set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, [path]) }));
       if (path === state.activePath) {
         set({
@@ -1782,7 +2006,7 @@ export const useStore = create<State>((set, get) => ({
     );
     try {
       await fs.writeNote(path, after);
-      lastSeen.set(path, after);
+      wrote(path, after);
       set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, [path]) }));
       const rest = { ...get().changes };
       if (after === notice.before) delete rest[path];
@@ -1866,6 +2090,15 @@ export const useStore = create<State>((set, get) => ({
   },
 
   handleGitChange: async (roots) => {
+    // A repository made in a listed folder (`git init`, a clone): the tree
+    // learns it only from a scan, and `.git` is never scanned, so the folder
+    // is marked here. No scan is needed for it; a Place is always asked about.
+    let marked = get().tree;
+    for (const root of roots) marked = markRepo(marked, root);
+    if (marked !== get().tree) {
+      quietTree = marked;
+      set({ tree: marked });
+    }
     const { git } = get();
     if (git) {
       let matches = roots.includes(git.root);
@@ -1918,7 +2151,7 @@ export const useStore = create<State>((set, get) => ({
       }));
       void get().refreshGitDirty();
       const text = await fs.readNote(activePath);
-      lastSeen.set(activePath, text);
+      wrote(activePath, text);
       const rest = { ...get().changes };
       delete rest[activePath];
       if (get().activePath === activePath) {
@@ -1948,7 +2181,7 @@ export const useStore = create<State>((set, get) => ({
     const text = mergeHunks(git.head, diskText, (i) => (i === index ? "before" : "after"));
     try {
       await fs.writeNote(activePath, text);
-      lastSeen.set(activePath, text);
+      wrote(activePath, text);
       void get().refreshGitDirty();
       set((state) => ({
         activeContent: text,
@@ -2015,7 +2248,7 @@ export const useStore = create<State>((set, get) => ({
         });
       }
       if (text !== null) {
-        lastSeen.set(activePath, text);
+        wrote(activePath, text);
         set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, [activePath]) }));
         if (get().activePath === activePath && text !== get().diskText) {
           set({
@@ -2081,5 +2314,7 @@ useStore.subscribe((state, prev) => {
 // The tree is rescanned whenever files change on disk (an agent's edit among
 // them), so each new tree asks git which notes are uncommitted.
 useStore.subscribe((state, prev) => {
-  if (state.tree !== prev.tree) void useStore.getState().refreshGitDirty();
+  if (state.tree !== prev.tree && state.tree !== quietTree) {
+    void useStore.getState().refreshGitDirty();
+  }
 });

@@ -161,6 +161,85 @@ export function replaceDir(
   return found ? next : null;
 }
 
+/** The UTF-8 byte length of `text`, as a file of it would measure. */
+export function utf8Length(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i++;
+      } else bytes += 3;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+
+/**
+ * The tree with the file at `path` given `size`, in every copy (nested Places).
+ * Returns `nodes` itself when no copy changes, so nothing downstream reacts to
+ * a save that left the size as it was.
+ */
+export function setFileSize(nodes: TreeNode[], path: string, size: number): TreeNode[] {
+  let changed = false;
+  const next = nodes.map((node) => {
+    if (node.kind === "file") {
+      if (node.path !== path || node.size === size) return node;
+      changed = true;
+      return { ...node, size };
+    }
+    if (node.children && path.startsWith(`${node.path}/`)) {
+      const inner = setFileSize(node.children, path, size);
+      if (inner !== node.children) {
+        changed = true;
+        return { ...node, children: inner };
+      }
+    }
+    return node;
+  });
+  return changed ? next : nodes;
+}
+
+/**
+ * The tree with the folder at `path` marked as the top of a repository, in
+ * every copy. Returns `nodes` itself when there is nothing to mark. A Place
+ * row is left alone: the Places are always asked about.
+ */
+export function markRepo(nodes: TreeNode[], path: string): TreeNode[] {
+  let changed = false;
+  const next = nodes.map((node) => {
+    if (node.kind !== "dir") return node;
+    if (node.path === path) {
+      if (node.place || node.repo) return node;
+      changed = true;
+      return { ...node, repo: true };
+    }
+    if (node.children && path.startsWith(`${node.path}/`)) {
+      const inner = markRepo(node.children, path);
+      if (inner !== node.children) {
+        changed = true;
+        return { ...node, children: inner };
+      }
+    }
+    return node;
+  });
+  return changed ? next : nodes;
+}
+
+/** The linked notes in the tree, once each, with the size the tree shows. */
+export function linkedNotes(nodes: TreeNode[], out = new Map<string, number | undefined>()) {
+  for (const node of nodes) {
+    if (node.kind === "file") {
+      if (node.link) out.set(node.path, node.size);
+    } else if (node.children) linkedNotes(node.children, out);
+  }
+  return out;
+}
+
 /** The tree with the file at `from` moved to `to` in the same folder (every copy, for nested Places). */
 export function renameFileNode(nodes: TreeNode[], from: string, to: string): TreeNode[] {
   const name = to.slice(to.lastIndexOf("/") + 1);

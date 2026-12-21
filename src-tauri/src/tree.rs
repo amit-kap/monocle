@@ -81,6 +81,10 @@ pub struct Node {
     /// Folders: set when the folder is the top of a git repository.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repo: Option<bool>,
+    /// Files: a symlink to a note. The watcher reports its target's path, not
+    /// the link's, so the UI checks these itself when the window returns.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<bool>,
 }
 
 pub fn is_markdown(name: &str) -> bool {
@@ -134,7 +138,8 @@ pub fn scan(dir: &str, show_hidden: bool) -> Result<Vec<Node>, String> {
         let path = join(dir, &name);
         // Folder links stay skipped (they can loop); a link to a markdown file
         // is a real note in this folder and is listed like any other file.
-        let (is_dir, is_file, size) = if kind.is_symlink() {
+        let linked = kind.is_symlink();
+        let (is_dir, is_file, size) = if linked {
             match fs::metadata(&path) {
                 Ok(meta) if meta.is_file() && is_markdown(&name) => {
                     (false, true, Some(meta.len()))
@@ -161,6 +166,7 @@ pub fn scan(dir: &str, show_hidden: bool) -> Result<Vec<Node>, String> {
                 size: None,
                 has_notes: Some(has_notes),
                 repo,
+                link: None,
             });
         } else if is_file && is_markdown(&name) {
             if name.starts_with('.') && !show_hidden {
@@ -174,6 +180,7 @@ pub fn scan(dir: &str, show_hidden: bool) -> Result<Vec<Node>, String> {
                 size,
                 has_notes: None,
                 repo: None,
+                link: linked.then_some(true),
             });
         }
     }
@@ -256,6 +263,8 @@ mod tests {
         assert_eq!(names(&nodes), vec!["AGENTS.md", "CLAUDE.md", "picture.md", "real"]);
         assert_eq!(nodes[1].path, dir.join("CLAUDE.md").to_string_lossy());
         assert_eq!(nodes[1].size, Some(6));
+        assert_eq!(nodes[1].link, Some(true));
+        assert_eq!(nodes[0].link, None);
         assert!(nodes.iter().all(|n| n.name != "loop"));
         fs::remove_dir_all(&dir).unwrap();
     }

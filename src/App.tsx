@@ -56,9 +56,11 @@ function App() {
     };
   }, [init]);
 
-  // A safety net under the watcher: coming back to the window rescans quietly,
-  // so anything it missed (a sleep, a network drive) catches up. At most every
-  // 10 seconds, so switching apps back and forth doesn't rescan each time.
+  // A safety net under the watcher: coming back to the window reads again,
+  // quietly, only the Places the watcher can't vouch for (a drive that is not
+  // the startup volume, a watch that failed or lost events, a folder that was
+  // replaced) and the linked notes. A Place it watched all along is current.
+  // At most every 10 seconds, so switching apps back and forth doesn't repeat.
   useEffect(() => {
     let last = Date.now();
     const onFocus = () => {
@@ -68,7 +70,7 @@ function App() {
       void useStore.getState().refreshGitDirty();
       if (Date.now() - last < 10_000) return;
       last = Date.now();
-      void useStore.getState().refresh(true);
+      void useStore.getState().catchUp();
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
@@ -79,12 +81,36 @@ function App() {
     let unlisten: (() => void) | undefined;
     let cancelled = false;
     let unlistenGit: (() => void) | undefined;
+    let unlistenGone: (() => void) | undefined;
+    let unlistenRescan: (() => void) | undefined;
     listen<string[]>("fs-change", (event) => {
       void useStore.getState().handleFsChange(event.payload);
     })
       .then((fn) => {
         if (cancelled) fn();
         else unlisten = fn;
+      })
+      .catch(() => {
+        // not running under Tauri
+      });
+    // Folders and files renamed away, which the disk no longer has.
+    listen<string[]>("fs-gone", (event) => {
+      void useStore.getState().handleFsGone(event.payload);
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlistenGone = fn;
+      })
+      .catch(() => {
+        // not running under Tauri
+      });
+    // The watcher lost events (the OS asked for a rescan, or it failed).
+    listen<string[]>("fs-rescan", (event) => {
+      void useStore.getState().handleWatchLost(event.payload);
+    })
+      .then((fn) => {
+        if (cancelled) fn();
+        else unlistenRescan = fn;
       })
       .catch(() => {
         // not running under Tauri
@@ -104,6 +130,8 @@ function App() {
       cancelled = true;
       unlisten?.();
       unlistenGit?.();
+      unlistenGone?.();
+      unlistenRescan?.();
     };
   }, []);
 

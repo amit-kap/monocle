@@ -233,9 +233,30 @@ export async function saveAsset(
   return invoke<string>("save_asset", { filePath, data: bytesToBase64(bytes), ext });
 }
 
-/** Watch every Place at once; one change event covers them all. */
+/**
+ * Watch every Place at once; one change event covers them all. Asking again
+ * for the same Places that are all still the same folders does nothing.
+ */
 export function startWatch(roots: string[]): Promise<void> {
   return invoke("start_watch", { roots });
+}
+
+/**
+ * The Places whose tree must be read again because the watch can't vouch for
+ * them: not watched, on another volume, replaced, or events were lost. Every
+ * other Place is current as the watcher left it.
+ */
+export function checkWatch(roots: string[]): Promise<string[]> {
+  return invoke<string[]>("check_watch", { roots });
+}
+
+/** A file's size in bytes (a link's target), or null when it can't be read. */
+export async function fileSize(path: string): Promise<number | null> {
+  try {
+    return (await stat(path)).size;
+  } catch {
+    return null;
+  }
 }
 
 /** Open the runtime file and image scopes for the picked Places. */

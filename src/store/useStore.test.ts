@@ -17,6 +17,9 @@ vi.mock("../lib/fs", async (importOriginal) => {
     trashPath: vi.fn(async () => {}),
     createDirectory: vi.fn(async () => "/notes/untitled folder"),
     startWatch: vi.fn(async () => {}),
+    checkWatch: vi.fn(async (roots: string[]) => roots),
+    fileSize: vi.fn(async () => null),
+    pathExists: vi.fn(async () => false),
     allowNote: vi.fn(async () => {}),
     renameNoteFile: vi.fn(async () => "/notes/Renamed.md"),
     renameDirectory: vi.fn(async () => "/notes/papers"),
@@ -1277,6 +1280,8 @@ describe("the tree follows Finder", () => {
   it("shows a folder made in Finder by rescanning from the nearest folder it knows", async () => {
     const made: TreeNode = { name: "new", path: "/notes/docs/new", kind: "dir", children: [], hasNotes: false };
     readTree.mockResolvedValueOnce([note, made]);
+    // The folder is on disk (a folder gone again is not rescanned for).
+    vi.mocked(fs.pathExists).mockResolvedValueOnce(true);
     await useStore.getState().handleFsChange(["/notes/docs/new"]);
     expect(readTree).toHaveBeenCalledWith("/notes/docs", false);
     expect(useStore.getState().tree[0].children?.map((n) => n.name)).toEqual(["x.md", "new"]);
@@ -1520,6 +1525,8 @@ describe("nested Places are read once", () => {
     );
     useStore.setState({ places: ["/h", "/h/a"], showHidden: false, tree: [], notes: [] });
     const first = useStore.getState().refresh();
+    // The first refresh arms the watch, then reads: wait until it is reading.
+    await vi.waitFor(() => expect(readTree).toHaveBeenCalledTimes(1));
     const second = useStore.getState().refresh();
     await second;
     const after = useStore.getState().tree;
