@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T97** `bug` **Nested Places are scanned twice**
-
-  With `~` and `~/Personal` as Places, every full refresh reads `~/Personal` twice, about 0.3 seconds extra. Scan the outer Place once and take the inner one from its result, unless the outer scan skips that folder.
-
-  Done when: a refresh reads each folder once, and both Places show the same rows as before, including a Place inside a skipped or hidden folder.
-
 - **T98** `bug` **Returning to the window rescans everything**
 
   Coming back after 10 seconds rescans every Place: about 1.2 seconds of disk work and 11 MB sent to the UI, even when nothing changed. The watcher already reports changes, so do a full rescan only for a Place whose watch failed or lost events.

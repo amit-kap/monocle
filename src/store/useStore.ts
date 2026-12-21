@@ -36,6 +36,8 @@ import {
   isShown,
   outermost,
   parentDir,
+  nestedContents,
+  parentPlace,
   placeNodes,
   placeOf,
   replaceDir,
@@ -440,6 +442,40 @@ function storeExpanded(expanded: Set<string>): void {
 }
 
 /** Mark these paths as changed for the Context tab's per-file cache. */
+/**
+ * The contents of every Place, in the order of `places`, each folder read once.
+ * The Places no other Place holds are read first, together; one inside another
+ * takes its contents from the scan of the Place that holds it, and is read
+ * itself only when that scan can't answer (see `nestedContents`). A read that
+ * fails is null. Returns null when `stale()` says a newer refresh took over.
+ */
+async function scanPlaces(
+  places: string[],
+  showHidden: boolean,
+  stale: () => boolean,
+): Promise<(TreeNode[] | null)[] | null> {
+  const parents = places.map((p) => parentPlace(places, p));
+  const done = new Map<string, TreeNode[] | null>();
+  let todo = places.map((_, i) => i);
+  while (todo.length > 0) {
+    const ready = todo.filter((i) => parents[i] === null || done.has(parents[i]!));
+    todo = todo.filter((i) => !ready.includes(i));
+    const read: number[] = [];
+    for (const i of ready) {
+      const outer = parents[i] === null ? null : (done.get(parents[i]!) ?? null);
+      const taken = nestedContents(outer, places[i]);
+      if (taken) done.set(places[i], taken);
+      else read.push(i);
+    }
+    const scans = await Promise.all(
+      read.map((i) => fs.readTree(places[i], showHidden).catch(() => null)),
+    );
+    if (stale()) return null;
+    read.forEach((i, k) => done.set(places[i], scans[k]));
+  }
+  return places.map((p) => done.get(p) ?? null);
+}
+
 function bumpFileRevs(revs: Record<string, number>, paths: string[]): Record<string, number> {
   let next: Record<string, number> | null = null;
   for (const path of paths) {
@@ -1003,14 +1039,13 @@ export const useStore = create<State>((set, get) => ({
       return;
     }
     if (!silent) set({ loading: true });
-    // Every Place is read at once. One that can't be read stays in the list,
+    // The outermost Places are read at once; a Place inside one takes its
+    // contents from that scan. One that can't be read stays in the list,
     // marked missing, rather than failing the others.
     while (ask === refreshAsk) {
       const { showHidden } = get();
-      const contents = await Promise.all(
-        places.map((place) => fs.readTree(place, showHidden).catch(() => null)),
-      );
-      if (ask !== refreshAsk) return;
+      const contents = await scanPlaces(places, showHidden, () => ask !== refreshAsk);
+      if (!contents) return;
       const latest = get().places;
       if (latest === places) {
         const tree = placeNodes(places, contents);

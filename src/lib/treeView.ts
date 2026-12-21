@@ -223,6 +223,29 @@ export function placeOf(places: string[], path: string | null): string | null {
   return best;
 }
 
+/** The deepest other Place that holds `place`, or null when it sits in none. */
+export function parentPlace(places: string[], place: string): string | null {
+  return placeOf(
+    places.filter((p) => p !== place),
+    place,
+  );
+}
+
+/**
+ * A nested Place's contents taken from the scan of the Place that holds it, so
+ * the folder is read once. Null when that scan can't stand in for a read of
+ * its own: it failed, it left the folder out (a skipped, hidden, linked or
+ * package folder), or it lists the folder as empty, which is also how the
+ * native scan reports a subfolder it couldn't read. The array is shared with
+ * the outer tree, never copied: nothing changes tree nodes in place.
+ */
+export function nestedContents(scan: TreeNode[] | null, place: string): TreeNode[] | null {
+  if (!scan) return null;
+  const node = findNode(scan, place);
+  if (node?.kind !== "dir" || !node.children || node.children.length === 0) return null;
+  return node.children;
+}
+
 /**
  * The top-level row for each Place. Two Places with the same name each carry
  * their parent folder as a hint, so they can be told apart.

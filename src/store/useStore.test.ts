@@ -1346,3 +1346,186 @@ describe("recents", () => {
     expect(stored()).toEqual(["/notes/B.md"]);
   });
 });
+
+describe("nested Places are read once", () => {
+  beforeEach(resetStore);
+  afterEach(() => readTree.mockImplementation(async () => []));
+
+  const f = (path: string): TreeNode => ({ name: path.split("/").pop()!, path, kind: "file" });
+  const d = (path: string, children: TreeNode[] = []): TreeNode => ({
+    name: path.split("/").pop()!,
+    path,
+    kind: "dir",
+    children,
+  });
+  // What is on disk. Library is skipped by a scan of its parent, `locked` can't
+  // be listed (the native scan shows it empty inside a parent, errors directly),
+  // and `.dot` is hidden.
+  const disk = d("/h", [
+    d("/h/a", [f("/h/a/a1.md"), d("/h/a/b", [f("/h/a/b/b1.md"), d("/h/a/b/c", [f("/h/a/b/c/c1.md")])])]),
+    d("/h/Library", [d("/h/Library/in", [f("/h/Library/in/L.md")])]),
+    d("/h/.dot", [d("/h/.dot/x", [f("/h/.dot/x/D.md")])]),
+    d("/h/locked", [f("/h/locked/hidden.md")]),
+    d("/h/note", [f("/h/note/n.md")]),
+    d("/h/notes", [f("/h/notes/m.md")]),
+  ]);
+  const skipped = new Set(["Library"]);
+  const unreadable = new Set(["/h/locked"]);
+
+  function locate(path: string, node: TreeNode = disk): TreeNode | null {
+    if (node.path === path) return node;
+    for (const c of node.children ?? []) {
+      if (c.kind === "dir" && (path === c.path || path.startsWith(`${c.path}/`))) return locate(path, c);
+    }
+    return null;
+  }
+  function listing(node: TreeNode, hidden: boolean): TreeNode[] {
+    return (node.children ?? [])
+      .filter((c) => !(c.kind === "dir" && (skipped.has(c.name) || (!hidden && c.name.startsWith(".")))))
+      .map((c) =>
+        c.kind === "file" ? c : { ...c, children: unreadable.has(c.path) ? [] : listing(c, hidden) },
+      );
+  }
+  function useDisk(): void {
+    readTree.mockImplementation(async (root: string, hidden = false) => {
+      const node = locate(root);
+      if (!node || unreadable.has(root)) throw new Error("No such file or directory");
+      return listing(node, hidden);
+    });
+  }
+  const run = async (places: string[], showHidden = false) => {
+    useDisk();
+    readTree.mockClear();
+    useStore.setState({ places, showHidden, tree: [], notes: [] });
+    await useStore.getState().refresh();
+    return useStore.getState().tree;
+  };
+  const called = () => readTree.mock.calls.map(([root]) => root);
+  const rows = (nodes: TreeNode[]): string[] =>
+    nodes.flatMap((n) => [n.path, ...rows(n.children ?? [])]);
+
+  it("reads only the outer Place, and both show what separate scans would", async () => {
+    const tree = await run(["/h", "/h/a"]);
+    expect(called()).toEqual(["/h"]);
+    const alone = await listing(locate("/h/a")!, false);
+    expect(tree[1].children).toEqual(alone);
+    expect(rows(tree[1].children!)).toEqual(rows(alone));
+    expect(tree[1].missing).toBeUndefined();
+    expect(useStore.getState().notes.map((n) => n.path).sort()).toEqual(
+      ["/h/a/a1.md", "/h/a/b/b1.md", "/h/a/b/c/c1.md", "/h/note/n.md", "/h/notes/m.md"].sort(),
+    );
+  });
+
+  it("reads a Place inside a skipped folder itself", async () => {
+    const tree = await run(["/h", "/h/Library/in"]);
+    expect(called().sort()).toEqual(["/h", "/h/Library/in"]);
+    expect(rows(tree[1].children!)).toEqual(["/h/Library/in/L.md"]);
+  });
+
+  it("reads a Place inside a hidden folder itself while hidden files are off, and not when they are on", async () => {
+    const off = await run(["/h", "/h/.dot/x"]);
+    expect(called().sort()).toEqual(["/h", "/h/.dot/x"]);
+    expect(rows(off[1].children!)).toEqual(["/h/.dot/x/D.md"]);
+    const on = await run(["/h", "/h/.dot/x"], true);
+    expect(called()).toEqual(["/h"]);
+    expect(rows(on[1].children!)).toEqual(["/h/.dot/x/D.md"]);
+  });
+
+  it("reads a Place itself when the outer scan failed", async () => {
+    const tree = await run(["/gone", "/gone/inner"]);
+    expect(called()).toEqual(["/gone", "/gone/inner"]);
+    expect(tree.map((n) => n.missing)).toEqual([true, true]);
+  });
+
+  it("shows a Place the outer scan lists as empty, because it can't be read, as Not found", async () => {
+    const tree = await run(["/h", "/h/locked"]);
+    expect(called().sort()).toEqual(["/h", "/h/locked"]);
+    expect(tree[0].missing).toBeUndefined();
+    expect(tree[1].missing).toBe(true);
+  });
+
+  it("takes three levels from the outermost scan", async () => {
+    const tree = await run(["/h", "/h/a", "/h/a/b"]);
+    expect(called()).toEqual(["/h"]);
+    expect(rows(tree[2].children!)).toEqual(["/h/a/b/b1.md", "/h/a/b/c", "/h/a/b/c/c1.md"]);
+  });
+
+  it("takes the inner Place from the middle's own scan when the outer scan lacks the middle", async () => {
+    const tree = await run(["/h", "/h/Library/in", "/h/Library/in/deep"]);
+    // Nothing exists at /h/Library/in/deep, so it is read (and fails) once;
+    // with a real folder the middle's scan supplies it.
+    expect(called().sort()).toEqual(["/h", "/h/Library/in", "/h/Library/in/deep"]);
+    expect(tree[2].missing).toBe(true);
+    disk.children!.find((n) => n.name === "Library")!.children![0].children!.push(
+      d("/h/Library/in/deep", [f("/h/Library/in/deep/z.md")]),
+    );
+    try {
+      const again = await run(["/h", "/h/Library/in", "/h/Library/in/deep"]);
+      expect(called().sort()).toEqual(["/h", "/h/Library/in"]);
+      expect(rows(again[2].children!)).toEqual(["/h/Library/in/deep/z.md"]);
+    } finally {
+      disk.children!.find((n) => n.name === "Library")!.children![0].children!.pop();
+    }
+  });
+
+  it("does not treat a name that only starts the same as nested", async () => {
+    const tree = await run(["/h/note", "/h/notes"]);
+    expect(called().sort()).toEqual(["/h/note", "/h/notes"]);
+    expect(rows(tree[0].children!)).toEqual(["/h/note/n.md"]);
+    expect(rows(tree[1].children!)).toEqual(["/h/notes/m.md"]);
+  });
+
+  it("keeps the order of the Places whichever is nested", async () => {
+    const tree = await run(["/h/a/b", "/h/note", "/h", "/h/a"]);
+    expect(tree.map((n) => n.path)).toEqual(["/h/a/b", "/h/note", "/h", "/h/a"]);
+    expect(called().sort()).toEqual(["/h"]);
+    expect(rows(tree[0].children!)).toEqual(["/h/a/b/b1.md", "/h/a/b/c", "/h/a/b/c/c1.md"]);
+  });
+
+  it("scans a Place added while the outer one is being read, once, and fills it from the outer scan", async () => {
+    useDisk();
+    const real = readTree.getMockImplementation()!;
+    let release!: () => void;
+    readTree.mockClear();
+    readTree.mockImplementationOnce(
+      (root: string, hidden?: boolean) =>
+        new Promise((resolve) => {
+          release = () => resolve(real(root, hidden));
+        }),
+    );
+    useStore.setState({ places: ["/h"], showHidden: false, tree: [], notes: [] });
+    const scanning = useStore.getState().refresh();
+    await useStore.getState().addPlace("/h/a");
+    release();
+    await scanning;
+    const state = useStore.getState();
+    expect(state.loading).toBe(false);
+    expect(state.tree.map((n) => n.path)).toEqual(["/h", "/h/a"]);
+    expect(rows(state.tree[1].children!)).toEqual(rows(listing(locate("/h/a")!, false)));
+    // addPlace's own read of the new Place, then one pass of the loop over
+    // both: the outer folder is read once per pass, the nested one never again.
+    expect(called().filter((r) => r === "/h/a")).toHaveLength(1);
+  });
+
+  it("a superseded refresh writes nothing and a newer one wins", async () => {
+    useDisk();
+    const real = readTree.getMockImplementation()!;
+    let release!: () => void;
+    readTree.mockClear();
+    readTree.mockImplementationOnce(
+      (root: string, hidden?: boolean) =>
+        new Promise((resolve) => {
+          release = () => resolve(real(root, hidden));
+        }),
+    );
+    useStore.setState({ places: ["/h", "/h/a"], showHidden: false, tree: [], notes: [] });
+    const first = useStore.getState().refresh();
+    const second = useStore.getState().refresh();
+    await second;
+    const after = useStore.getState().tree;
+    release();
+    await first;
+    expect(useStore.getState().tree).toBe(after);
+    expect(called()).toEqual(["/h", "/h"]);
+  });
+});

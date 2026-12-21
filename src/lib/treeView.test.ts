@@ -11,6 +11,8 @@ import {
   isEmptyDir,
   isHiddenDir,
   isShown,
+  nestedContents,
+  parentPlace,
   placeNodes,
   placeOf,
   parentDir,
@@ -198,5 +200,27 @@ describe("renameFileNode", () => {
     const sub = next[0].children![1];
     expect(sub.children![0]).toMatchObject({ path: "/r/sub/new.md", name: "new.md" });
     expect(next[0].children![0]).toBe(tree[0].children![0]);
+  });
+});
+
+describe("nested Places", () => {
+  it("finds the deepest other Place that holds a Place", () => {
+    const places = ["/h", "/h/a", "/h/a/b", "/h/note", "/h/notes", "/x"];
+    expect(parentPlace(places, "/h")).toBeNull();
+    expect(parentPlace(places, "/h/a")).toBe("/h");
+    expect(parentPlace(places, "/h/a/b")).toBe("/h/a");
+    expect(parentPlace(places, "/h/notes")).toBe("/h");
+    expect(parentPlace(["/h/note", "/h/notes"], "/h/notes")).toBeNull();
+    expect(parentPlace(places, "/x")).toBeNull();
+  });
+
+  it("takes a Place's children from the scan that holds it, and only when they are real", () => {
+    const inner = [file("/h/a/x.md")];
+    const scan = [dir("/h/a", inner), dir("/h/empty", []), file("/h/n.md")];
+    expect(nestedContents(scan, "/h/a")).toBe(inner);
+    expect(nestedContents(scan, "/h/empty")).toBeNull();
+    expect(nestedContents(scan, "/h/gone")).toBeNull();
+    expect(nestedContents(scan, "/h/n.md")).toBeNull();
+    expect(nestedContents(null, "/h/a")).toBeNull();
   });
 });

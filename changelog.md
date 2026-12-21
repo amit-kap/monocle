@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T97** `bug` Nested Places are scanned twice: a Place inside another Place takes its rows from the outer scan, so each folder is read once, and it is still read on its own when the outer scan leaves it out.
 - **T96** `chore` Add a large-folder speed test: `npm test` now runs the Context tab on 26,000 generated notes and fails if a save, a note switch or an outside edit re-reads or re-parses notes that did not change.
 - **T99** `ux` Show a spinner while work runs: a scan, a search, a slow note and the Context tab show a small spinner once they take longer than 200 ms, and a slow open never replaces a newer one or loses what was typed meanwhile.
 - **T95** `bug` Context tab freezes the whole app: backlinks now come from a link index built in small steps while the tab is visible, so a home folder of 26,000 notes no longer blocks the app, and only notes that changed are read again.
