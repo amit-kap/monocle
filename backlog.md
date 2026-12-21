@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T96** `chore` **Add a large-folder speed test**
-
-  The tests use small folders, so T45 passed while freezing on a home folder. Add a generated set of 26,000 notes and check the amount of work done, not only the time, so the test is stable.
-
-  Done when: `npm test` fails if a save or a note switch re-reads or re-parses notes that did not change.
-
 - **T97** `bug` **Nested Places are scanned twice**
 
   With `~` and `~/Personal` as Places, every full refresh reads `~/Personal` twice, about 0.3 seconds extra. Scan the outer Place once and take the inner one from its result, unless the outer scan skips that folder.
