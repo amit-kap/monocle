@@ -25,6 +25,7 @@ import { pathExists, readNote } from "../lib/fs";
 import { timeAgo } from "../lib/time";
 import { baseName } from "../lib/treeView";
 import { ChevronDown, ChevronRight } from "./icons";
+import { BusyStatus } from "./Spinner";
 import { PaneToggle } from "./PaneToggle";
 import { ResizeHandle } from "./ResizeHandle";
 
@@ -40,7 +41,7 @@ const EMPTY: Record<RightTab, string> = {
   context: "Open a note to see what an agent loads with it.",
 };
 
-function Caption({ left, right }: { left: string; right?: string }) {
+function Caption({ left, right }: { left: string; right?: React.ReactNode }) {
   return (
     <div className="flex h-[26px] items-center text-[11px] font-semibold tracking-[0.06em] text-[var(--text-muted)]">
       <span className="flex-1">{left}</span>
@@ -49,9 +50,12 @@ function Caption({ left, right }: { left: string; right?: string }) {
   );
 }
 
-function Block({ children }: { children: React.ReactNode }) {
+function Block({ children, busy }: { children: React.ReactNode; busy?: boolean }) {
   return (
-    <div className="flex flex-col border-t border-[var(--border)] px-5 pb-[18px] pt-4 first:border-t-0">
+    <div
+      aria-busy={busy || undefined}
+      className="flex flex-col border-t border-[var(--border)] px-5 pb-[18px] pt-4 first:border-t-0"
+    >
       {children}
     </div>
   );
@@ -218,6 +222,8 @@ function ContextTab({
     return () => run.abort();
   }, [open, notes, fileRevs, index]);
   const indexState = useSyncExternalStore(index.subscribe, index.getState);
+  // A hidden panel has stopped reading, so it is not waiting on anything.
+  const waiting = open && indexState.indexing;
   const backlinks = useMemo(
     () => (open && activePath ? index.backlinks(activePath) : []),
     // The version changes whenever the index may answer differently.
@@ -257,12 +263,21 @@ function ContextTab({
           </b>
         </div>
       </Block>
-      <Block>
-        <Caption left="LINKED FROM" right={indexState.indexing ? "SEARCHING" : undefined} />
-        {backlinks.length === 0 && (
-          <p data-context-indexing={indexState.indexing || undefined} className="text-[13px] text-[var(--text-muted)]">
-            {indexState.indexing ? "Searching other files…" : "No other file links here."}
-          </p>
+      <Block busy={waiting}>
+        <Caption
+          left="LINKED FROM"
+          right={
+            <BusyStatus
+              active={waiting}
+              label="Searching"
+              className="grid size-4 place-items-center"
+              iconClassName="size-3.5"
+            />
+          }
+        />
+        {/* Never "none" while the index is still reading: it may not know yet. */}
+        {backlinks.length === 0 && !indexState.indexing && (
+          <p className="text-[13px] text-[var(--text-muted)]">No other file links here.</p>
         )}
         {backlinks.map((path) => (
           <div

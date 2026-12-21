@@ -1687,3 +1687,24 @@ kbd {
     0 0 0 2px var(--bg),
     0 0 0 4px var(--accent);
 }
+
+/* The busy spinner turns on the compositor (transform only). With reduced
+   motion it holds still and pulses softly, so it still reads as busy. */
+.spinner {
+  animation: spinner-turn 900ms linear infinite;
+}
+@keyframes spinner-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes spinner-pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: spinner-pulse 1600ms ease-in-out infinite;
+  }
+}

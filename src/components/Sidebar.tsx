@@ -40,6 +40,7 @@ import {
   TypeIcon,
   XIcon,
 } from "./icons";
+import { BusyStatus } from "./Spinner";
 import { PaneToggle } from "./PaneToggle";
 import { TrafficLightsSlot } from "./TrafficLightsSlot";
 import { ResizeHandle } from "./ResizeHandle";
@@ -250,6 +251,8 @@ export function Sidebar() {
   // The sidebar draws the folded tree: single-child folders merge into one row.
   const shown = useMemo(() => foldTree(filtered), [filtered]);
   const searching = deferredQuery.trim().length > 0;
+  // The box has moved on and the results have not caught up yet.
+  const pending = query.trim().length >= SEARCH_MIN && query !== deferred;
   // While searching, the folders leading to a matching file open; the user can
   // still open or shut any folder, remembered until the query changes.
   const [searchToggled, setSearchToggled] = useState<Set<string>>(new Set());
@@ -650,7 +653,13 @@ export function Sidebar() {
               ) : (
                 <div className="flex items-center gap-1">
                   <div className="relative min-w-0 flex-1">
-                    <SearchGlyph className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--text-faint)]" />
+                    <BusyStatus
+                      active={pending}
+                      label="Searching"
+                      idle={<SearchGlyph className="size-3.5" />}
+                      iconClassName="size-3.5"
+                      className="pointer-events-none absolute left-2.5 top-1/2 grid size-3.5 -translate-y-1/2 place-items-center text-[var(--text-faint)]"
+                    />
                     <input
                       ref={searchRef}
                       data-search
@@ -785,8 +794,18 @@ export function Sidebar() {
           <nav
             ref={navRef}
             onKeyDown={onTreeKeyDown}
+            aria-busy={loading || undefined}
             className="flex-1 overflow-y-auto px-2 pb-3"
           >
+            {/* Takes no height and stays in view, so rows never jump. */}
+            <div className="pointer-events-none sticky top-3 z-10 flex h-0 items-start justify-center">
+              <BusyStatus
+                active={places.length > 0 && loading}
+                label="Scanning"
+                className="text-[var(--text-muted)] data-[busy]:rounded-full data-[busy]:bg-[var(--bg-menu)] data-[busy]:p-1.5 data-[busy]:shadow-[var(--shadow-menu)]"
+                iconClassName="size-4"
+              />
+            </div>
             {places.length > 0 && error && (
               <p className="mx-1 mb-2 rounded-[var(--radius)] bg-[var(--bg-active)] px-2 py-1.5 text-[12px] leading-snug text-[var(--danger)] [overflow-wrap:anywhere]">
                 {error}
@@ -798,17 +817,12 @@ export function Sidebar() {
                 <p className="mt-1">Add a folder that holds your notes.</p>
               </div>
             )}
-            {places.length > 0 && loading && (
-              <p className="px-2 py-6 text-center text-[13px] text-[var(--text-faint)]">
-                Scanning…
-              </p>
-            )}
             {tooShort && (
               <p data-search-short className="px-2 pb-2 text-[12px] text-[var(--text-faint)]">
                 Type one more letter to search.
               </p>
             )}
-            {places.length > 0 && !loading && searching && filtered.length === 0 && (
+            {places.length > 0 && !loading && !pending && searching && filtered.length === 0 && (
               <div data-no-matches className="px-3 pt-6 text-center">
                 <p className="text-[13px] font-medium text-[var(--text-muted)] [overflow-wrap:anywhere]">
                   No file or folder named “{deferredQuery.trim()}”

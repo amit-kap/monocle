@@ -12,6 +12,7 @@ import {
   CodeXml,
   Coins,
   GitBranch,
+  LoaderCircle,
   TriangleAlert,
   Columns2,
   Copy,
@@ -78,3 +79,4 @@ export const GitBranchIcon = icon(GitBranch);
 export const WarningIcon = icon(TriangleAlert);
 export const StarIcon = icon(Star);
 export const StarOffIcon = icon(StarOff);
+export const LoaderIcon = icon(LoaderCircle);

@@ -12,6 +12,7 @@ import { FolderPage } from "./components/FolderPage";
 import { TopBar } from "./components/TopBar";
 import { RightPanel } from "./components/RightPanel";
 import { StatusBar } from "./components/StatusBar";
+import { BusyStatus } from "./components/Spinner";
 import { bufferMarkdown, runHistory } from "./lib/editorBuffer";
 import { openNextInNewTab, useStore } from "./store/useStore";
 import { modalOpen } from "./lib/modalFocus";
@@ -28,6 +29,7 @@ function App() {
   const error = useStore((s) => s.error);
   const setError = useStore((s) => s.setError);
   const folderPage = useStore((s) => s.folderPage);
+  const opening = useStore((s) => s.openingPath !== null);
   const toggleLeft = useStore((s) => s.toggleLeft);
   const toggleRight = useStore((s) => s.toggleRight);
 
@@ -270,13 +272,23 @@ function App() {
       <Sidebar />
       <div className="flex h-full min-w-0 flex-1 flex-col">
         <TopBar />
-        <div
-          className="flex min-h-0 min-w-0 flex-1 flex-col"
-          style={{ display: folderPage ? "none" : undefined }}
-        >
-          <EditorPane />
+        {/* One place for every open: over the editor, the empty screen and a
+            folder page alike, so the note's text stays where it is. */}
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-busy={opening || undefined}>
+          <div
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
+            style={{ display: folderPage ? "none" : undefined }}
+          >
+            <EditorPane />
+          </div>
+          {folderPage && <FolderPage />}
+          <BusyStatus
+            active={opening}
+            label="Opening"
+            className="pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 text-[var(--text-muted)] data-[busy]:rounded-full data-[busy]:bg-[var(--bg-menu)] data-[busy]:p-1.5 data-[busy]:shadow-[var(--shadow-menu)]"
+            iconClassName="size-4"
+          />
         </div>
-        {folderPage && <FolderPage />}
         <StatusBar />
       </div>
       <RightPanel />

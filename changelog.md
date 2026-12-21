@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T99** `ux` Show a spinner while work runs: a scan, a search, a slow note and the Context tab show a small spinner once they take longer than 200 ms, and a slow open never replaces a newer one or loses what was typed meanwhile.
 - **T95** `bug` Context tab freezes the whole app: backlinks now come from a link index built in small steps while the tab is visible, so a home folder of 26,000 notes no longer blocks the app, and only notes that changed are read again.
 - **T94** `bug` Window buttons shift when a note opens: the red, yellow and green buttons stay centred in the top row when a note opens or changes.
 - **T93** `bug` Notes outside every Place are refused: a note opened from Finder, a restored tab or recents now opens from any folder under its own name, without opening up the folder around it.

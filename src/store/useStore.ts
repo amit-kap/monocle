@@ -251,6 +251,8 @@ type State = {
   status: SaveStatus;
   error: string | null;
   loading: boolean;
+  /** The note being read for opening; null when no open is waiting. */
+  openingPath: string | null;
   // Whether the tree includes hidden (dot-prefixed) files and folders. Off by
   // default and remembered across launches, like the last folder.
   showHidden: boolean;
@@ -550,6 +552,10 @@ let gitAsk = 0;
 // answer or leave loading stuck.
 let refreshAsk = 0;
 
+// Which note open is the latest. The newest wins: an older, slower read that
+// lands later changes nothing and does not clear a newer open's spinner.
+let openAsk = 0;
+
 /** Why a new name is refused, or null when it is allowed. */
 function renameProblem(name: string, showHidden: boolean): string | null {
   const clean = name.trim();
@@ -626,14 +632,27 @@ async function settleEdits(): Promise<boolean> {
 /** Load what `tab` shows into the view. The tab must already be selected. */
 async function showTab(tab: Tab): Promise<void> {
   const { getState } = useStore;
+  const ask = ++openAsk;
   if (tab.path) {
+    // The view's tab before this switch, to go back to if its edits can't be left.
+    const from = getState().tabs.find((t) => t.path && t.path === getState().activePath);
+    useStore.setState({ openingPath: tab.path });
     await allowOutside(tab.path);
     const known =
       getState().notes.some((note) => note.path === tab.path) ||
       (await fs.pathExists(tab.path));
+    if (ask !== openAsk) return;
     if (known) {
       await getState().openNote(tab.path);
       if (getState().activePath === tab.path) return;
+      // openNote took the next ask; any later one is a newer open, which wins.
+      if (openAsk > ask + 1) return;
+      // Edits typed meanwhile could not be saved: stay on their note.
+      const { status } = getState();
+      if (status === "dirty" || status === "error") {
+        useStore.setState({ openingPath: null, ...(from ? { activeTab: from.id } : {}) });
+        return;
+      }
     }
   }
   // The note is gone (or the tab never had one): its folder, or the first Place.
@@ -645,7 +664,9 @@ async function showTab(tab: Tab): Promise<void> {
     await getState().openFolder(folder);
     return;
   }
+  openAsk++;
   useStore.setState((state) => ({
+    openingPath: null,
     activePath: null,
     activeContent: "",
     diskText: "",
@@ -719,6 +740,7 @@ export const useStore = create<State>((set, get) => ({
   status: "idle",
   error: null,
   loading: false,
+  openingPath: null,
   showHidden: false,
   // Read once at module load so the column and the tint are right on the very
   // first paint, before init() runs.
@@ -1110,9 +1132,32 @@ export const useStore = create<State>((set, get) => ({
       return;
     }
     if (get().status === "dirty" && !(await confirmDiscard())) return;
+    const ask = ++openAsk;
+    // Edits counted from here on were made while the note was being read.
+    const editsBefore = get().editCount;
+    set({ openingPath: path });
     try {
       await allowOutside(path);
       const content = await fs.readNote(path);
+      if (ask !== openAsk) return;
+      // The wait is visible now, so the open note can be edited during it. A
+      // save already writing lands first; edits made since are settled again.
+      while (saveInFlight) await saveInFlight;
+      if (ask !== openAsk) return;
+      if (get().editCount !== editsBefore) {
+        // Reopening the open note: what was typed is newer than what was read.
+        const same = get().activePath === path;
+        // A tab switch saves without asking; the selected tab already says so.
+        const switching = get().tabs.some((t) => t.id === get().activeTab && t.path === path);
+        const settled =
+          !same &&
+          (get().status !== "dirty" || (await (switching ? settleEdits() : confirmDiscard())));
+        if (!settled) {
+          if (ask === openAsk) set({ openingPath: null });
+          return;
+        }
+      }
+      if (ask !== openAsk) return;
       lastSeen.set(path, content);
       const { changes } = get();
       // A change we never saw the "before" of has nothing to review.
@@ -1130,9 +1175,10 @@ export const useStore = create<State>((set, get) => ({
         folderPage: null,
         selectedDir: null,
         changes: rest,
+        openingPath: null,
       });
     } catch (error) {
-      set({ error: String(error) });
+      if (ask === openAsk) set({ error: String(error), openingPath: null });
     }
   },
 
@@ -1142,7 +1188,10 @@ export const useStore = create<State>((set, get) => ({
       return;
     }
     if (get().status === "dirty" && !(await confirmDiscard())) return;
+    // Opening a folder is the newest open: a slow note read must not replace it.
+    openAsk++;
     set({
+      openingPath: null,
       activePath: null,
       activeContent: "",
       diskText: "",
@@ -1188,7 +1237,9 @@ export const useStore = create<State>((set, get) => ({
       lastSeen.set(path, "");
       const { expanded, collapsedPlaces } = openTrail(get(), `${target}/_`);
       await get().refreshDirs([target]);
+      openAsk++;
       set({
+        openingPath: null,
         activePath: path,
         activeContent: "",
         diskText: "",

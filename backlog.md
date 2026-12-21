@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T99** `ux` **Show a spinner while work runs**
-
-  (from Amit) Loading, scanning and searching must show that something is happening, never a frozen UI. Show a small spinner where the result will appear: the sidebar scan, search, opening a note, and the Context tab's links. It appears only after a short wait, so quick actions do not flicker. It needs T95 first, because a blocked UI cannot respond even with a spinner on screen.
-
-  Done when: each of those four shows the spinner when it takes longer than 200 ms and removes it on success, error or cancel, the tree and typing still respond while it spins, it uses the lucide loader icon and not brass, and it respects reduced motion and is announced to screen readers.
-
 - **T96** `chore` **Add a large-folder speed test**
 
   The tests use small folders, so T45 passed while freezing on a home folder. Add a generated set of 26,000 notes and check the amount of work done, not only the time, so the test is stable.
