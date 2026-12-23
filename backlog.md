@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T105** `feat` **Path bar the user can hide**
-
-  The breadcrumb scrolls away with the note. A fixed bar under the tabs shows the folder path and the note name, in the rich, source and split views and on folder pages. The user shows or hides it from the bar itself and from the View menu in the macOS menu bar. It starts shown. While it is hidden, the breadcrumb sits above the title as it does today; the view and copy buttons stay in the tab row either way.
-
-  Done when: the path stays visible at any scroll position while the bar is shown, each folder in it opens its page, the bar and the View menu both hide it, the View menu brings it back and has a tick that matches, and the choice is remembered after a restart.
-
 - **T101** `ux` **Right panel sections instead of tabs**
 
   The right panel splits Outline, Changes and Context into tabs, so only one shows at a time. Replace the tabs with three sections stacked in one panel, each of which collapses and expands on its own.

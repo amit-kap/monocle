@@ -21,6 +21,7 @@ export const MIN_EDITOR_WIDTH = 300;
 export const LEFT_OPEN_KEY = "monocle:leftOpen";
 export const RIGHT_OPEN_KEY = "monocle:rightOpen";
 export const RIGHT_TAB_KEY = "monocle:rightTab";
+export const PATH_BAR_KEY = "monocle:pathBarOpen";
 
 // A pane is open unless the user closed it, so anything unreadable means open.
 export function readOpen(key: string, store: Storage | null): boolean {

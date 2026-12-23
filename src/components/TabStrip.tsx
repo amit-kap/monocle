@@ -94,7 +94,7 @@ export function TabStrip() {
               data-tab-id={tab.id}
               data-active={active}
               title={tab.path ?? tab.folder ?? undefined}
-              className={`group/tab relative flex ${hint ? "h-8" : "h-7"} w-40 min-w-24 items-center rounded-[7px] text-[13px] ${
+              className={`group/tab relative flex h-9 w-44 min-w-28 items-center rounded-[7px] text-[13px] ${
                 active
                   ? "bg-[var(--bg-hover-strong)] font-medium text-[var(--text)]"
                   : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
@@ -113,7 +113,7 @@ export function TabStrip() {
                 onAuxClick={(event) => {
                   if (event.button === 1 && closable) void closeTab(tab.id);
                 }}
-                className={`h-full min-w-0 flex-1 text-left ${hint ? "flex flex-col" : "truncate"} ${closable ? "pl-3 pr-1" : "px-3"}`}
+                className={`h-full min-w-0 flex-1 text-left ${hint ? "flex flex-col py-1" : "truncate"} ${closable ? "pl-4 pr-1" : "px-4"}`}
               >
                 {hint ? (
                   <>
@@ -124,7 +124,7 @@ export function TabStrip() {
                     >
                       {hint}
                     </span>
-                    <span className="block truncate leading-5">{label}</span>
+                    <span className="block truncate leading-4">{label}</span>
                   </>
                 ) : (
                   label
@@ -137,7 +137,7 @@ export function TabStrip() {
                   title="Close tab"
                   data-tab-close
                   onClick={() => void closeTab(tab.id)}
-                  className={`mr-1 grid size-5 shrink-0 place-items-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] focus:opacity-100 group-focus-within/tab:opacity-100 ${
+                  className={`mr-2 grid size-5 shrink-0 place-items-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)] focus:opacity-100 group-focus-within/tab:opacity-100 ${
                     active ? "opacity-100" : "opacity-0 group-hover/tab:opacity-100"
                   }`}
                 >

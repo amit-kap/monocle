@@ -28,7 +28,7 @@ const VIEWS: { id: ViewMode; title: string; icon: typeof TypeIcon }[] = [
  * The bar above the note: the tabs on the left; on the right the note's
  * actions (view switch, copy for agent) and, while a side pane is shut, its
  * toggle, at the spot it had inside the pane. Where the note lives shows in
- * the page itself, above its title.
+ * the path bar below, or above the note's title while that bar is hidden.
  */
 export function TopBar() {
   const home = useStore((s) => s.home);

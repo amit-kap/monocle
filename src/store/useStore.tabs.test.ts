@@ -262,3 +262,23 @@ describe("tabs", () => {
     expect(saved.active).toBe(0);
   });
 });
+
+describe("the path bar", () => {
+  it("starts shown, and the toggle is remembered", () => {
+    localStorage.clear();
+    expect(get().pathBarOpen).toBe(true);
+    get().togglePathBar();
+    expect(get().pathBarOpen).toBe(false);
+    expect(localStorage.getItem("monocle:pathBarOpen")).toBe("0");
+    get().togglePathBar();
+    expect(localStorage.getItem("monocle:pathBarOpen")).toBe("1");
+  });
+
+  it("starts hidden after a restart when it was left hidden", async () => {
+    localStorage.setItem("monocle:pathBarOpen", "0");
+    vi.resetModules();
+    const fresh = await import("./useStore");
+    expect(fresh.useStore.getState().pathBarOpen).toBe(false);
+    localStorage.clear();
+  });
+});

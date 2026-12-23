@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T105** `feat` Path bar the user can hide: a fixed bar under the tabs shows the folders and the note's name, and hides or comes back from its close button or View ▸ Show Path Bar; the tabs also have more padding.
 - **T102** `ux` Brass for selected row and favorite star: the selected note or folder's name in the sidebar and the star on a favorite are now brass in both themes, readable at 4.5:1 or more.
 - **T104** `ux` Show the folder on same-name tabs: a tab whose note name exists more than once in the Places shows its folder in small text above the name, with enough of the path to tell the notes apart.
 - **T100** `chore` First backlink index uses a lot of CPU: reading a note costs less than half the CPU, because the app no longer asks for access to app folders it never used, so indexing 26,000 notes takes 5.5 s of CPU.

@@ -81,11 +81,13 @@ vi.mock("@tauri-apps/api/window", () => ({
 const listenHandlers = vi.hoisted(
   () => new Map<string, (event: { payload: unknown }) => void>(),
 );
+const emit = vi.hoisted(() => vi.fn(async (_name: string, _payload?: unknown) => {}));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
     listenHandlers.set(name, handler);
     return () => listenHandlers.delete(name);
   }),
+  emit: (name: string, payload: unknown) => emit(name, payload),
 }));
 const invoke = vi.hoisted(() =>
   vi.fn(async (cmd: string, _args?: unknown): Promise<unknown> =>
@@ -209,6 +211,7 @@ async function boot(setup: Partial<ReturnType<typeof useStore.getState>> = {}) {
     diskText: "",
     leftOpen: true,
     rightOpen: true,
+    pathBarOpen: true,
     rightTab: "outline",
     view: "rich",
     settingsOpen: false,
@@ -365,7 +368,7 @@ describe("G1 shell", () => {
     await boot();
     expect(qa("aside")).toHaveLength(2);
     expect(q("[data-tab-strip]")).not.toBeNull();
-    expect(q("[data-breadcrumb]")).not.toBeNull();
+    expect(q("[data-path-bar]")).not.toBeNull();
     expect(q("footer")).not.toBeNull();
     expect(q("aside[aria-label='Inspector']")).not.toBeNull();
   });
@@ -847,7 +850,7 @@ describe("G2 root and tree", () => {
   });
 
   it("the path line above the title runs from the root and its folders open their pages", async () => {
-    await boot();
+    await boot({ pathBarOpen: false });
     await act(async () => {
       await useStore.getState().openNote(`${ROOT}/docs/architecture.md`);
     });
@@ -860,7 +863,7 @@ describe("G2 root and tree", () => {
   });
 
   it("a file outside every place shows its last folders, and offers to add its folder", async () => {
-    await boot();
+    await boot({ pathBarOpen: false });
     await act(async () => {
       await useStore.getState().openNote("/Users/me/.claude/skills/x/SKILL.md");
     });
@@ -887,7 +890,7 @@ describe("G2 root and tree", () => {
   });
 
   it("adding and removing places keeps the open file open", async () => {
-    await boot();
+    await boot({ pathBarOpen: false });
     await openClaude();
     await act(async () => {
       await useStore.getState().addPlace("/Users/me/Other");
@@ -2569,5 +2572,112 @@ describe("T102 brass on the selected row and the favorite star", () => {
     expect(q("[data-row-tokens]")).not.toBeNull();
     expect(row(`${ROOT}/README.md`)).not.toBeNull();
     expect(names(row(`${ROOT}/README.md`)!)).toEqual([]);
+  });
+});
+
+describe("T105 path bar", () => {
+  const bar = () => q("[data-path-bar]");
+  const trail = () => bar()!.querySelector("nav")!.textContent;
+  const open = async (path: string) => {
+    await act(async () => {
+      await useStore.getState().openNote(path);
+    });
+    await tick(20);
+  };
+  const menu = async (payload: string) => {
+    act(() => listenHandlers.get("menu")!({ payload }));
+    await tick();
+  };
+  const ticks = () => emit.mock.calls.filter(([name]) => name === "path-bar-state").map(([, v]) => v);
+  const ARCH = `${ROOT}/docs/architecture.md`;
+
+  it("sits under the tab bar in every view, naming the folders and the note, with no line above the title", async () => {
+    await boot();
+    await open(ARCH);
+    for (const view of ["rich", "source", "split"] as const) {
+      act(() => useStore.getState().setView(view));
+      await tick();
+      expect(trail()).toBe("Projects/docs/architecture");
+      expect(q("[data-breadcrumb]")).toBeNull();
+    }
+    expect(bar()!.previousElementSibling!.querySelector("[data-tab-strip]")).not.toBeNull();
+    expect(q("[data-view='rich']")).not.toBeNull();
+    expect(q("[data-copy-button]")).not.toBeNull();
+  });
+
+  it("shows the Place of a note at its root, and follows the title as it is typed", async () => {
+    await boot();
+    await openClaude();
+    expect(trail()).toBe("Projects/CLAUDE");
+    act(() => useStore.getState().setTitleDraft({ path: `${ROOT}/CLAUDE.md`, name: "Agents" }));
+    expect(trail()).toBe("Projects/Agents");
+  });
+
+  it("its folders open folder pages, where the folder's name comes last", async () => {
+    await boot();
+    await open(ARCH);
+    click(Array.from(bar()!.querySelectorAll("button")).find((b) => b.textContent === "docs")!);
+    await tick();
+    expect(useStore.getState().folderPage).toBe(`${ROOT}/docs`);
+    expect(trail()).toBe("Projects/docs");
+    expect(q("[data-breadcrumb]")).toBeNull();
+    act(() => useStore.getState().togglePathBar());
+    expect(bar()).toBeNull();
+    expect(q("[data-folder-page] [data-breadcrumb]")!.textContent).toBe("Projects/");
+  });
+
+  it("offers to add the folder of a file outside every Place", async () => {
+    await boot();
+    await open("/Users/me/.claude/skills/x/SKILL.md");
+    expect(trail()).toBe("skills/x/SKILL");
+    click(bar()!.querySelector("[data-add-place-crumb]"));
+    await tick();
+    expect(useStore.getState().places).toContain("/Users/me/.claude/skills/x");
+  });
+
+  it("is absent with nothing open", async () => {
+    await boot();
+    act(() => useStore.setState({ activePath: null, folderPage: null }));
+    expect(bar()).toBeNull();
+  });
+
+  it("hides from its own button, which brings the line back, and remembers it", async () => {
+    await boot();
+    await open(ARCH);
+    click(q("[aria-label='Hide path bar']"));
+    await tick();
+    expect(bar()).toBeNull();
+    expect(q("[data-breadcrumb]")!.textContent).toBe("Projects/docs/");
+    expect(localStorage.getItem("monocle:pathBarOpen")).toBe("0");
+    expect(ticks().slice(-1)).toEqual([false]);
+  });
+
+  it("View ▸ Show Path Bar toggles it both ways, and the tick is sent each change", async () => {
+    emit.mockClear();
+    await boot();
+    await open(ARCH);
+    expect(ticks()).toEqual([true]);
+    await menu("toggle-path-bar");
+    expect(bar()).toBeNull();
+    await menu("toggle-path-bar");
+    expect(bar()).not.toBeNull();
+    expect(localStorage.getItem("monocle:pathBarOpen")).toBe("1");
+    expect(ticks()).toEqual([true, false, true]);
+  });
+
+  it("sends the tick at launch when the bar was left hidden", async () => {
+    emit.mockClear();
+    await boot({ pathBarOpen: false });
+    expect(ticks()).toEqual([false]);
+    expect(bar()).toBeNull();
+  });
+
+  it("is left alone by the menu while Settings is open, and sends nothing", async () => {
+    await boot();
+    act(() => useStore.getState().openSettings());
+    emit.mockClear();
+    await menu("toggle-path-bar");
+    expect(useStore.getState().pathBarOpen).toBe(true);
+    expect(ticks()).toEqual([]);
   });
 });

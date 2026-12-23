@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { setWindowTitle } from "./lib/fs";
 import { baseName } from "./lib/treeView";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Sidebar } from "./components/Sidebar";
 import { EditorPane } from "./components/EditorPane";
@@ -10,6 +10,7 @@ import { SettingsModal } from "./components/SettingsModal";
 import { ModalHost } from "./components/ModalHost";
 import { FolderPage } from "./components/FolderPage";
 import { TopBar } from "./components/TopBar";
+import { PathBar } from "./components/PathLine";
 import { RightPanel } from "./components/RightPanel";
 import { StatusBar } from "./components/StatusBar";
 import { BusyStatus } from "./components/Spinner";
@@ -32,6 +33,18 @@ function App() {
   const opening = useStore((s) => s.openingPath !== null);
   const toggleLeft = useStore((s) => s.toggleLeft);
   const toggleRight = useStore((s) => s.toggleRight);
+  const pathBarOpen = useStore((s) => s.pathBarOpen);
+
+  // Keeps the tick on View ▸ Show Path Bar in step, from launch on.
+  useEffect(() => {
+    void (async () => {
+      try {
+        await emit("path-bar-state", pathBarOpen);
+      } catch {
+        // not running under Tauri
+      }
+    })();
+  }, [pathBarOpen]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -160,6 +173,7 @@ function App() {
         runHistory(event.payload);
         return;
       }
+      if (event.payload === "toggle-path-bar") state.togglePathBar();
       if (event.payload === "new-tab") void state.newTab();
       if (event.payload === "close-tab") {
         void state.closeTab().then((closed) => {
@@ -300,6 +314,7 @@ function App() {
       <Sidebar />
       <div className="flex h-full min-w-0 flex-1 flex-col">
         <TopBar />
+        <PathBar />
         {/* One place for every open: over the editor, the empty screen and a
             folder page alike, so the note's text stays where it is. */}
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" aria-busy={opening || undefined}>

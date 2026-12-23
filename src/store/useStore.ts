@@ -18,6 +18,7 @@ import { GIT_MISSING, MISSING_SENTENCE, gitWarning, type GitAction } from "../li
 import {
   CONTENT,
   LEFT_OPEN_KEY,
+  PATH_BAR_KEY,
   RIGHT_OPEN_KEY,
   RIGHT_PANEL,
   SIDEBAR,
@@ -271,6 +272,8 @@ type State = {
   editorFocusRequest: number;
   leftOpen: boolean;
   rightOpen: boolean;
+  /** The fixed path bar under the tabs; while hidden the path line sits above the title. */
+  pathBarOpen: boolean;
   rightTab: RightTab;
   view: ViewMode;
   settingsOpen: boolean;
@@ -314,6 +317,7 @@ type State = {
   closeTab: (id?: number) => Promise<boolean>;
   toggleLeft: () => void;
   toggleRight: () => void;
+  togglePathBar: () => void;
   setRightTab: (tab: RightTab) => void;
   setView: (view: ViewMode) => void;
   openSettings: () => void;
@@ -933,6 +937,7 @@ export const useStore = create<State>((set, get) => ({
   editorFocusRequest: 0,
   leftOpen: readOpen(LEFT_OPEN_KEY, browserStorage()),
   rightOpen: readOpen(RIGHT_OPEN_KEY, browserStorage()),
+  pathBarOpen: readOpen(PATH_BAR_KEY, browserStorage()),
   rightTab: readRightTab(browserStorage()),
   view: readView(browserStorage()),
   settingsOpen: false,
@@ -1007,6 +1012,12 @@ export const useStore = create<State>((set, get) => ({
     const open = !get().leftOpen;
     storeOpen(LEFT_OPEN_KEY, browserStorage(), open);
     set({ leftOpen: open });
+  },
+
+  togglePathBar: () => {
+    const open = !get().pathBarOpen;
+    storeOpen(PATH_BAR_KEY, browserStorage(), open);
+    set({ pathBarOpen: open });
   },
 
   toggleRight: () => {
