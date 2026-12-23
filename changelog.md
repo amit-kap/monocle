@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T103** `ux` Bring the editor to Notion level: the whole editor was tried and timed, and the twelve problems found wait in the Inbox (T106 to T117).
 - **T5** `feat` Wiki links and backlinks: `[[links]]` open their note (⌘-click in a new tab, `#Heading` scrolls there), count in linked files, backlinks and broken-link checks, and are saved exactly as written.
 - **T101** `ux` Right panel sections instead of tabs: Outline, Changes and Context are now stacked in one panel; each opens and closes on its own, is remembered, and does no work while closed.
 - **T105** `feat` Path bar the user can hide: a fixed bar under the tabs shows the folders and the note's name, and hides or comes back from its close button or View ▸ Show Path Bar; the tabs also have more padding.
