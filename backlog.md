@@ -10,12 +10,6 @@
 
   Done when: Return and a several-line paste in a cell keep the lines inside it as `<br>`, header cells included, no edit inside a cell can save a table without its `| --- |` row, and tests cover both.
 
-- **T107** `bug` **Turning text into code deletes links and images**
-
-  `⌘⌥C` on a paragraph with a wiki link, an image or a footnote mark deletes them without a word: `see [[Note]] here` becomes a code block holding `see  here`. The block menu already refuses this conversion, but the shortcut does not.
-
-  Done when: every way of making a code block keeps a wiki link, image or footnote as its Markdown text or refuses the change, and a test covers each of the three.
-
 - **T108** `bug` **Keep folds in place while editing**
 
   A folded line unfolds as soon as it is edited, because a fold is remembered by the line's text. To reproduce: fold `- one` with a nested `- kid`, then type a letter in `one`; headings do the same. Return at the end of the folded line is worse: the new line lands above the hidden items and takes them over (`- one`, `- new`, then `- kid` under `new`). Two lines with the same text can also swap folds when one is renamed or deleted. In Notion a closed toggle stays closed while its title is edited, and Return adds a new line after it.

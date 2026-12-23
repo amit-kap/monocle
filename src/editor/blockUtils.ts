@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/react";
 import type { Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
 import { Fragment } from "@tiptap/pm/model";
+import { codeSource } from "./extensions/CodeBlock";
 import { computeFoldables, foldedKeys } from "./extensions/Folding";
 
 export type BlockHover = {
@@ -262,7 +263,7 @@ function convertListItemOut(
       );
       break;
     case "codeBlock": {
-      const text = first ? first.textContent : "";
+      const text = first ? codeSource(editor, first) : "";
       target = schema.nodes.codeBlock.create(
         { language: null },
         text ? schema.text(text) : null,
@@ -365,7 +366,7 @@ export function turnIntoBlock(
       chain.setTextSelection(from + 2).clearNodes().setCodeBlock().run();
       return;
     }
-    chain.setNodeSelection(from).setNode("codeBlock").run();
+    chain.setNodeSelection(from).setCodeBlock().run();
     return;
   }
   if (node.type.name !== "listItem" && node.type.name !== "taskItem") {
