@@ -1,14 +1,14 @@
 ## Inbox
 
+---
+
+## Open items
+
 - **T100** `chore` **First backlink index uses a lot of CPU**
 
   The first time the Context tab opens, Monocle reads every note once, about 1.5 ms of CPU per note in the app process: on 26,000 test notes that was 38 s of CPU over about 13 s. The app stays responsive and it happens once per launch, but it costs battery.
 
   Done when: the first index of 26,000 notes in the built app uses under 10 s of CPU, with the same backlinks.
-
----
-
-## Open items
 
 ---
 
