@@ -21,6 +21,16 @@
 
   Done when: in the built app every item above works by mouse and by its shortcut, no shortcut fires twice, items are greyed out and ticked correctly as notes, views and dialogs change, and `docs/prd.md` lists the menus.
 
+- **T122** `ux` **Path in tabs or path bar**
+
+  The folder path should show in one place at a time, and the tabs feel too dense in their row.
+
+  - **Path bar shown:** tabs are regular tabs with the name only, also when two notes share a name. This replaces the folder that T104 puts on same-name tabs.
+  - **Path bar hidden:** every tab with a note or folder shows its path in small text above the name. There is no room for all of it, so it starts at the direct parent and goes back up as far as fits: the parent always shows, and the far end is cut to "…", as in `…/Projects/Develop`. The whole path stays in the tooltip. The path line above the title goes away, since the tab shows it; "Add folder to sidebar" stays for a note outside every Place.
+  - **Padding:** more space around the tabs inside their row, above, below and between them, in both modes, with the window buttons still centred.
+
+  Done when: hiding and showing the path bar switches every tab between the two forms at once, the direct parent is readable in the narrowest tab, the tabs have clear space on all sides in both themes, and `docs/prd.md` describes both modes.
+
 ---
 
 ## Open items
