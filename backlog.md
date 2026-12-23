@@ -18,6 +18,12 @@
 
   Done when: every editor action in `docs/prd.md` has been tried in the running app, list collapse and link pasting are compared with Notion's, typing and opening times on a long note are written down, and each problem has an Inbox item with steps to reproduce it.
 
+- **T104** `ux` **Keep the breadcrumb in view with tabs**
+
+  The breadcrumb and title scroll away with the note, so further down nothing says where the note lives, and the view buttons share the tab row, so tabs get cut off early. Amit picks one of four: (A) a fixed path bar under the tabs that also takes the view and copy buttons, (B) a path bar that appears once the title has scrolled away, (C) the path inside the active tab, (D) the path in the bottom bar.
+
+  Done when: the option Amit picked is built, and the folder path and note name stay visible at any scroll position in the rich, source and split views, with each folder still opening its page.
+
 ---
 
 ## Open items
