@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T114** `feat` Notion's block shortcuts: ⌘D duplicates, ⌘⇧↑ and ⌘⇧↓ move the block, ⌘Return ticks a task, ⌘A selects the line and then the note; the block menu shows the keys.
 - **T109** `ux` Fold arrow next to the line it folds: the arrow sits right beside its bullet, number, checkbox or heading and shows only for the line under the pointer; ⌘Return folds the line and ⌘⌥T folds or opens everything.
 - **T115** `bug` Small typing slips: - [ ] makes a plain task, 1) keeps its bracket, Tab indents code, Backspace turns a heading into text first, and a list mixing bullets and tasks no longer opens with an empty task.
 - **T110** `feat` Pasted Markdown becomes formatting: pasted headings, lists, tasks, quotes, code and tables become blocks, a list pasted into a list joins it, and one undo removes the paste.

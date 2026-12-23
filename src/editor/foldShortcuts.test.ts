@@ -1,7 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toMarkdown } from "../lib/markdown";
 import { computeFoldables, foldedKeys, foldReach } from "./extensions/Folding";
 import { makeTestEditor } from "./testEditor";
+
+// The keymaps read the platform as they load: as on a Mac, ⌘ is "Mod".
+vi.hoisted(() => Object.defineProperty(navigator, "platform", { value: "MacIntel" }));
 
 type TestEditor = ReturnType<typeof makeTestEditor>;
 

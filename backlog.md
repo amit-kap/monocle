@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T114** `feat` **Notion's block shortcuts**
-
-  Blocks can be duplicated and moved only from the block menu or by dragging. Notion has `⌘D` to duplicate, `⌘⇧↑` and `⌘⇧↓` to move, `⌘Return` to tick a task, and `⌘A` to select the block first and the whole note second. None of these work in Monocle today.
-
-  Done when: these shortcuts work on any block and on nested list items, a folded section moves whole, each is one undo, and the menus show them.
-
 - **T113** `ux` **Faster typing in long notes**
 
   Measured on 2026-12-23 in the development build in a browser, on a note of 81 KB and 4,100 lines: opening takes 224 to 238 ms (a small note 37 ms), one keystroke 14.5 ms (22 ms at the slow end), one caret move 8.9 ms, and folding 58 ms. About half of the keystroke and caret time is rebuilding every fold arrow. After typing stops there are three pauses of 89 to 135 ms, when the panel, the source text and the save each catch up, and a key pressed then waits. To reproduce: generate 300 sections with nested lists and type in the middle.

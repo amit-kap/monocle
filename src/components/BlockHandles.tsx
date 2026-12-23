@@ -95,6 +95,15 @@ function DeleteIcon() {
   );
 }
 
+/** The key that does what a menu item does, styled like the sidebar's ⌘N. */
+function Shortcut({ keys }: { keys: string }) {
+  return (
+    <kbd aria-hidden className="ml-auto font-sans text-[11px] text-[var(--text-faint)]">
+      {keys}
+    </kbd>
+  );
+}
+
 function ChevronRightIcon() {
   return (
     <svg
@@ -517,6 +526,7 @@ export function BlockHandles({
             type="button"
             role="menuitem"
             className="block-menu-item"
+            aria-keyshortcuts="Meta+D"
             onMouseEnter={closeSubmenu}
             onClick={() => {
               duplicateBlock(editor!, menu.from, menu.to);
@@ -525,26 +535,31 @@ export function BlockHandles({
           >
             <DuplicateIcon />
             Duplicate
+            <Shortcut keys="⌘D" />
           </button>
           <button
             type="button"
             role="menuitem"
             className="block-menu-item"
+            aria-keyshortcuts="Meta+Shift+ArrowUp"
             onMouseEnter={closeSubmenu}
             onClick={() => move(menu.from, menu.to, -1)}
           >
             <MoveIcon direction={-1} />
             Move up
+            <Shortcut keys="⌘⇧↑" />
           </button>
           <button
             type="button"
             role="menuitem"
             className="block-menu-item"
+            aria-keyshortcuts="Meta+Shift+ArrowDown"
             onMouseEnter={closeSubmenu}
             onClick={() => move(menu.from, menu.to, 1)}
           >
             <MoveIcon direction={1} />
             Move down
+            <Shortcut keys="⌘⇧↓" />
           </button>
           <div className="block-menu-sep" />
           <button

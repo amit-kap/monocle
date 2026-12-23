@@ -1,8 +1,9 @@
 import type { Editor } from "@tiptap/react";
 import type { Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
 import { Fragment } from "@tiptap/pm/model";
+import { Selection, TextSelection, type EditorState } from "@tiptap/pm/state";
 import { codeSource } from "./extensions/CodeBlock";
-import { computeFoldables, foldedKeys, foldedPositions, foldingKey, foldReach } from "./extensions/Folding";
+import { computeFoldables, foldedPositions, foldingKey, foldReach } from "./extensions/Folding";
 
 export type BlockHover = {
   from: number;
@@ -700,20 +701,66 @@ export function dropTargetForY(
 
 /** The end of a folded heading's hidden section, or null when not folded. */
 function foldedSectionEnd(editor: Editor, from: number, node: PMNode): number | null {
-  if (node.type.name !== "heading") return null;
-  const folded = new Set(foldedKeys(editor.state));
-  const fold = computeFoldables(editor.state.doc).find(
-    (candidate) =>
-      candidate.from === from &&
-      candidate.key.startsWith("h") &&
-      folded.has(candidate.key),
-  );
+  if (node.type.name !== "heading" || !foldedPositions(editor.state).includes(from)) return null;
+  const fold = computeFoldables(editor.state.doc).find((candidate) => candidate.from === from);
   if (!fold || fold.hidden.length === 0) return null;
   return fold.hidden[fold.hidden.length - 1][1];
 }
 
 /**
- * Moves a block to `targetPos`.
+ * A folded section that runs to the end of the note holds the empty line the
+ * editor keeps there. That line stays put when the section moves or is copied.
+ */
+function beforeTrailingLine(doc: PMNode, end: number): number {
+  const last = doc.lastChild;
+  if (end !== doc.content.size || last?.type.name !== "paragraph" || last.content.size) return end;
+  return end - last.nodeSize;
+}
+
+/** Where the sibling blocks [from, to) end, counting what folded headings hide. */
+function sectionsEnd(editor: Editor, from: number, to: number): number {
+  const { doc } = editor.state;
+  let end = to;
+  for (let pos = from; pos < end; ) {
+    const node = doc.nodeAt(pos);
+    if (!node) break;
+    end = Math.max(end, foldedSectionEnd(editor, pos, node) ?? end);
+    pos += node.nodeSize;
+  }
+  return end > to ? beforeTrailingLine(doc, end) : end;
+}
+
+/** `selection` as it sits once the blocks [from, end) are at `at` in `doc`. */
+function carriedSelection(selection: Selection, doc: PMNode, from: number, end: number, at: number): Selection {
+  const carry = (pos: number) => Math.min(Math.max(pos, from), end) - from + at;
+  const anchor = carry(selection.anchor);
+  const head = carry(selection.head);
+  if (selection instanceof TextSelection) return TextSelection.between(doc.resolve(anchor), doc.resolve(head));
+  return Selection.fromJSON(doc, { ...selection.toJSON(), anchor, head, pos: head });
+}
+
+/**
+ * The blocks the caret or selection is on, as one run of siblings: list items
+ * (each with its children) when it stays inside a list, else top-level blocks.
+ */
+export function selectedBlocks(state: EditorState): { from: number; to: number } | null {
+  const { doc, selection } = state;
+  const { $from } = selection;
+  let { $to } = selection;
+  // A selection that stops at the very start of a line has not touched it.
+  if (!selection.empty && $to.parent.isTextblock && $to.parentOffset === 0) {
+    const before = Selection.findFrom(doc.resolve($to.before()), -1, true);
+    if (before && before.to >= $from.pos) $to = before.$to;
+  }
+  const range = $from.blockRange($to, (node) => node === doc || LIST_TYPES.has(node.type.name));
+  if (!range) return null;
+  const to = range.end > range.start ? range.end : range.start + (doc.nodeAt(range.start)?.nodeSize ?? 0);
+  return to > range.start ? { from: range.start, to } : null;
+}
+
+/**
+ * Moves a block, or the run of sibling blocks [from, to), to `targetPos`.
+ * `keepCaret` carries the selection along with it.
  *
  * Deleting first shifts every later position, so the target is corrected for
  * the removed range. An illegal move is abandoned rather than dispatched,
@@ -726,19 +773,19 @@ export function moveBlockTo(
   from: number,
   to: number,
   targetPos: number,
+  keepCaret = false,
 ): void {
   const doc = editor.state.doc;
   const node = doc.nodeAt(from);
   if (!node) return;
-  const foldedEnd = foldedSectionEnd(editor, from, node);
-  const section = foldedEnd === null ? null : doc.slice(from, foldedEnd).content;
-  const moveTo = foldedEnd ?? to;
+  const moveTo = sectionsEnd(editor, from, to);
+  const section = moveTo > from + node.nodeSize ? doc.slice(from, moveTo).content : null;
 
   // A list must contain at least one item, so deleting the last item cannot
   // leave the list behind: ProseMirror would keep it and leave an empty `- ` in
   // the note. Take the whole list out of the document instead.
   const $from = doc.resolve(from);
-  const sourceIsList = foldedEnd === null && LIST_TYPES.has($from.parent.type.name);
+  const sourceIsList = section === null && LIST_TYPES.has($from.parent.type.name);
   const emptiesSourceList = sourceIsList && $from.parent.childCount === 1;
 
   const delFrom = emptiesSourceList ? from - 1 : from;
@@ -767,8 +814,42 @@ export function moveBlockTo(
     }
     tr.insert(insertPos, payload);
   }
+  if (keepCaret) {
+    tr.setSelection(carriedSelection(editor.state.selection, tr.doc, from, moveTo, insertPos)).scrollIntoView();
+  }
+  const before = new Set(hiddenByHeadings(editor.state).flatMap((fold) => fold.nodes));
   editor.view.dispatch(removeEmptyLists(tr));
+  openOverNew(editor, before);
   editor.commands.focus();
+}
+
+/** The folded headings, each with the blocks it hides (not empty lines). */
+function hiddenByHeadings(state: EditorState): Array<{ from: number; nodes: PMNode[] }> {
+  const folded = new Set(foldedPositions(state));
+  if (folded.size === 0) return [];
+  return computeFoldables(state.doc)
+    .filter((fold) => folded.has(fold.from) && state.doc.nodeAt(fold.from)?.type.name === "heading")
+    .map((fold) => {
+      const nodes: PMNode[] = [];
+      state.doc.forEach((node, pos) => {
+        const hidden = fold.hidden.some(([from, to]) => pos >= from && pos < to);
+        if (hidden && node.content.size + (node.isLeaf ? 1 : 0) > 0) nodes.push(node);
+      });
+      return { from: fold.from, nodes };
+    });
+}
+
+/**
+ * A heading owns whatever follows it, so a move can put a visible block under
+ * a folded one. That section opens, or the block would seem to vanish.
+ */
+function openOverNew(editor: Editor, before: Set<PMNode>): void {
+  const positions = hiddenByHeadings(editor.state)
+    .filter((fold) => fold.nodes.some((node) => !before.has(node)))
+    .map((fold) => fold.from);
+  if (positions.length === 0) return;
+  const tr = editor.state.tr.setMeta(foldingKey, { type: "unfold", positions });
+  editor.view.dispatch(tr.setMeta("addToHistory", false));
 }
 
 /** Drops lists left with no items, which no valid document may contain. */
@@ -805,73 +886,60 @@ export function deleteBlock(editor: Editor, from: number, to: number): void {
   }
 }
 
-export function duplicateBlock(editor: Editor, from: number, to: number): void {
+/** Copies a block, or the sibling blocks [from, to), right below itself. */
+export function duplicateBlock(editor: Editor, from: number, to: number, keepCaret = false): void {
   const node = editor.state.doc.nodeAt(from);
   if (!node) return;
-  const foldedEnd = foldedSectionEnd(editor, from, node);
-  const end = foldedEnd ?? to;
+  const end = sectionsEnd(editor, from, to);
   const hasFolds = foldedPositions(editor.state).some((pos) => pos >= from && pos < end);
-  if (hasFolds) {
-    // The copy keeps the folds. Unlike `insertContentAt`, this leaves the
-    // caret where it was, so it cannot land in the copy and open it.
-    const content = editor.state.doc.slice(from, end).content;
-    const tr = editor.state.tr.insert(end, content);
-    editor.view.dispatch(tr.setMeta(foldingKey, { type: "copy", from, to: end, at: end }));
-    editor.commands.focus();
+  if (!keepCaret && !hasFolds && end === from + node.nodeSize) {
+    editor.chain().focus().insertContentAt(to, node.toJSON()).run();
     return;
   }
-  editor.chain().focus().insertContentAt(to, node.toJSON()).run();
+  // Unlike `insertContentAt`, this leaves the caret where it was, so it cannot
+  // land in a folded copy and open it.
+  const tr = editor.state.tr.insert(end, editor.state.doc.slice(from, end).content);
+  if (keepCaret) {
+    // The same place in the copy.
+    tr.setSelection(carriedSelection(editor.state.selection, tr.doc, from, end, end)).scrollIntoView();
+  }
+  if (hasFolds) tr.setMeta(foldingKey, { type: "copy", from, to: end, at: end });
+  editor.view.dispatch(tr);
+  editor.commands.focus();
 }
 
-/** Swaps a block with its previous or next sibling at the same depth. */
+/**
+ * Swaps a block, or the sibling blocks [from, to), with what is before or after
+ * it in the same parent. A folded section counts as one block.
+ */
 export function moveSibling(
   editor: Editor,
   from: number,
   to: number,
   direction: -1 | 1,
+  keepCaret = false,
 ): void {
   const doc = editor.state.doc;
-  const block = movableBlocks(doc).find((b) => b.from === from);
-  if (!block) return;
-  const foldedEnd = foldedSectionEnd(editor, from, block.node);
-  const sectionEnd = foldedEnd ?? to;
-
+  if (!movableBlocks(doc).some((b) => b.from === from)) return;
+  const end = sectionsEnd(editor, from, to);
   const $from = doc.resolve(from);
   // $from.parent, not $from.nodeAfter: at depth 0 the node after the position
-  // is the block itself, whose childCount is its inline content, so the sibling
-  // bounds would be wrong.
+  // is the block itself, whose childCount is its inline content.
   const parent = $from.parent;
-  const index = $from.index();
-  const target = direction === -1 ? index - 1 : index + 1;
-  if (!parent || target < 0 || target >= parent.childCount) return;
 
-  const startOf = (index: number) => {
-    let cursor = $from.start();
-    for (let i = 0; i < index; i += 1) cursor += parent.child(i).nodeSize;
-    return cursor;
-  };
-
-  let targetPos: number;
-  if (direction === -1) {
-    targetPos = startOf(target);
-  } else if (foldedEnd !== null) {
-    // Move past the next sibling after the whole folded section, not past one
-    // of the hidden blocks.
-    let count = 0;
-    let cursor = $from.start();
-    for (let i = 0; i < parent.childCount; i += 1) {
-      if (cursor >= from && cursor < sectionEnd) count += 1;
-      cursor += parent.child(i).nodeSize;
+  // Moving down has to land *after* the next one: moveBlockTo shifts the target
+  // back by the deleted range.
+  let targetPos: number | null = null;
+  for (let pos = $from.start(), i = 0; i < parent.childCount; ) {
+    const start = pos;
+    const own = start + parent.child(i).nodeSize;
+    const unitEnd = foldedSectionEnd(editor, start, parent.child(i)) ?? own;
+    while (pos < unitEnd) pos += parent.child(i++).nodeSize;
+    if (direction === -1 && unitEnd === from) targetPos = start;
+    if (direction === 1 && start === end) {
+      targetPos = unitEnd > own ? beforeTrailingLine(doc, unitEnd) : unitEnd;
     }
-    const outside = index + count;
-    if (outside >= parent.childCount) return;
-    targetPos = startOf(outside + 1);
-  } else {
-    targetPos = startOf(target + 1);
   }
-
-  // Moving down has to land *after* the next sibling. Targeting the next
-  // sibling's own start looks right, but moveBlockTo shifts the target back by
-  // the deleted range, which puts the node straight back where it began.
-  moveBlockTo(editor, from, to, targetPos);
+  if (targetPos === null) return;
+  moveBlockTo(editor, from, to, targetPos, keepCaret);
 }

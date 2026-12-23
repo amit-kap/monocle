@@ -16,6 +16,7 @@ import { TaskListTight } from "./extensions/TaskListTight";
 import { ParenNumberedList } from "./extensions/ParenNumberedList";
 import { MarkdownText } from "./extensions/MarkdownText";
 import { RawHtmlBlock, RawHtmlInline } from "./extensions/RawHtml";
+import { BlockShortcuts } from "./extensions/BlockShortcuts";
 import { Folding } from "./extensions/Folding";
 import { FootnoteDef, FootnoteRef } from "./extensions/Footnotes";
 import { BulletListBlocks, ListItemBlocks, TaskListBlocks } from "./extensions/ListBlocks";
@@ -97,5 +98,6 @@ export const appExtensions = [
   LocalImages,
   Folding,
   TypingSlips,
+  BlockShortcuts,
   SlashCommand,
 ];
