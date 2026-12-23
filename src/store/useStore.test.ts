@@ -1,3 +1,4 @@
+import { readRightSections } from "../lib/layout";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TreeNode } from "../types";
 
@@ -525,8 +526,12 @@ describe("side panes", () => {
     resetStore();
     localStorage.removeItem("monocle:leftOpen");
     localStorage.removeItem("monocle:rightOpen");
-    localStorage.removeItem("monocle:rightTab");
-    useStore.setState({ leftOpen: true, rightOpen: true, rightTab: "outline" });
+    localStorage.removeItem("monocle:rightSections");
+    useStore.setState({
+      leftOpen: true,
+      rightOpen: true,
+      rightSections: { outline: true, changes: true, context: false },
+    });
   });
 
   it("toggles each pane on its own and remembers it", () => {
@@ -547,10 +552,12 @@ describe("side panes", () => {
     expect(localStorage.getItem("monocle:leftOpen")).toBe("1");
   });
 
-  it("remembers the right panel's tab", () => {
-    useStore.getState().setRightTab("changes");
-    expect(useStore.getState().rightTab).toBe("changes");
-    expect(localStorage.getItem("monocle:rightTab")).toBe("changes");
+  it("remembers which of the right panel's sections are open", () => {
+    useStore.getState().toggleSection("changes");
+    expect(useStore.getState().rightSections.changes).toBe(false);
+    const saved = JSON.parse(localStorage.getItem("monocle:rightSections")!);
+    expect(saved).toEqual({ outline: true, changes: false, context: false });
+    expect(readRightSections(localStorage)).toEqual(saved);
   });
 });
 

@@ -1,13 +1,13 @@
 import {
+  memo,
   useEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
-  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { useStore } from "../store/useStore";
-import { RIGHT_TABS, type RightTab } from "../types";
+import { RIGHT_SECTIONS, type RightSection } from "../types";
 import { RIGHT_PANEL, clampWidth, fitPaneWidths } from "../lib/layout";
 import { useWindowWidth } from "../lib/useWindowWidth";
 import { parseHeadings } from "../lib/outline";
@@ -29,13 +29,13 @@ import { BusyStatus } from "./Spinner";
 import { PaneToggle } from "./PaneToggle";
 import { ResizeHandle } from "./ResizeHandle";
 
-const TAB_LABEL: Record<RightTab, string> = {
+const LABEL: Record<RightSection, string> = {
   outline: "Outline",
   changes: "Changes",
   context: "Context",
 };
 
-const EMPTY: Record<RightTab, string> = {
+const EMPTY: Record<RightSection, string> = {
   outline: "Open a note to see its headings.",
   changes: "Open a note to see changes made outside the app.",
   context: "Open a note to see what an agent loads with it.",
@@ -54,7 +54,7 @@ function Block({ children, busy }: { children: React.ReactNode; busy?: boolean }
   return (
     <div
       aria-busy={busy || undefined}
-      className="flex flex-col border-t border-[var(--border)] px-5 pb-[18px] pt-4 first:border-t-0"
+      className="flex flex-col border-t border-[var(--border)] px-5 pb-4 pt-4 first:border-t-0 first:pt-1"
     >
       {children}
     </div>
@@ -62,8 +62,13 @@ function Block({ children, busy }: { children: React.ReactNode; busy?: boolean }
 }
 
 /** Headings with the tokens in each section, and the problems found in the note. */
-function OutlineTab() {
-  const liveText = useStore((s) => s.liveText);
+function OutlineSection() {
+  const open = useStore((s) => s.rightOpen);
+  const latest = useStore((s) => s.liveText);
+  // A hidden panel does no work: it keeps the text it last showed.
+  const shown = useRef(latest);
+  if (open) shown.current = latest;
+  const liveText = shown.current;
   const activePath = useStore((s) => s.activePath);
   const goToHeading = useStore((s) => s.goToHeading);
   const headings = useMemo(() => parseHeadings(liveText), [liveText]);
@@ -144,7 +149,7 @@ function OutlineTab() {
 /** What an agent loads with this file: its tokens, the files it links to, who links here. */
 type CachedTokens = { rev: number; tokens: number };
 
-function ContextTab({
+function ContextSection({
   index,
   cache,
 }: {
@@ -213,7 +218,7 @@ function ContextTab({
   }, [open, activePath, linkKey, linkedRevs, cache]);
 
   // Who links here comes from the index. It builds in small steps while this
-  // tab is shown in an open panel, and stops when either goes away.
+  // section is expanded in an open panel, and stops when either goes away.
   useEffect(() => {
     if (!open) return;
     index.sync(notes, fileRevs);
@@ -314,7 +319,7 @@ function useHunks(): Hunk[] {
   );
   const diskText = useStore((s) => s.diskText);
   return useMemo(() => {
-    // The hidden panel keeps its tab labels but does no diffing: a git
+    // The hidden panel stays mounted but does no diffing: a git
     // refresh must not chew through a large note nobody is looking at.
     if (!open) return [];
     if (notice) {
@@ -352,12 +357,27 @@ function DiffLineRow({ line }: { line: DiffLine }) {
   );
 }
 
+/** A hunk's lines. Memoised so a save state flip does not redraw a long diff. */
+const HunkLines = memo(function HunkLines({ lines }: { lines: DiffLine[] }) {
+  return (
+    <div className="whitespace-pre-wrap px-3 pb-2 font-mono text-[12px] leading-5">
+      {lines.map((line, i) => (
+        <DiffLineRow key={i} line={line} />
+      ))}
+    </div>
+  );
+});
+
+// Stays at the bottom of the panel while the hunks above it scroll past.
+const FOOTER =
+  "sticky bottom-0 flex gap-2 border-t border-[var(--border)] bg-[var(--bg-sidebar)] px-5 py-3";
+
 /**
- * An outside edit to the open file. The summary and the Keep all / Revert all
- * bar stay put; between them each change is its own row, collapsible, with its
- * own Keep and Revert.
+ * An outside edit to the open file. Each change is its own row, collapsible,
+ * with its own Keep and Revert; the Keep all / Revert all bar stays in reach
+ * while they scroll. `hunks` come from the panel, which already counted them.
  */
-function ChangesTab() {
+function ChangesSection({ hunks }: { hunks: Hunk[] }) {
   const activePath = useStore((s) => s.activePath);
   const notice = useStore((s) =>
     s.activePath ? s.changes[s.activePath] : undefined,
@@ -370,7 +390,6 @@ function ChangesTab() {
   const git = useStore((s) =>
     s.git && s.git.path === s.activePath ? s.git : null,
   );
-  const hunks = useHunks();
   const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set());
 
   // Hunks renumber after each keep or revert, so folds start over.
@@ -379,7 +398,7 @@ function ChangesTab() {
   if (!activePath) return null;
   // An outside edit that met unsaved edits is settled first, even in a repository.
   // Keyed by note so a half-typed commit message does not follow to the next one.
-  if (!notice && git) return <GitChanges key={activePath} />;
+  if (!notice && git) return <GitChanges key={activePath} hunks={hunks} />;
   if (!notice) {
     return (
       <Block>
@@ -401,8 +420,8 @@ function ChangesTab() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="shrink-0 px-5 pt-4" data-changes-header>
+    <div>
+      <div className="px-5 pt-1" data-changes-header>
         <Caption left={notice.gone ? "DELETED OR MOVED ON DISK" : "CHANGED ON DISK"} />
         <p className="text-[13px] leading-5">
           {notice.gone
@@ -417,41 +436,22 @@ function ChangesTab() {
         )}
       </div>
 
-      <div data-diff className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
-        {hunks.length === 0 && (
-          <p className="text-[13px] text-[var(--text-muted)]">
-            No earlier version to compare.
-          </p>
-        )}
-        {hunks.map((hunk) => {
-          const open = !collapsed.has(hunk.index);
-          return (
-            <div
+      {/* The footer is bounded by this box, so it never covers the summary. */}
+      <div>
+        <div data-diff className="px-5 py-3">
+          {hunks.length === 0 && (
+            <p className="text-[13px] text-[var(--text-muted)]">
+              No earlier version to compare.
+            </p>
+          )}
+          {hunks.map((hunk) => (
+            <HunkRow
               key={`${notice.at}:${hunk.index}:${hunk.line}`}
-              data-hunk={hunk.index}
-              className="mb-2 rounded-lg bg-[var(--bg-hover-strong)]"
-            >
-              <div className="flex h-8 items-center gap-1 pl-1 pr-1">
-                <button
-                  type="button"
-                  data-hunk-toggle
-                  aria-expanded={open}
-                  onClick={() => toggle(hunk.index)}
-                  className="flex h-6 min-w-0 flex-1 items-center gap-1 rounded-md px-1 text-left text-[12px] hover:bg-[var(--bg-hover)]"
-                >
-                  {open ? (
-                    <ChevronDown className="size-3.5 shrink-0 text-[var(--text-muted)]" />
-                  ) : (
-                    <ChevronRight className="size-3.5 shrink-0 text-[var(--text-muted)]" />
-                  )}
-                  <span className="font-semibold">Line {hunk.line}</span>
-                  <span className="ml-1 tabular-nums text-[var(--text-muted)]">
-                    {hunk.added > 0 && `+${hunk.added}`}
-                    {hunk.added > 0 && hunk.removed > 0 && " "}
-                    {hunk.removed > 0 && `−${hunk.removed}`}
-                  </span>
-                </button>
-                {!unsaved && !notice.gone && (
+              hunk={hunk}
+              open={!collapsed.has(hunk.index)}
+              onToggle={() => toggle(hunk.index)}
+              actions={
+                !unsaved && !notice.gone ? (
                   <>
                     <button
                       type="button"
@@ -472,40 +472,30 @@ function ChangesTab() {
                       Revert
                     </button>
                   </>
-                )}
-              </div>
-              {open && (
-                <div className="whitespace-pre-wrap px-3 pb-2 font-mono text-[12px] leading-5">
-                  {hunk.lines.map((line, i) => (
-                    <DiffLineRow key={i} line={line} />
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+                ) : undefined
+              }
+            />
+          ))}
+        </div>
 
-      <div
-        data-changes-footer
-        className="flex shrink-0 gap-2 border-t border-[var(--border)] px-5 py-3"
-      >
-        <button
-          type="button"
-          data-keep-change
-          onClick={() => void keepChange(activePath)}
-          className={ACTION_BTN}
-        >
-          Keep all
-        </button>
-        <button
-          type="button"
-          data-revert-change
-          onClick={() => void revertChange(activePath)}
-          className={ACTION_BTN}
-        >
-          Revert all
-        </button>
+        <div data-changes-footer className={FOOTER}>
+          <button
+            type="button"
+            data-keep-change
+            onClick={() => void keepChange(activePath)}
+            className={ACTION_BTN}
+          >
+            Keep all
+          </button>
+          <button
+            type="button"
+            data-revert-change
+            onClick={() => void revertChange(activePath)}
+            className={ACTION_BTN}
+          >
+            Revert all
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -550,13 +540,7 @@ function HunkRow({
         </button>
         {actions}
       </div>
-      {open && (
-        <div className="whitespace-pre-wrap px-3 pb-2 font-mono text-[12px] leading-5">
-          {hunk.lines.map((line, i) => (
-            <DiffLineRow key={i} line={line} />
-          ))}
-        </div>
-      )}
+      {open && <HunkLines lines={hunk.lines} />}
     </div>
   );
 }
@@ -566,7 +550,7 @@ function HunkRow({
  * Discard puts it back to the commit, Commit commits this note alone, and Push
  * sends the branch's commits to the remote.
  */
-function GitChanges() {
+function GitChanges({ hunks }: { hunks: Hunk[] }) {
   const git = useStore((s) => s.git)!;
   const diskText = useStore((s) => s.diskText);
   const status = useStore((s) => s.status);
@@ -576,7 +560,6 @@ function GitChanges() {
   const discardGitHunk = useStore((s) => s.discardGitHunk);
   const pushNote = useStore((s) => s.pushNote);
   const pullNote = useStore((s) => s.pullNote);
-  const hunks = useHunks();
   const [message, setMessage] = useState("");
   const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set());
 
@@ -606,8 +589,8 @@ function GitChanges() {
   }
 
   return (
-    <div className="flex h-full flex-col" data-git-changes>
-      <div className="shrink-0 px-5 pt-4" data-changes-header>
+    <div data-git-changes>
+      <div className="px-5 pt-1" data-changes-header>
         <Caption left="UNCOMMITTED" right={git.branch ?? "detached HEAD"} />
         <p className="text-[13px] leading-5" data-git-summary>
           {!changed
@@ -618,101 +601,100 @@ function GitChanges() {
         </p>
       </div>
 
-      <div data-diff className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
-        {hunks.map((hunk) => (
-          <HunkRow
-            key={`${hunk.index}:${hunk.line}`}
-            hunk={hunk}
-            open={!collapsed.has(hunk.index)}
-            onToggle={() => toggle(hunk.index)}
-            actions={
-              !unsaved && !isNew && busy === null ? (
-                <button
-                  type="button"
-                  data-discard-hunk
-                  aria-label={`Discard changes at line ${hunk.line}`}
-                  onClick={() => void discardGitHunk(hunk.index)}
-                  className={HUNK_BTN}
-                >
-                  Discard
-                </button>
-              ) : undefined
-            }
-          />
-        ))}
-      </div>
-
-      {(changed || canPush || canPull) && (
-        <div
-          data-changes-footer
-          className="flex shrink-0 flex-col gap-2 border-t border-[var(--border)] px-5 py-3"
-        >
-          {changed && (
-            <input
-              data-commit-message
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  void commit();
-                }
-              }}
-              placeholder="Commit message"
-              aria-label="Commit message"
-              className="h-[30px] w-full rounded-md border border-[var(--border-strong)] bg-transparent px-2.5 text-[13px] text-[var(--text)] outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--accent)]"
+      <div>
+        <div data-diff className="px-5 py-3">
+          {hunks.map((hunk) => (
+            <HunkRow
+              key={`${hunk.index}:${hunk.line}`}
+              hunk={hunk}
+              open={!collapsed.has(hunk.index)}
+              onToggle={() => toggle(hunk.index)}
+              actions={
+                !unsaved && !isNew && busy === null ? (
+                  <button
+                    type="button"
+                    data-discard-hunk
+                    aria-label={`Discard changes at line ${hunk.line}`}
+                    onClick={() => void discardGitHunk(hunk.index)}
+                    className={HUNK_BTN}
+                  >
+                    Discard
+                  </button>
+                ) : undefined
+              }
             />
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {changed && !isNew && (
-              <button
-                type="button"
-                data-discard-change
-                disabled={busy !== null}
-                onClick={() => void discardNote()}
-                className={ACTION_BTN}
-              >
-                Discard all
-              </button>
+          ))}
+        </div>
+
+        {(changed || canPush || canPull) && (
+          <div data-changes-footer className={`${FOOTER} flex-col`}>
+            {changed && (
+              <input
+                data-commit-message
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void commit();
+                  }
+                }}
+                placeholder="Commit message"
+                aria-label="Commit message"
+                className="h-[30px] w-full rounded-md border border-[var(--border-strong)] bg-transparent px-2.5 text-[13px] text-[var(--text)] outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--accent)]"
+              />
             )}
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              {canPull && (
+            <div className="flex flex-wrap items-center gap-2">
+              {changed && !isNew && (
                 <button
                   type="button"
-                  data-pull
+                  data-discard-change
                   disabled={busy !== null}
-                  onClick={() => void pullNote()}
+                  onClick={() => void discardNote()}
                   className={ACTION_BTN}
                 >
-                  {busy === "pull" ? "Pulling…" : `Pull (${git.behind})`}
+                  Discard all
                 </button>
               )}
-              {canPush && (
-                <button
-                  type="button"
-                  data-push
-                  disabled={busy !== null}
-                  onClick={() => void pushNote()}
-                  className={ACTION_BTN}
-                >
-                  {busy === "push" ? "Pushing…" : `Push (${git.ahead})`}
-                </button>
-              )}
-              {changed && (
-                <button
-                  type="button"
-                  data-commit
-                  disabled={!canCommit}
-                  onClick={() => void commit()}
-                  className={PRIMARY_BTN}
-                >
-                  {busy === "commit" ? "Committing…" : "Commit"}
-                </button>
-              )}
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                {canPull && (
+                  <button
+                    type="button"
+                    data-pull
+                    disabled={busy !== null}
+                    onClick={() => void pullNote()}
+                    className={ACTION_BTN}
+                  >
+                    {busy === "pull" ? "Pulling…" : `Pull (${git.behind})`}
+                  </button>
+                )}
+                {canPush && (
+                  <button
+                    type="button"
+                    data-push
+                    disabled={busy !== null}
+                    onClick={() => void pushNote()}
+                    className={ACTION_BTN}
+                  >
+                    {busy === "push" ? "Pushing…" : `Push (${git.ahead})`}
+                  </button>
+                )}
+                {changed && (
+                  <button
+                    type="button"
+                    data-commit
+                    disabled={!canCommit}
+                    onClick={() => void commit()}
+                    className={PRIMARY_BTN}
+                  >
+                    {busy === "commit" ? "Committing…" : "Commit"}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
@@ -729,8 +711,9 @@ export function changeSummary(before: string | null, after: string): string {
 }
 
 /**
- * The inspector on the right: Outline, Changes and Context. Resizable from its
- * left edge between 220 and 460px, and collapsible; both choices are remembered.
+ * The inspector on the right: Outline, Changes and Context, stacked as sections
+ * that each collapse on their own. Resizable from its left edge between 220 and
+ * 460px, and collapsible. All of these choices are remembered.
  */
 export function RightPanel() {
   const open = useStore((s) => s.rightOpen);
@@ -740,15 +723,18 @@ export function RightPanel() {
   const setWidth = useStore((s) => s.setRightWidth);
   const windowWidth = useWindowWidth();
   const fitted = fitPaneWidths(windowWidth, leftOpen, open, sidebarWidth, width);
-  const tab = useStore((s) => s.rightTab);
+  const sections = useStore((s) => s.rightSections);
+  const request = useStore((s) => s.sectionRequest);
   const toggleRight = useStore((s) => s.toggleRight);
-  const setRightTab = useStore((s) => s.setRightTab);
+  const toggleSection = useStore((s) => s.toggleSection);
   const activePath = useStore((s) => s.activePath);
   const hasChange = useStore((s) =>
     Boolean(s.activePath && s.changes[s.activePath]),
   );
-  const hunkCount = useHunks().length;
-  // Kept at the panel level so switching notes or tabs reuses what was read.
+  // One diff serves the header's count and the section's rows.
+  const hunks = useHunks();
+  const hunkCount = hunks.length;
+  // Kept at the panel level so switching notes or folding reuses what was read.
   const tokenCache = useRef(new Map<string, CachedTokens>());
   const [linkIndex] = useState(() => new LinkIndex({ read: readNote }));
   const [resizing, setResizing] = useState(false);
@@ -774,24 +760,30 @@ export function RightPanel() {
     document.body.style.userSelect = "none";
   }
 
-  function onRightTabsKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    const index = RIGHT_TABS.indexOf(tab);
-    const next =
-      event.key === "Home"
-        ? 0
-        : event.key === "End"
-          ? RIGHT_TABS.length - 1
-          : event.key === "ArrowRight"
-            ? (index + 1 + RIGHT_TABS.length) % RIGHT_TABS.length
-            : (index - 1 + RIGHT_TABS.length) % RIGHT_TABS.length;
-    const nextTab = RIGHT_TABS[next];
-    const buttons = Array.from(
-      event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'),
-    );
-    setRightTab(nextTab);
-    buttons[next]?.focus();
+  // Scroll the panel, and only the panel, to a section something asked for.
+  const scroller = useRef<HTMLDivElement>(null);
+  const answered = useRef(request.n);
+  useEffect(() => {
+    if (answered.current === request.n) return;
+    answered.current = request.n;
+    const box = scroller.current;
+    const section = box?.querySelector(`[data-right-section="${request.id}"]`);
+    if (box && section) {
+      box.scrollTop += section.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    }
+  }, [request]);
+
+  function content(id: RightSection) {
+    if (!activePath) {
+      return (
+        <Block>
+          <p className="text-[13px] leading-5 text-[var(--text-faint)]">{EMPTY[id]}</p>
+        </Block>
+      );
+    }
+    if (id === "outline") return <OutlineSection />;
+    if (id === "changes") return <ChangesSection hunks={hunks} />;
+    return <ContextSection index={linkIndex} cache={tokenCache} />;
   }
 
   return (
@@ -812,64 +804,56 @@ export function RightPanel() {
         <div className="flex h-full flex-col" style={{ width: open ? fitted.right : width }}>
           <div className="relative flex h-10 shrink-0 items-center gap-0.5 border-b border-[var(--border)] px-3">
             <div data-tauri-drag-region className="absolute inset-0" />
-            <div
-              role="tablist"
-              onKeyDown={onRightTabsKeyDown}
-              className="relative flex items-center gap-0.5"
-            >
-              {RIGHT_TABS.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === id}
-                  aria-controls="right-tabpanel"
-                  id={`right-tab-${id}`}
-                  tabIndex={tab === id ? 0 : -1}
-                  data-tab={id}
-                  onClick={() => setRightTab(id)}
-                  className={`flex h-[26px] items-center gap-1.5 rounded-[6px] px-2.5 text-[12px] ${
-                    tab === id
-                      ? "bg-[var(--bg-active)] font-semibold text-[var(--text)]"
-                      : "font-medium text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
-                  }`}
-                >
-                  {id === "changes" && hunkCount > 0
-                    ? `${TAB_LABEL[id]} (${hunkCount})`
-                    : TAB_LABEL[id]}
-                  {id === "changes" && hasChange && hunkCount === 0 && (
-                    <span
-                      className="size-1.5 rounded-full bg-[var(--accent)]"
-                      data-changes-dot
-                    />
-                  )}
-                </button>
-              ))}
-            </div>
             <div className="relative ml-auto">
               <PaneToggle side="right" open onClick={toggleRight} />
             </div>
           </div>
 
-          <div
-            id="right-tabpanel"
-            role="tabpanel"
-            aria-labelledby={`right-tab-${tab}`}
-            className="min-h-0 flex-1 overflow-y-auto"
-          >
-            {!activePath ? (
-              <Block>
-                <p className="text-[13px] leading-5 text-[var(--text-faint)]">
-                  {EMPTY[tab]}
-                </p>
-              </Block>
-            ) : tab === "outline" ? (
-              <OutlineTab />
-            ) : tab === "context" ? (
-              <ContextTab index={linkIndex} cache={tokenCache} />
-            ) : (
-              <ChangesTab />
-            )}
+          {/* Its own stacking context, so the sticky rows stay under the resize handle. */}
+          <div ref={scroller} className="isolate min-h-0 flex-1 scroll-pt-8 overflow-y-auto">
+            {RIGHT_SECTIONS.map((id) => {
+              const expanded = sections[id];
+              const Chevron = expanded ? ChevronDown : ChevronRight;
+              return (
+                <div
+                  key={id}
+                  data-right-section={id}
+                  className="border-b border-[var(--border)]"
+                >
+                  <h2 className="sticky top-0 z-10 bg-[var(--bg-sidebar)]">
+                    <button
+                      type="button"
+                      id={`right-header-${id}`}
+                      data-section={id}
+                      aria-expanded={expanded}
+                      aria-controls={`right-section-${id}`}
+                      onClick={() => toggleSection(id)}
+                      className="flex h-8 w-full items-center gap-2 px-3 text-left text-[12px] font-semibold text-[var(--text)] hover:bg-[var(--bg-hover)]"
+                    >
+                      <Chevron className="size-3.5 shrink-0 text-[var(--text-muted)]" />
+                      {id === "changes" && hunkCount > 0
+                        ? `${LABEL[id]} (${hunkCount})`
+                        : LABEL[id]}
+                      {id === "changes" && hasChange && hunkCount === 0 && (
+                        <span
+                          className="size-1.5 rounded-full bg-[var(--accent)]"
+                          data-changes-dot
+                        />
+                      )}
+                    </button>
+                  </h2>
+                  {/* A collapsed section is not mounted, so it does no work. */}
+                  <div
+                    id={`right-section-${id}`}
+                    role="region"
+                    aria-labelledby={`right-header-${id}`}
+                    hidden={!expanded}
+                  >
+                    {expanded && content(id)}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

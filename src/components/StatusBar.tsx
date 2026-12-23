@@ -31,8 +31,7 @@ export function StatusBar() {
   const status = useStore((s) => s.status);
   const liveText = useStore((s) => s.liveText);
   const notice = useStore((s) => (s.activePath ? s.changes[s.activePath] : undefined));
-  const setRightTab = useStore((s) => s.setRightTab);
-  const toggleRight = useStore((s) => s.toggleRight);
+  const revealSection = useStore((s) => s.revealSection);
   const git = useStore((s) => (s.git && s.git.path === s.activePath ? s.git : null));
   const warning = useStore((s) => s.gitWarning);
 
@@ -46,8 +45,7 @@ export function StatusBar() {
   );
 
   function review() {
-    setRightTab("changes");
-    if (!useStore.getState().rightOpen) toggleRight();
+    revealSection("changes");
   }
 
   return (

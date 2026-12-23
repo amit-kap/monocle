@@ -53,7 +53,7 @@ beforeEach(() => {
     activePath: "/p/a.md",
     liveText: "# A\n",
     rightOpen: true,
-    rightTab: "context",
+    rightSections: { outline: false, changes: false, context: true },
   });
 });
 afterEach(() => {
@@ -63,7 +63,7 @@ afterEach(() => {
   container.remove();
 });
 
-describe("Context tab while the index builds", () => {
+describe("Context section while the index builds", () => {
   it("shows nothing before 200 ms, never claiming there are no links", async () => {
     act(() => root.render(<RightPanel />));
     await wait(60);

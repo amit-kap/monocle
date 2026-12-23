@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { useStore } from "../store/useStore";
+import { readRightSections } from "../lib/layout";
 import { RightPanel } from "./RightPanel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -49,7 +50,7 @@ beforeEach(() => {
     activePath: "/p/a.md",
     liveText: "# A\n",
     rightOpen: true,
-    rightTab: "context",
+    rightSections: { outline: false, changes: false, context: true },
   });
 });
 
@@ -62,7 +63,7 @@ function backlinkNames() {
   return [...container.querySelectorAll("[data-context-backlink]")].map((e) => e.textContent);
 }
 
-describe("Context tab backlinks", () => {
+describe("Context section backlinks", () => {
   it("lists who links here once indexed, and switches notes without reading", async () => {
     act(() => root.render(<RightPanel />));
     await flush();
@@ -75,15 +76,18 @@ describe("Context tab backlinks", () => {
     expect(files.reads.length).toBe(reads);
   });
 
-  it("reads nothing while the panel is hidden or another tab is shown", async () => {
+  it("reads nothing while the panel is hidden or Context is collapsed", async () => {
     useStore.setState({ rightOpen: false });
     act(() => root.render(<RightPanel />));
     await flush();
     expect(files.reads).toEqual([]);
-    useStore.setState({ rightOpen: true, rightTab: "outline" });
+    useStore.setState({
+      rightOpen: true,
+      rightSections: { outline: true, changes: true, context: false },
+    });
     await flush();
     expect(files.reads).toEqual([]);
-    act(() => useStore.setState({ rightTab: "context" }));
+    act(() => useStore.getState().toggleSection("context"));
     await flush();
     expect(files.reads.sort()).toEqual(paths);
   });
@@ -97,5 +101,66 @@ describe("Context tab backlinks", () => {
     await flush();
     expect(files.reads).toEqual(["/p/c.md"]);
     expect(backlinkNames()).toEqual(["b.md", "c.md"]);
+  });
+});
+
+describe("Context section, collapsed", () => {
+  it("reads no notes, stops an index run when collapsed and resumes it when expanded", async () => {
+    useStore.setState({ rightSections: { outline: true, changes: true, context: false } });
+    act(() => root.render(<RightPanel />));
+    await flush();
+    act(() => useStore.setState({ fileRevs: { "/p/c.md": 1 } }));
+    await flush();
+    expect(files.reads).toEqual([]);
+    // Expand, then collapse before the run can finish.
+    const header = container.querySelector<HTMLButtonElement>("[data-section='context']")!;
+    act(() => header.click());
+    act(() => header.click());
+    await flush();
+    expect(backlinkNames()).toEqual([]);
+    act(() => header.click());
+    await flush();
+    expect(new Set(files.reads)).toEqual(new Set(paths));
+    expect(backlinkNames()).toEqual(["b.md"]);
+  });
+});
+
+describe("remembered sections", () => {
+  const store = (values: Record<string, string>) =>
+    ({ getItem: (key: string) => values[key] ?? null }) as Storage;
+  const first = { outline: true, changes: true, context: false };
+
+  it("starts with Outline and Changes open", () => {
+    expect(readRightSections(store({}))).toEqual(first);
+    expect(readRightSections(store({ "monocle:rightTab": "changes" }))).toEqual(first);
+    expect(readRightSections(null)).toEqual(first);
+  });
+
+  it("opens Context too for someone who was on the Context tab", () => {
+    expect(readRightSections(store({ "monocle:rightTab": "context" }))).toEqual({
+      ...first,
+      context: true,
+    });
+  });
+
+  it("prefers the saved sections over the old tab", () => {
+    const saved = { outline: false, changes: false, context: false };
+    const values = {
+      "monocle:rightTab": "context",
+      "monocle:rightSections": JSON.stringify(saved),
+    };
+    expect(readRightSections(store(values))).toEqual(saved);
+  });
+
+  it("falls back to the default on anything unreadable", () => {
+    for (const bad of ["nonsense", "null", "[]", '{"outline":1}']) {
+      expect(readRightSections(store({ "monocle:rightSections": bad }))).toEqual(first);
+    }
+    const blocked = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+    } as unknown as Storage;
+    expect(readRightSections(blocked)).toEqual(first);
   });
 });

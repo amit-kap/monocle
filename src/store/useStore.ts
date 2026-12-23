@@ -2,11 +2,10 @@ import { create } from "zustand";
 import { homeDir } from "@tauri-apps/api/path";
 import * as pathApi from "@tauri-apps/api/path";
 import {
-  RIGHT_TABS,
   type ChangeNotice,
   type GitNote,
   type NoteFile,
-  type RightTab,
+  type RightSection,
   type SaveStatus,
   type TreeNode,
   type ViewMode,
@@ -22,7 +21,8 @@ import {
   RIGHT_OPEN_KEY,
   RIGHT_PANEL,
   SIDEBAR,
-  RIGHT_TAB_KEY,
+  RIGHT_SECTIONS_KEY,
+  readRightSections,
   clampWidth,
   readOpen,
   readWidth,
@@ -241,7 +241,7 @@ type State = {
   notes: NoteFile[];
   /**
    * Bumped per path whenever that note's text changes (our save, an outside
-   * edit, a revert): the Context tab re-reads only those notes.
+   * edit, a revert): the Context section re-reads only those notes.
    */
   fileRevs: Record<string, number>;
   expanded: Set<string>;
@@ -274,7 +274,10 @@ type State = {
   rightOpen: boolean;
   /** The fixed path bar under the tabs; while hidden the path line sits above the title. */
   pathBarOpen: boolean;
-  rightTab: RightTab;
+  /** Which sections of the right panel are expanded. */
+  rightSections: Record<RightSection, boolean>;
+  /** Bumped when something asks to see a section, so the panel scrolls to it. */
+  sectionRequest: { id: RightSection; n: number };
   view: ViewMode;
   settingsOpen: boolean;
   /** The row being renamed in the tree, if any. */
@@ -318,7 +321,9 @@ type State = {
   toggleLeft: () => void;
   toggleRight: () => void;
   togglePathBar: () => void;
-  setRightTab: (tab: RightTab) => void;
+  toggleSection: (id: RightSection) => void;
+  /** Open the panel, expand the section and scroll to it; others stay as they are. */
+  revealSection: (id: RightSection) => void;
   setView: (view: ViewMode) => void;
   openSettings: () => void;
   closeSettings: () => void;
@@ -408,15 +413,6 @@ type State = {
   pullNote: () => Promise<void>;
 };
 
-function readRightTab(store: Storage | null): RightTab {
-  try {
-    const saved = store?.getItem(RIGHT_TAB_KEY);
-    return RIGHT_TABS.includes(saved as RightTab) ? (saved as RightTab) : "outline";
-  } catch {
-    return "outline";
-  }
-}
-
 function readView(store: Storage | null): ViewMode {
   try {
     const saved = store?.getItem(VIEW_KEY);
@@ -464,7 +460,7 @@ function storeExpanded(expanded: Set<string>): void {
   storeList(EXPANDED_KEY, expanded);
 }
 
-/** Mark these paths as changed for the Context tab's per-file cache. */
+/** Mark these paths as changed for the Context section's per-file cache. */
 /**
  * The contents of every Place, in the order of `places`, each folder read once.
  * The Places no other Place holds are read first, together; one inside another
@@ -938,7 +934,8 @@ export const useStore = create<State>((set, get) => ({
   leftOpen: readOpen(LEFT_OPEN_KEY, browserStorage()),
   rightOpen: readOpen(RIGHT_OPEN_KEY, browserStorage()),
   pathBarOpen: readOpen(PATH_BAR_KEY, browserStorage()),
-  rightTab: readRightTab(browserStorage()),
+  rightSections: readRightSections(browserStorage()),
+  sectionRequest: { id: "outline", n: 0 },
   view: readView(browserStorage()),
   settingsOpen: false,
   renamingPath: null,
@@ -1026,9 +1023,16 @@ export const useStore = create<State>((set, get) => ({
     set({ rightOpen: open });
   },
 
-  setRightTab: (tab) => {
-    writeStored(RIGHT_TAB_KEY, tab);
-    set({ rightTab: tab });
+  toggleSection: (id) => {
+    const sections = { ...get().rightSections, [id]: !get().rightSections[id] };
+    writeStored(RIGHT_SECTIONS_KEY, JSON.stringify(sections));
+    set({ rightSections: sections });
+  },
+
+  revealSection: (id) => {
+    if (!get().rightSections[id]) get().toggleSection(id);
+    if (!get().rightOpen) get().toggleRight();
+    set({ sectionRequest: { id, n: get().sectionRequest.n + 1 } });
   },
 
   setView: (view) => {

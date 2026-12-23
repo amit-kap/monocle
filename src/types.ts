@@ -66,7 +66,8 @@ export type NoteFile = {
   path: string;
 };
 
-export const RIGHT_TABS = ["outline", "changes", "context"] as const;
-export type RightTab = (typeof RIGHT_TABS)[number];
+/** The right panel's sections, in the order they are stacked. */
+export const RIGHT_SECTIONS = ["outline", "changes", "context"] as const;
+export type RightSection = (typeof RIGHT_SECTIONS)[number];
 
 export type SaveStatus = "idle" | "dirty" | "saving" | "saved" | "error";

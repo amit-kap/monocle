@@ -1,3 +1,5 @@
+import { RIGHT_SECTIONS, type RightSection } from "../types";
+
 // Widths for the two resizable panes. Both are dragged by the user and
 // persisted, so the bounds and defaults live together.
 
@@ -20,8 +22,32 @@ export const MIN_EDITOR_WIDTH = 300;
 
 export const LEFT_OPEN_KEY = "monocle:leftOpen";
 export const RIGHT_OPEN_KEY = "monocle:rightOpen";
-export const RIGHT_TAB_KEY = "monocle:rightTab";
 export const PATH_BAR_KEY = "monocle:pathBarOpen";
+export const RIGHT_SECTIONS_KEY = "monocle:rightSections";
+/** The tab remembered before the panel had sections; read once to migrate. */
+const RIGHT_TAB_KEY = "monocle:rightTab";
+
+/**
+ * Which sections of the right panel are open. With nothing saved yet, Outline
+ * and Changes are, and Context too for someone who was on the Context tab.
+ * Anything unreadable means the default.
+ */
+export function readRightSections(store: Storage | null): Record<RightSection, boolean> {
+  const fallback = { outline: true, changes: true, context: false };
+  try {
+    const saved = store?.getItem(RIGHT_SECTIONS_KEY);
+    if (saved == null) {
+      return { ...fallback, context: store?.getItem(RIGHT_TAB_KEY) === "context" };
+    }
+    const value = JSON.parse(saved);
+    if (RIGHT_SECTIONS.every((id) => typeof value?.[id] === "boolean")) {
+      return { outline: value.outline, changes: value.changes, context: value.context };
+    }
+  } catch {
+    // Blocked storage or a garbled value.
+  }
+  return fallback;
+}
 
 // A pane is open unless the user closed it, so anything unreadable means open.
 export function readOpen(key: string, store: Storage | null): boolean {

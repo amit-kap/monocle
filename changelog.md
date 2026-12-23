@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T101** `ux` Right panel sections instead of tabs: Outline, Changes and Context are now stacked in one panel; each opens and closes on its own, is remembered, and does no work while closed.
 - **T105** `feat` Path bar the user can hide: a fixed bar under the tabs shows the folders and the note's name, and hides or comes back from its close button or View ▸ Show Path Bar; the tabs also have more padding.
 - **T102** `ux` Brass for selected row and favorite star: the selected note or folder's name in the sidebar and the star on a favorite are now brass in both themes, readable at 4.5:1 or more.
 - **T104** `ux` Show the folder on same-name tabs: a tab whose note name exists more than once in the Places shows its folder in small text above the name, with enough of the path to tell the notes apart.

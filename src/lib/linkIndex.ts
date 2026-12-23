@@ -1,6 +1,6 @@
 import { scanLinkedFiles } from "./context";
 
-// Who links to whom, for the Context tab. Per note it keeps only the revision
+// Who links to whom, for the Context section. Per note it keeps only the revision
 // read and the resolved links, never the text, so 26,000 notes stay small.
 // Built in small steps: reads run a few at a time and the work yields to the
 // event loop after a time budget, so no step blocks the UI.

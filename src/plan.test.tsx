@@ -212,7 +212,7 @@ async function boot(setup: Partial<ReturnType<typeof useStore.getState>> = {}) {
     leftOpen: true,
     rightOpen: true,
     pathBarOpen: true,
-    rightTab: "outline",
+    rightSections: { outline: true, changes: true, context: false },
     view: "rich",
     settingsOpen: false,
     renamingPath: null,
@@ -228,6 +228,13 @@ async function boot(setup: Partial<ReturnType<typeof useStore.getState>> = {}) {
     root.render(<App />);
   });
   await tick(20);
+}
+
+/** Expands a right panel section, leaving it alone when it is already open. */
+function openSection(id: "outline" | "changes" | "context") {
+  const header = q(`[data-section='${id}']`)!;
+  if (header.getAttribute("aria-expanded") !== "true") click(header);
+  expect(header.getAttribute("aria-expanded")).toBe("true");
 }
 
 async function openClaude() {
@@ -271,7 +278,7 @@ describe("G0 decisions are honoured", () => {
   it("Settings focuses in, traps Tab, turns shortcuts off and restores focus on Esc", async () => {
     await boot();
     await openClaude();
-    const opener = q<HTMLButtonElement>("[data-tab='outline']")!;
+    const opener = q<HTMLButtonElement>("[data-section='outline']")!;
     const tabsBefore = useStore.getState().tabs.length;
     act(() => {
       opener.focus();
@@ -322,7 +329,7 @@ describe("G0 decisions are honoured", () => {
   it("Escape closes only the top stacked dialog", async () => {
     await boot();
     await openClaude();
-    const opener = q<HTMLButtonElement>("[data-tab='outline']")!;
+    const opener = q<HTMLButtonElement>("[data-section='outline']")!;
     act(() => {
       opener.focus();
       useStore.getState().openSettings();
@@ -470,32 +477,101 @@ describe("G1 shell", () => {
       expect(document.activeElement).toBe(button);
     }
 
-    const rightTabs = qa<HTMLElement>('[role="tablist"] [data-tab]');
-    expect(rightTabs.map((button) => button.getAttribute("aria-controls"))).toEqual([
-      "right-tabpanel",
-      "right-tabpanel",
-      "right-tabpanel",
+    const headers = qa<HTMLButtonElement>('aside[aria-label="Inspector"] h2 > button');
+    expect(headers.map((button) => button.getAttribute("aria-controls"))).toEqual([
+      "right-section-outline",
+      "right-section-changes",
+      "right-section-context",
     ]);
-    expect(q('[data-tab="outline"]')!.tabIndex).toBe(0);
-    expect(q('[data-tab="changes"]')!.tabIndex).toBe(-1);
-    act(() => {
-      q('[data-tab="outline"]')!.focus();
-      q('[data-tab="outline"]')!.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
-      );
-    });
-    await tick();
-    expect(useStore.getState().rightTab).toBe("changes");
-    expect(q('[data-tab="changes"]')!.tabIndex).toBe(0);
-    expect(document.activeElement).toBe(q('[data-tab="changes"]'));
-    expect(document.getElementById("right-tabpanel")).not.toBeNull();
+    for (const button of headers) {
+      const region = document.getElementById(button.getAttribute("aria-controls")!)!;
+      expect(region.getAttribute("role")).toBe("region");
+      expect(region.getAttribute("aria-labelledby")).toBe(button.id);
+      // Every header is in the tab order; there is no roving tabindex.
+      expect(button.tabIndex).toBe(0);
+    }
+    expect(headers.map((button) => button.getAttribute("aria-expanded"))).toEqual([
+      "true",
+      "true",
+      "false",
+    ]);
   });
 
-  it("the right panel has Outline, Changes and Context tabs", async () => {
+  it("the right panel stacks Outline, Changes and Context sections, with no tabs", async () => {
     await boot();
-    expect(
-      qa("aside[aria-label='Inspector'] [role='tab']").map((t) => t.textContent),
-    ).toEqual(["Outline", "Changes", "Context"]);
+    expect(qa("aside[aria-label='Inspector'] h2 > button").map((t) => t.textContent)).toEqual([
+      "Outline",
+      "Changes",
+      "Context",
+    ]);
+    expect(qa("aside[aria-label='Inspector'] :is([role='tab'], [role='tablist'])")).toEqual([]);
+  });
+
+  it("each section opens and closes on its own, and all may be open or closed", async () => {
+    await boot();
+    await openClaude();
+    const expanded = () =>
+      qa("[data-section]").map((b) => b.getAttribute("aria-expanded") === "true");
+    click(q("[data-section='context']"));
+    expect(expanded()).toEqual([true, true, true]);
+    click(q("[data-section='changes']"));
+    expect(expanded()).toEqual([true, false, true]);
+    expect(document.getElementById("right-section-changes")!.hidden).toBe(true);
+    expect(document.getElementById("right-section-changes")!.childElementCount).toBe(0);
+    click(q("[data-section='outline']"));
+    click(q("[data-section='context']"));
+    expect(expanded()).toEqual([false, false, false]);
+    expect(JSON.parse(localStorage.getItem("monocle:rightSections")!)).toEqual({
+      outline: false,
+      changes: false,
+      context: false,
+    });
+  });
+
+  it("section headers are native buttons that Enter and Space are left to press", async () => {
+    await boot();
+    await openClaude();
+    const header = q<HTMLButtonElement>("[data-section='context']")!;
+    expect(header.tagName).toBe("BUTTON");
+    expect(header.type).toBe("button");
+    act(() => header.focus());
+    expect(document.activeElement).toBe(header);
+    for (const [key, open] of [["Enter", "true"], [" ", "false"]]) {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      act(() => {
+        header.dispatchEvent(event);
+      });
+      // jsdom does not press a button for a key; a browser does unless the
+      // keydown was cancelled, so check that and then press it.
+      expect(event.defaultPrevented).toBe(false);
+      click(header);
+      expect(header.getAttribute("aria-expanded")).toBe(open);
+      expect(document.activeElement).toBe(header);
+    }
+  });
+
+  it("revealing a section opens the panel and scrolls to it without closing others", async () => {
+    await boot({
+      rightOpen: false,
+      rightSections: { outline: true, changes: false, context: true },
+    });
+    const box = q("[data-right-section='changes']")!.parentElement!;
+    const rect = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        const top = this.getAttribute("data-right-section") === "changes" ? 340 : 40;
+        return { top } as DOMRect;
+      });
+    act(() => useStore.getState().revealSection("changes"));
+    await tick();
+    rect.mockRestore();
+    expect(useStore.getState().rightOpen).toBe(true);
+    expect(useStore.getState().rightSections).toEqual({
+      outline: true,
+      changes: true,
+      context: true,
+    });
+    expect(box.scrollTop).toBe(300);
   });
 });
 
@@ -1466,7 +1542,7 @@ describe("G5 tokens and the right panel", () => {
     await act(async () => {
       await useStore.getState().handleFsChange([`${ROOT}/CLAUDE.md`]);
     });
-    click(q("[data-tab='changes']"));
+    openSection("changes");
     await tick(30);
     expect(q("[data-keep-hunk]")!.getAttribute("aria-label")).toMatch(/Keep.*line \d+/);
     expect(q("[data-revert-hunk]")!.getAttribute("aria-label")).toMatch(/Revert.*line \d+/);
@@ -1527,21 +1603,19 @@ describe("G5 tokens and the right panel", () => {
       await useStore.getState().handleFsChange([`${ROOT}/CLAUDE.md`]);
     });
     await tick(30);
-    act(() => {
-      useStore.getState().setRightTab("outline");
-    });
+    openSection("outline");
     await tick();
     expect(qa("[data-outline-item]").length).toBeGreaterThan(0);
-    click(q("[data-tab='context']"));
+    openSection("context");
     await tick();
     expect(q("[data-context-linked]") ?? q("[data-context-total]")).not.toBeNull();
     TEXTS[`${ROOT}/CLAUDE.md`] = original;
   });
 
-  it("switching notes clears the Context tab's old links and backlinks", async () => {
+  it("switching notes clears the Context section's old links and backlinks", async () => {
     await boot();
     await openClaude();
-    click(q("[data-tab='context']"));
+    openSection("context");
     await tick(80);
     expect(qa("[data-context-linked]").map((e) => e.textContent)).toEqual([
       expect.stringContaining("architecture.md"),
@@ -1560,7 +1634,7 @@ describe("G5 tokens and the right panel", () => {
   it("Context backlinks include notes past the 400th", async () => {
     await boot();
     await openClaude();
-    click(q("[data-tab='context']"));
+    openSection("context");
     await tick(60);
     const many = Array.from({ length: 405 }, (_, i) => ({
       name: `n${i}.md`,
@@ -1580,7 +1654,7 @@ describe("G5 tokens and the right panel", () => {
     const fs = await import("./lib/fs");
     await boot();
     await openClaude();
-    click(q("[data-tab='context']"));
+    openSection("context");
     await tick(80);
     const reads = vi.mocked(fs.readNote);
     reads.mockClear();
@@ -1591,10 +1665,10 @@ describe("G5 tokens and the right panel", () => {
     expect(reads).not.toHaveBeenCalled();
   });
 
-  it("the Context tab shows this file, linked files, the total, backlinks and the path", async () => {
+  it("the Context section shows this file, linked files, the total, backlinks and the path", async () => {
     await boot();
     await openClaude();
-    click(q("[data-tab='context']"));
+    openSection("context");
     await tick(80);
     expect(q("[data-context-own]")).not.toBeNull();
     expect(qa("[data-context-linked]").map((e) => e.textContent)).toEqual([
@@ -1617,7 +1691,7 @@ describe("G6 changes", () => {
 
   const edited = CLAUDE.replace("Run tests.", "Run all tests.\nThen lint.");
 
-  it("an outside edit shows a tree dot, a status notice and a Changes tab diff", async () => {
+  it("an outside edit shows a tree dot, a status notice and a Changes section diff", async () => {
     await boot();
     await openClaude();
     TEXTS[`${ROOT}/CLAUDE.md`] = edited;
@@ -1627,9 +1701,11 @@ describe("G6 changes", () => {
     await tick(30);
     expect(row(`${ROOT}/CLAUDE.md`)!.querySelector("[data-changed-dot]")).not.toBeNull();
     expect(q("[data-change-notice]")!.textContent).toMatch(/Changed on disk .* · 2 lines added, 1 line removed/);
+    click(q("[data-section='changes']"));
+    expect(q("[data-diff-line]")).toBeNull();
     click(q("[data-review-diff]"));
     await tick();
-    expect(useStore.getState().rightTab).toBe("changes");
+    expect(useStore.getState().rightSections).toMatchObject({ outline: true, changes: true });
     expect(qa("[data-diff-line='add']").map((l) => l.textContent)).toEqual(["+ Run all tests.", "+ Then lint."]);
     expect(qa("[data-diff-line='del']").map((l) => l.textContent)).toEqual(["− Run tests."]);
     TEXTS[`${ROOT}/CLAUDE.md`] = CLAUDE;
@@ -1672,7 +1748,7 @@ describe("G6 changes", () => {
     TEXTS[`${ROOT}/CLAUDE.md`] = CLAUDE;
   });
 
-  it("the Changes tab counts the changes and keeps or reverts one at a time", async () => {
+  it("the Changes section counts the changes and keeps or reverts one at a time", async () => {
     await boot();
     await openClaude();
     const two = edited.replace("# ", "# New: ");
@@ -1680,11 +1756,11 @@ describe("G6 changes", () => {
     await act(async () => {
       await useStore.getState().handleFsChange([`${ROOT}/CLAUDE.md`]);
     });
-    click(q("[data-tab='changes']"));
+    openSection("changes");
     await tick();
     const hunks = qa("[data-hunk]").length;
     expect(hunks).toBeGreaterThan(1);
-    expect(q("[data-tab='changes']")!.textContent).toBe(`Changes (${hunks})`);
+    expect(q("[data-section='changes']")!.textContent).toBe(`Changes (${hunks})`);
     click(q("[data-hunk-toggle]"));
     await tick();
     expect(q("[data-hunk-toggle]")!.getAttribute("aria-expanded")).toBe("false");
@@ -1706,7 +1782,7 @@ describe("G6 changes", () => {
     await act(async () => {
       await useStore.getState().handleFsChange([`${ROOT}/CLAUDE.md`]);
     });
-    click(q("[data-tab='changes']"));
+    openSection("changes");
     await tick();
     click(q("[data-keep-change]"));
     await tick();
@@ -1722,7 +1798,7 @@ describe("G6 changes", () => {
     await act(async () => {
       await useStore.getState().handleFsChange([`${ROOT}/CLAUDE.md`]);
     });
-    click(q("[data-tab='changes']"));
+    openSection("changes");
     await tick();
     click(q("[data-revert-change]"));
     await tick();
@@ -2278,7 +2354,7 @@ describe("T8 git changes", () => {
   it("shows what changed since the last commit and commits the note alone, then pushes", async () => {
     await boot();
     await openClaude();
-    click(q("[data-tab='changes']"));
+    openSection("changes");
     await tick(30);
     expect(q("[data-git-summary]")!.textContent).toBe("No changes since the last commit.");
     expect(q("[data-changes-footer]")).toBeNull();
@@ -2298,7 +2374,7 @@ describe("T8 git changes", () => {
     expect(q("[data-change-notice]")).toBeNull();
     expect(q("[data-git-changes]")!.textContent).toContain("main");
     expect(qa("[data-diff-line='add']").map((l) => l.textContent)).toEqual(["+ Run all tests."]);
-    expect(q("[data-tab='changes']")!.textContent).toBe("Changes (1)");
+    expect(q("[data-section='changes']")!.textContent).toBe("Changes (1)");
     expect(q<HTMLButtonElement>("[data-commit]")!.disabled).toBe(true);
 
     const input = q<HTMLInputElement>("[data-commit-message]")!;
@@ -2320,11 +2396,13 @@ describe("T8 git changes", () => {
     expect(q("[data-push]")).toBeNull();
   });
 
-  it("shows the branch in the status bar whichever tab is open", async () => {
+  it("shows the branch in the status bar whichever section is open", async () => {
     await boot();
     await openClaude();
-    click(q("[data-tab='outline']"));
+    click(q("[data-section='changes']"));
+    openSection("outline");
     await tick(30);
+    expect(q("[data-git-changes]")).toBeNull();
     expect(q("footer [data-git-branch]")!.textContent).toBe("main");
   });
 
@@ -2333,7 +2411,7 @@ describe("T8 git changes", () => {
     pushFails = "fatal: could not read Username for 'https://github.com': terminal prompts disabled";
     await boot();
     await openClaude();
-    click(q("[data-tab='changes']"));
+    openSection("changes");
     await tick(30);
     click(q("[data-push]"));
     await tick(30);
@@ -2356,7 +2434,7 @@ describe("T8 git changes", () => {
     behind = 2;
     await boot();
     await openClaude();
-    click(q("[data-tab='changes']"));
+    openSection("changes");
     await tick(30);
     expect(q("[data-pull]")!.textContent).toBe("Pull (2)");
     click(q("[data-pull]"));
@@ -2399,7 +2477,7 @@ describe("T8 git changes", () => {
   it("a half-typed commit message does not carry over to another note", async () => {
     await boot();
     await openClaude();
-    click(q("[data-tab='changes']"));
+    openSection("changes");
     await tick(30);
     TEXTS[path] = CLAUDE.replace("Run tests.", "Run all tests.");
     await act(async () => {
@@ -2434,7 +2512,7 @@ describe("T8 git changes", () => {
   it("clears on its own when a commit is made elsewhere", async () => {
     await boot();
     await openClaude();
-    click(q("[data-tab='changes']"));
+    openSection("changes");
     TEXTS[path] = CLAUDE.replace("Run tests.", "Run all tests.");
     await act(async () => {
       await useStore.getState().handleFsChange([path]);
@@ -2447,13 +2525,13 @@ describe("T8 git changes", () => {
     });
     await tick(30);
     expect(qa("[data-hunk]").length).toBe(0);
-    expect(q("[data-tab='changes']")!.textContent).toBe("Changes");
+    expect(q("[data-section='changes']")!.textContent).toBe("Changes");
   });
 
   it("discards one change back to the last commit", async () => {
     await boot();
     await openClaude();
-    click(q("[data-tab='changes']"));
+    openSection("changes");
     TEXTS[path] = CLAUDE.replace("Run tests.", "Run all tests.");
     await act(async () => {
       await useStore.getState().handleFsChange([path]);

@@ -6,7 +6,7 @@ import { buildBigFolder } from "../bigFolder.fixture";
 import { LinkIndex } from "../lib/linkIndex";
 import { RightPanel } from "./RightPanel";
 
-// T96: the Context tab on 26,000 notes. These count WORK (notes read, notes
+// T96: the Context section on 26,000 notes. These count WORK (notes read, notes
 // parsed), not time, so a change that re-reads or re-parses unchanged notes
 // fails here however fast the machine is (the old T45 did that on every save).
 
@@ -95,7 +95,7 @@ beforeEach(async () => {
     changes: {},
     tabs: [],
     rightOpen: true,
-    rightTab: "context",
+    rightSections: { outline: false, changes: false, context: true },
   });
   await useStore.getState().openNote(A);
 });
@@ -105,7 +105,7 @@ afterEach(() => {
   container.remove();
 });
 
-describe(`Context tab at ${COUNT} notes`, () => {
+describe(`Context section at ${COUNT} notes`, () => {
   it("builds the generated set as expected", () => {
     expect(COUNT).toBe(26_000);
     expect(new Set(big.notes.map((n) => n.path)).size).toBe(COUNT);
