@@ -1,6 +1,15 @@
-import { useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { useStore, type Tab } from "../store/useStore";
 import { folderHint, nameIndex } from "../lib/folderHint";
+import { fitTabPath } from "../lib/tabPath";
+import { crumbTrail, placeOf } from "../lib/treeView";
 import { PlusIcon, XIcon } from "./icons";
 
 function baseName(path: string): string {
@@ -21,6 +30,52 @@ export function tabLabel(
 }
 
 /**
+ * The folders above a tab's item, in small text over its name. The direct
+ * parent always shows; whole folders before it are cut to "…/" as room runs
+ * out. Cut ones stay laid out, invisible, so their widths can be read again.
+ */
+function TabPath({ folders }: { folders: string[] }) {
+  const line = useRef<HTMLSpanElement>(null);
+  const [fit, setFit] = useState({ count: folders.length, cut: false });
+
+  useLayoutEffect(() => {
+    const element = line.current;
+    if (!element) return;
+    const measure = () => {
+      const [mark, ...parts] = Array.from(element.children, (child) => (child as HTMLElement).offsetWidth);
+      const next = fitTabPath(parts, mark, element.clientWidth);
+      setFit((now) => (now.count === next.count && now.cut === next.cut ? now : next));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [folders]);
+
+  const last = folders.length - 1;
+  return (
+    <span
+      ref={line}
+      data-tab-folder
+      className="relative block truncate text-[11px] font-normal leading-3 text-[var(--text-muted)]"
+    >
+      <span data-cut={!fit.cut || undefined} className={fit.cut ? "" : "invisible absolute"}>
+        …/
+      </span>
+      {folders.map((name, index) => {
+        const cut = index < folders.length - fit.count;
+        return (
+          <span key={index} data-cut={cut || undefined} className={cut ? "invisible absolute" : ""}>
+            {index < last ? `${name}/` : name}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+/**
  * The open tabs and the button for a new one. A tab is a view: a click in the
  * tree changes what the selected tab shows. Empty space in the strip still
  * drags the window, so only the tabs themselves are positioned above the
@@ -34,7 +89,23 @@ export function TabStrip() {
   const newTab = useStore((s) => s.newTab);
   const titleDraft = useStore((s) => s.titleDraft);
   const notes = useStore((s) => s.notes);
-  // Worked out when the tabs or notes change, not as a title is typed.
+  const places = useStore((s) => s.places);
+  // The path shows in one place: the bar, or the tabs while the bar is hidden.
+  const pathBarOpen = useStore((s) => s.pathBarOpen);
+  const paths = useMemo(
+    () =>
+      new Map(
+        tabs.map((tab) => {
+          const path = tab.path ?? tab.folder;
+          if (pathBarOpen || !path) return [tab.id, []];
+          const { parts } = crumbTrail(placeOf(places, path), path);
+          return [tab.id, parts.slice(0, -1).map((part) => part.name)];
+        }),
+      ),
+    [tabs, places, pathBarOpen],
+  );
+  // Notes that share a name: with the bar shown their tabs look alike, so the
+  // folder is still in the accessible name. Worked out when the tabs or notes change, not as a title is typed.
   const hints = useMemo(() => {
     const index = nameIndex(notes);
     const open = tabs.flatMap((tab) => (tab.path ? [tab.path] : []));
@@ -74,18 +145,19 @@ export function TabStrip() {
   }
 
   return (
-    <div data-tab-strip className="flex min-w-0 flex-1 items-center gap-1">
+    <div data-tab-strip className="flex min-w-0 flex-1 items-center gap-1.5">
       <div
         ref={list}
         role="tablist"
         aria-label="Tabs"
         onKeyDown={onTabsKeyDown}
-        className="tab-scroll flex min-w-24 items-center gap-1 overflow-x-auto"
+        className="tab-scroll flex min-w-24 items-center gap-1.5 overflow-x-auto"
       >
         {tabs.map((tab) => {
           const active = tab.id === activeTab;
           const label = tabLabel(tab, titleDraft);
-          const hint = hints.get(tab.id);
+          const folders = paths.get(tab.id) ?? [];
+          const hint = folders.length > 0 ? folders.join("/") : hints.get(tab.id);
           const name = hint ? `${label} in ${hint}` : label;
           return (
             <div
@@ -113,17 +185,11 @@ export function TabStrip() {
                 onAuxClick={(event) => {
                   if (event.button === 1 && closable) void closeTab(tab.id);
                 }}
-                className={`h-full min-w-0 flex-1 text-left ${hint ? "flex flex-col py-1" : "truncate"} ${closable ? "pl-4 pr-1" : "px-4"}`}
+                className={`h-full min-w-0 flex-1 text-left ${folders.length > 0 ? "flex flex-col py-1" : "truncate"} ${closable ? "pl-4 pr-1" : "px-4"}`}
               >
-                {hint ? (
+                {folders.length > 0 ? (
                   <>
-                    {/* The first folder is the one that differs, so the end is cut. */}
-                    <span
-                      data-tab-folder
-                      className="block truncate text-[11px] font-normal leading-3 text-[var(--text-muted)]"
-                    >
-                      {hint}
-                    </span>
+                    <TabPath folders={folders} />
                     <span className="block truncate leading-4">{label}</span>
                   </>
                 ) : (

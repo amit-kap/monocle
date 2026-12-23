@@ -8,7 +8,7 @@
 
 /// Height of the window's top row in points. Mirrors `TOP_ROW_HEIGHT` in
 /// src/lib/layout.ts.
-pub const TOP_ROW_HEIGHT: f64 = 40.0;
+pub const TOP_ROW_HEIGHT: f64 = 48.0;
 /// Distance from the window's left edge to the close button.
 pub const LIGHTS_LEFT: f64 = 20.0;
 /// Distance between the left edges of neighbouring buttons.

@@ -30,7 +30,7 @@ import { altFromName, imageExtension, isImageFile } from "../lib/imagePaste";
 import { setImagePicker } from "../editor/slashItems";
 import { BlockHandles } from "./BlockHandles";
 import { CodeBlockLanguage } from "./CodeBlockLanguage";
-import { PathLine } from "./PathLine";
+import { AddFolderLine } from "./PathLine";
 import { revealHeading, setFoldPath } from "../editor/extensions/Folding";
 import { setWikiContext } from "../editor/extensions/WikiLink";
 import { followWikiLink } from "../lib/wikiOpen";
@@ -664,7 +664,7 @@ export function EditorPane() {
                 className="mx-auto w-full px-16 py-10"
                 style={{ maxWidth: split ? undefined : contentWidth }}
               >
-                {activePath && <PathLine path={activePath} />}
+                {activePath && <AddFolderLine path={activePath} />}
                 <textarea
                   ref={titleRef}
                   value={title}

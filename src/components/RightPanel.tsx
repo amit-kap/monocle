@@ -807,7 +807,7 @@ export function RightPanel() {
     >
       <div className="h-full overflow-hidden">
         <div className="flex h-full flex-col" style={{ width: open ? fitted.right : width }}>
-          <div className="relative flex h-10 shrink-0 items-center gap-0.5 border-b border-[var(--border)] px-3">
+          <div className="relative flex h-12 shrink-0 items-center gap-0.5 border-b border-[var(--border)] px-3">
             <div data-tauri-drag-region className="absolute inset-0" />
             <div className="relative ml-auto">
               <PaneToggle side="right" open onClick={toggleRight} />

@@ -925,13 +925,13 @@ describe("G2 root and tree", () => {
     expect(useStore.getState().tabs[0].path).toBe(`${ROOT}/CLAUDE.md`);
   });
 
-  it("the path line above the title runs from the root and its folders open their pages", async () => {
-    await boot({ pathBarOpen: false });
+  it("the breadcrumb runs from the root and its folders open their pages", async () => {
+    await boot();
     await act(async () => {
       await useStore.getState().openNote(`${ROOT}/docs/architecture.md`);
     });
-    const crumb = q("[data-breadcrumb]")!;
-    expect(crumb.textContent).toBe("Projects/docs/");
+    const crumb = q("[data-path-bar] nav")!;
+    expect(crumb.textContent).toBe("Projects/docs/architecture");
     click(Array.from(crumb.querySelectorAll("button")).find((b) => b.textContent === "docs")!);
     await tick();
     expect(useStore.getState().folderPage).toBe(`${ROOT}/docs`);
@@ -943,9 +943,9 @@ describe("G2 root and tree", () => {
     await act(async () => {
       await useStore.getState().openNote("/Users/me/.claude/skills/x/SKILL.md");
     });
-    const crumb = q("[data-breadcrumb]")!;
-    expect(crumb.textContent).toBe("skills/x/");
-    expect(crumb.querySelectorAll("button")).toHaveLength(1);
+    expect(tabPath()).toBe("skills/x");
+    expect(qa("[data-add-place-crumb]")).toHaveLength(1);
+    expect(q("[data-add-place-crumb]")!.textContent).toBe("Add folder to sidebar");
     click(q("[data-add-place-crumb]"));
     await tick();
     expect(useStore.getState().places).toEqual([ROOT, "/Users/me/.claude/skills/x"]);
@@ -973,8 +973,8 @@ describe("G2 root and tree", () => {
       useStore.getState().removePlace(ROOT);
     });
     expect(useStore.getState().activePath).toBe(`${ROOT}/CLAUDE.md`);
-    // Now outside every place, so the path line falls back to the last folders.
-    expect(q("[data-breadcrumb]")!.textContent).toBe("me/Projects/");
+    // Now outside every place, so the tab's path falls back to the last folders.
+    expect(tabPath()).toBe("me/Projects");
   });
 
   it("renaming a folder selects the whole name, even with dots in it", async () => {
@@ -2027,10 +2027,10 @@ describe("window chrome", () => {
     const slot = q("[data-traffic-lights]") as HTMLElement;
     expect(slot).not.toBeNull();
     expect(slot.style.width).toBe("72px");
-    expect(slot.style.height).toBe("40px");
+    expect(slot.style.height).toBe("48px");
   });
 
-  it("keeps the traffic lights centred on the 40px top row", async () => {
+  it("keeps the traffic lights centred on the 48px top row", async () => {
     const { TOP_ROW_HEIGHT } = await import("./lib/layout");
     const rust = Object.values(
       import.meta.glob("../src-tauri/src/traffic_lights.rs", {
@@ -2057,7 +2057,7 @@ describe("window chrome", () => {
           import.meta.glob("./components/*.tsx", { query: "?raw", import: "default", eager: true }),
         ) as string[]
       ).find((_text, i) => Object.keys(import.meta.glob("./components/*.tsx"))[i].endsWith(`/${name}.tsx`));
-      expect(src).toContain("relative flex h-10");
+      expect(src).toContain("relative flex h-12");
     }
   });
 });
@@ -2653,6 +2653,11 @@ describe("T102 brass on the selected row and the favorite star", () => {
   });
 });
 
+/** The path the first tab shows above its name. */
+function tabPath(): string {
+  return qa("[data-tab-folder] > :not([data-cut])").map((part) => part.textContent).join("");
+}
+
 describe("T105 path bar", () => {
   const bar = () => q("[data-path-bar]");
   const trail = () => bar()!.querySelector("nav")!.textContent;
@@ -2669,14 +2674,14 @@ describe("T105 path bar", () => {
   const ticks = () => emit.mock.calls.filter(([name]) => name === "path-bar-state").map(([, v]) => v);
   const ARCH = `${ROOT}/docs/architecture.md`;
 
-  it("sits under the tab bar in every view, naming the folders and the note, with no line above the title", async () => {
+  it("sits under the tab bar in every view, naming the folders and the note", async () => {
     await boot();
     await open(ARCH);
     for (const view of ["rich", "source", "split"] as const) {
       act(() => useStore.getState().setView(view));
       await tick();
       expect(trail()).toBe("Projects/docs/architecture");
-      expect(q("[data-breadcrumb]")).toBeNull();
+      expect(q("[data-tab-folder]")).toBeNull();
     }
     expect(bar()!.previousElementSibling!.querySelector("[data-tab-strip]")).not.toBeNull();
     expect(q("[data-view='rich']")).not.toBeNull();
@@ -2698,10 +2703,10 @@ describe("T105 path bar", () => {
     await tick();
     expect(useStore.getState().folderPage).toBe(`${ROOT}/docs`);
     expect(trail()).toBe("Projects/docs");
-    expect(q("[data-breadcrumb]")).toBeNull();
+    expect(q("[data-tab-folder]")).toBeNull();
     act(() => useStore.getState().togglePathBar());
     expect(bar()).toBeNull();
-    expect(q("[data-folder-page] [data-breadcrumb]")!.textContent).toBe("Projects/");
+    expect(tabPath()).toBe("Projects");
   });
 
   it("offers to add the folder of a file outside every Place", async () => {
@@ -2719,13 +2724,14 @@ describe("T105 path bar", () => {
     expect(bar()).toBeNull();
   });
 
-  it("hides from its own button, which brings the line back, and remembers it", async () => {
+  it("hides from its own button, which moves the path into the tab, and remembers it", async () => {
     await boot();
     await open(ARCH);
     click(q("[aria-label='Hide path bar']"));
     await tick();
     expect(bar()).toBeNull();
-    expect(q("[data-breadcrumb]")!.textContent).toBe("Projects/docs/");
+    expect(tabPath()).toBe("Projects/docs");
+    expect(q("[data-add-place-crumb]")).toBeNull();
     expect(localStorage.getItem("monocle:pathBarOpen")).toBe("0");
     expect(ticks().slice(-1)).toEqual([false]);
   });

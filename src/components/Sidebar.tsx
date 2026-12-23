@@ -611,9 +611,9 @@ export function Sidebar() {
     >
       <div className="h-full overflow-hidden">
         <div className="flex h-full flex-col" style={{ width: leftOpen ? fitted.sidebar : width }}>
-          {/* The window row, 40px like the note's toolbar beside it. The traffic
+          {/* The window row, 48px like the note's toolbar beside it. The traffic
           lights are drawn over its left end. */}
-          <div className="relative flex h-10 shrink-0 items-center justify-start gap-0.5 px-3">
+          <div className="relative flex h-12 shrink-0 items-center justify-start gap-0.5 px-3">
             <div data-tauri-drag-region className="absolute inset-0" />
             <div className="relative">
               <TrafficLightsSlot />

@@ -122,11 +122,11 @@ export function storeWidth(spec: WidthSpec, store: Storage | null, value: number
     // Storage can be blocked; the width still applies for this session.
   }
 }
-// The window's top row is 40px (`h-10`) in the sidebar, the note's top bar and
+// The window's top row is 48px (`h-12`) in the sidebar, the note's top bar and
 // the right panel. The macOS traffic lights are centred on that row by
 // src-tauri/src/traffic_lights.rs, which has its own TOP_ROW_HEIGHT; a test
 // fails if the two differ, so the lights follow the row and need no tuning.
-export const TOP_ROW_HEIGHT = 40;
+export const TOP_ROW_HEIGHT = 48;
 export const TRAFFIC_LIGHT_SLOT_WIDTH = 72;
 
 /**

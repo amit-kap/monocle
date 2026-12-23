@@ -144,7 +144,7 @@ export function TopBar() {
   return (
     <div
       data-tight-topbar={tight || undefined}
-      className={`relative flex h-10 shrink-0 items-center border-b border-[var(--border)] ${
+      className={`relative flex h-12 shrink-0 items-center border-b border-[var(--border)] ${
         tight ? "gap-1 pr-2" : "gap-2 pr-3"
       }`}
       // With the sidebar shut the traffic lights sit over this bar: a slot

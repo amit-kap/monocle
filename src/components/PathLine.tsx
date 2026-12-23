@@ -60,23 +60,28 @@ function Crumbs({ inside, folders, outsideDir }: ReturnType<typeof useTrail>) {
 }
 
 /**
- * Where the open note or folder page lives, as a quiet line above its title,
- * while the path bar is hidden. The item's own name is the title below, so it
- * is left out.
+ * Above the title of a note outside every Place while the path bar, which holds
+ * the same button, is hidden. The path itself is in the tab.
  */
-export function PathLine({ path }: { path: string }) {
+export function AddFolderLine({ path }: { path: string }) {
   const barOpen = useStore((s) => s.pathBarOpen);
-  const trail = useTrail(path);
-  if (barOpen || (trail.folders.length === 0 && !trail.outsideDir)) return null;
+  const addPlace = useStore((s) => s.addPlace);
+  const { outsideDir } = useTrail(path);
+  if (barOpen || !outsideDir) return null;
 
   return (
-    <nav
-      aria-label="Breadcrumb"
-      data-breadcrumb
-      className="mb-2 flex h-6 min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[12px] text-[var(--text-muted)]"
-    >
-      <Crumbs {...trail} />
-    </nav>
+    <div className="mb-2 flex h-6 items-center">
+      <button
+        type="button"
+        data-add-place-crumb
+        title={`Add ${outsideDir} to the sidebar`}
+        onClick={() => void addPlace(outsideDir)}
+        className="-ml-1 flex h-6 items-center gap-1.5 rounded px-1 text-[12px] text-[var(--text-muted)] outline-none hover:bg-[var(--bg-hover)] hover:text-[var(--text)] focus-visible:shadow-[0_0_0_2px_var(--accent)]"
+      >
+        <FolderPlusIcon className="size-3.5" />
+        Add folder to sidebar
+      </button>
+    </div>
   );
 }
 
