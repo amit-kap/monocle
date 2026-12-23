@@ -6,6 +6,21 @@
 
   Done when: the About box and Settings of a built app both show the full version from `package.json` with the build number, and the decision is updated.
 
+- **T121** `feat` **Full macOS menu for app features**
+
+  The menu bar holds only a few items, so most features can be found only in the window or by knowing the shortcut. Give every main action a menu item with its shortcut:
+
+  - **File:** New Note, New Folder, New Tab, Add Place…, Search, Open Recent, Save, Rename, Copy for Agent, Copy Path, Reveal in Finder, Move to Trash, Close Tab.
+  - **Edit:** what is there now, plus Paste as Plain Text (`⌘⇧V`), Duplicate, Move Up, Move Down, and Add or Edit Link.
+  - **Format (new):** Text, Heading 1 to 6, the lists, Quote, Code Block, Bold, Italic, Strikethrough, Inline Code, Clear Formatting, and Insert for a table, image, divider and footnote.
+  - **View:** Rich Text, Markdown Source, Side by Side, Sidebar, Right Panel, Path Bar, Fold, Fold All, Collapse All Folders, Theme, Full Screen.
+  - **Window:** what is there now, plus Next Tab and Previous Tab.
+  - **Help (new):** Keyboard Shortcuts, Monocle Website, Releases.
+
+  Items are greyed out when they cannot act, such as Format with no note open, and items that switch something carry a tick. The menu is built in Rust (`src-tauri/src/menu.rs`), so opening this item is Amit's yes to more menu code there under rule 8 of `AGENTS.md`; the actions themselves stay in the frontend.
+
+  Done when: in the built app every item above works by mouse and by its shortcut, no shortcut fires twice, items are greyed out and ticked correctly as notes, views and dialogs change, and `docs/prd.md` lists the menus.
+
 ---
 
 ## Open items
