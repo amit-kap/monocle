@@ -272,7 +272,7 @@ type State = {
   editorFocusRequest: number;
   leftOpen: boolean;
   rightOpen: boolean;
-  /** The fixed path bar under the tabs; while hidden the path line sits above the title. */
+  /** The fixed path bar under the tabs; while hidden the tabs show the path. */
   pathBarOpen: boolean;
   /** Which sections of the right panel are expanded. */
   rightSections: Record<RightSection, boolean>;

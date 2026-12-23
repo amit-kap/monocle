@@ -21,10 +21,10 @@ struct PathBarItem<R: Runtime>(CheckMenuItem<R>);
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let pkg = app.package_info();
     let config = app.config();
-    // "Monocle 1.1 (build N)": MAJOR.MINOR from package.json, N from build.rs.
+    // "Version 1.2.1 (build N)": from package.json and git, through build.rs.
     let version = option_env!("MONOCLE_VERSION")
-        .map(|v| v.split('.').take(2).collect::<Vec<_>>().join("."))
-        .unwrap_or_else(|| format!("{}.{}", pkg.version.major, pkg.version.minor));
+        .map(str::to_string)
+        .unwrap_or_else(|| pkg.version.to_string());
     let about = AboutMetadata {
         name: Some(pkg.name.clone()),
         version: Some(version),

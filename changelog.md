@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T120** `ux` Show the full version number: the About box and Settings show all three numbers, as in 1.2.1 (build 310).
 - **T122** `ux` Path in tabs or path bar: with the path bar shown tabs hold the name only, with it hidden every tab shows its path above the name, whole folders cut from the far end, and the top row is 48px so tabs have room around them.
 - **T119** `bug` Select All to code makes many blocks: a selection over several lines becomes one code block holding their Markdown, and one undo brings the lines back.
 - **T118** `bug` Turn into deletes HTML in list items: raw HTML or a table at the start of a list item now moves out whole; such an item no longer offers headings or a divider, which could not hold it.

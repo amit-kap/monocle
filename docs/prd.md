@@ -73,7 +73,7 @@ What the app does now (1.1.0).
 - Every modal focuses inside itself on open, traps Tab, restores focus when it closes, and Escape closes only the top-most dialog. App shortcuts are off while any modal is open. Changing the root folder is guarded too.
 
 **Settings and appearance**
-- Settings modal (Monocle › Settings…, `⌘,`) with three sections: Files (hidden-files toggle, start-folder note), Appearance (Theme, Page tint, Page width) and About. About reads "Monocle <version> (build N)": the version is `MAJOR.MINOR` from `package.json` (1.1.0 shows as 1.1), N is the git commit count at build time (never stored in a file; left out when git is unavailable). It also has GitHub and Releases links, which open in the system browser. The native About box shows the same version.
+- Settings modal (Monocle › Settings…, `⌘,`) with three sections: Files (hidden-files toggle, start-folder note), Appearance (Theme, Page tint, Page width) and About. About reads "Monocle <version> (build N)": the version is the full one from `package.json` (as in 1.2.1), as in the About box, N is the git commit count at build time (never stored in a file; left out when git is unavailable). It also has GitHub and Releases links, which open in the system browser. The native About box shows the same version.
 - Theme follows the system (light, dark, system). Page tint is app-wide (`monocle:pageTint`), five warm values with dark counterparts.
 
 **Delivery**
