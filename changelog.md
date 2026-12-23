@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 1.3 (2026-12-23)
 - **T121** `feat` Full macOS menu for app features: File, Edit, Format, View, Window and Help hold every main action with its shortcut, greyed out or ticked as notes and views change, and Settings has a Shortcuts page.
 - **T120** `ux` Show the full version number: the About box and Settings show all three numbers, as in 1.2.1 (build 310).
 - **T122** `ux` Path in tabs or path bar: with the path bar shown tabs hold the name only, with it hidden every tab shows its path above the name, whole folders cut from the far end, and the top row is 48px so tabs have room around them.
