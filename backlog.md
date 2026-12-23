@@ -18,11 +18,11 @@
 
   Done when: every editor action in `docs/prd.md` has been tried in the running app, list collapse and link pasting are compared with Notion's, typing and opening times on a long note are written down, and each problem has an Inbox item with steps to reproduce it.
 
-- **T104** `ux` **Keep the breadcrumb in view with tabs**
+- **T104** `ux` **Show the folder on same-name tabs**
 
-  The breadcrumb and title scroll away with the note, so further down nothing says where the note lives, and the view buttons share the tab row, so tabs get cut off early. Amit picks one of four: (A) a fixed path bar under the tabs that also takes the view and copy buttons, (B) a path bar that appears once the title has scrolled away, (C) the path inside the active tab, (D) the path in the bottom bar.
+  Many notes share a name, such as `AGENTS`, so a tab does not say which folder it belongs to, and the breadcrumb that does scrolls away with the note. A tab whose name exists more than once in the Places shows its folder too, also when it is the only such tab open; a unique name stays as it is. If the folder names match as well, it shows enough of the path to tell them apart. Amit picks the tab style: folder (1) after, (2) before or (3) under the name. Also his pick: a fixed path bar under the tabs, which takes the view and copy buttons and leaves the tabs the whole row.
 
-  Done when: the option Amit picked is built, and the folder path and note name stay visible at any scroll position in the rich, source and split views, with each folder still opening its page.
+  Done when: `AGENTS` notes from three folders can be told apart from their tabs alone at any scroll position, two notes with the same name and the same folder name also differ, and a note with a unique name shows no folder.
 
 ---
 
