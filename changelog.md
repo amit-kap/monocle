@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T111** `bug` Pasted file names stay text: only web and email addresses become links on paste, and a path to a note pasted over selected text makes a relative link.
 - **T107** `bug` Turning text into code deletes links and images: wiki links, images, footnote marks and HTML tags on the line now become their Markdown source inside the code block, by shortcut, typed fence or menu.
 - **T103** `ux` Bring the editor to Notion level: the whole editor was tried and timed, and the twelve problems found wait in the Inbox (T106 to T117).
 - **T5** `feat` Wiki links and backlinks: `[[links]]` open their note (⌘-click in a new tab, `#Heading` scrolls there), count in linked files, backlinks and broken-link checks, and are saved exactly as written.

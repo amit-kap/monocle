@@ -16,12 +16,6 @@
 
   Done when: a folded heading or list item stays folded while its text is edited, moved, or undone, Return at its end adds a line after the hidden part, lines with the same text never swap folds, and folds still come back after a restart.
 
-- **T111** `bug` **Pasted file names stay text**
-
-  Pasting text with a file name in it turns the name into a web link: `see AGENTS.md` is saved as `see [AGENTS.md](http://AGENTS.md)`, and `docs/prd.md` links only its second half. Pasting `AGENTS.md` over selected text links it to `http://AGENTS.md`, and pasting `./other.md` over it replaces the text.
-
-  Done when: only text that starts with `http://`, `https://` or `mailto:`, or is an email address, becomes a link on paste, a pasted relative path to a note over selected text makes a relative link, and a web address over selected text still links it.
-
 - **T117** `bug` **Added lines readable in dark mode**
 
   Added lines in Changes use a fixed dark green (`#2f6b3a` in `RightPanel.tsx`) in both themes, so they are hard to read in dark mode. The theme already has a lighter green for this, `--diff-add`.

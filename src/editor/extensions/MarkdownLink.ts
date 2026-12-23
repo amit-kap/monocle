@@ -1,11 +1,15 @@
 import { Extension } from "@tiptap/core";
 import { Link } from "@tiptap/extension-link";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { Fragment, Slice } from "@tiptap/pm/model";
+import { closeHistory } from "@tiptap/pm/history";
+import type { EditorView } from "@tiptap/pm/view";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { MarkdownSerializerState } from "prosemirror-markdown";
-import type { Mark } from "@tiptap/pm/model";
+import type { Mark, MarkType } from "@tiptap/pm/model";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type MarkdownIt from "markdown-it";
+import { addresses, selectionHref } from "../../lib/pasteLink";
 
 type MdWithFlag = MarkdownIt & { __monocleAutolink?: boolean };
 type AutolinkState = { inAutolink?: boolean };
@@ -36,6 +40,107 @@ function linkDestination(href: string): string {
   return href.replace(/[\(\)"]/g, "\\$&");
 }
 
+// Pasted text where an address is already spoken for: Markdown link syntax,
+// which the parent's paste rule turns into a link, and `[[wiki links]]`.
+const SPOKEN_FOR = /(?<!!)\[[^[\]]+\]\((?:[^()]|\([^()]*\))*\)|\[\[[^[\]\n]*\]\]/g;
+
+/**
+ * The pasted content with its addresses linked. Code and links that came with
+ * the paste are left alone; `edge` is a link the text only took on because it
+ * was pasted next to one, so an address there gets its own.
+ */
+function linkAddresses(fragment: Fragment, type: MarkType, edge: Mark | undefined): Fragment {
+  const children: PMNode[] = [];
+  fragment.forEach((child) => children.push(child));
+  // One string per run of inline content, so an address split by bold is whole;
+  // its offsets are the fragment's.
+  const text = children.map((c) => (c.isText ? c.text : "\ufffc".repeat(c.nodeSize))).join("");
+  const taken = [...text.matchAll(SPOKEN_FOR)].map((m) => [m.index, m.index + m[0].length]);
+  const found = addresses(text).filter((a) => {
+    if (taken.some(([from, to]) => a.start < to && from < a.end)) return false;
+    let at = 0;
+    return children.every((c) => {
+      const from = at;
+      at += c.nodeSize;
+      if (at <= a.start || from >= a.end) return true;
+      return c.marks.every((m) => !m.type.spec.code && (m.type !== type || (!!edge && m.eq(edge))));
+    });
+  });
+
+  const out: PMNode[] = [];
+  let at = 0;
+  for (const child of children) {
+    const from = at;
+    at += child.nodeSize;
+    if (!child.isText) {
+      const inner = child.type.spec.code ? child.content : linkAddresses(child.content, type, edge);
+      out.push(child.copy(inner));
+      continue;
+    }
+    let done = 0;
+    for (const a of found) {
+      const start = Math.max(a.start - from, done);
+      const end = Math.min(a.end - from, child.nodeSize);
+      if (start >= end) continue;
+      if (start > done) out.push(child.cut(done, start));
+      const link = type.create({ href: a.href });
+      out.push(child.cut(start, end).mark(link.addToSet(child.marks)));
+      done = end;
+    }
+    if (done < child.nodeSize) out.push(child.cut(done));
+  }
+  return Fragment.fromArray(out);
+}
+
+/** Links pasted addresses, and links selected text to a pasted address or note. */
+function pasteLinks(type: MarkType): Plugin {
+  // A copy from the editor itself already holds the links it should.
+  let internal = false;
+  return new Plugin({
+    key: new PluginKey("pasteLinks"),
+    props: {
+      transformPastedText(text) {
+        internal = false;
+        return text;
+      },
+      transformPastedHTML(html) {
+        internal = html.includes("data-pm-slice");
+        return html;
+      },
+      transformPasted(slice: Slice, view: EditorView) {
+        const { $from } = view.state.selection;
+        // `dragging` is set while the editor's own text is being moved.
+        if (internal || view.dragging || $from.parent.type.spec.code) return slice;
+        const link = type.isInSet($from.marks());
+        const inside =
+          link && $from.nodeBefore && link.isInSet($from.nodeBefore.marks) &&
+          $from.nodeAfter && link.isInSet($from.nodeAfter.marks);
+        const content = linkAddresses(slice.content, type, inside ? undefined : link);
+        return new Slice(content, slice.openStart, slice.openEnd);
+      },
+      handlePaste(view, _event, slice) {
+        const { selection, doc } = view.state;
+        const { $from, $to, from, to } = selection;
+        if (!(selection instanceof TextSelection) || selection.empty) return false;
+        if (!$from.sameParent($to) || $from.parent.type.spec.code) return false;
+        let code = false;
+        doc.nodesBetween(from, to, (node) => {
+          if (node.marks.some((m) => m.type.spec.code)) code = true;
+        });
+        if (code) return false;
+        const href = selectionHref(
+          slice.content.textBetween(0, slice.content.size, "\n", "\ufffc"),
+        );
+        if (!href) return false;
+        view.dispatch(
+          closeHistory(view.state.tr).addMark(from, to, type.create({ href })).scrollIntoView(),
+        );
+        return true;
+      },
+    },
+  });
+}
+
 export const MarkdownLink = Link.extend({
   name: "link",
 
@@ -43,6 +148,17 @@ export const MarkdownLink = Link.extend({
   // autolinking was turned off (Link ties inclusive to its autolink option).
   inclusive() {
     return true;
+  },
+
+  // The extension's own pasting goes through linkify, which reads file names
+  // as addresses: its link-on-paste is off and its paste rule keeps only the
+  // Markdown links. `pasteLinks` does the addresses.
+  addOptions() {
+    return { ...this.parent!(), linkOnPaste: false, shouldAutoLink: () => false };
+  },
+
+  addProseMirrorPlugins() {
+    return [...(this.parent?.() ?? []), pasteLinks(this.type)];
   },
 
   addAttributes() {
