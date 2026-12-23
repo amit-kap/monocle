@@ -1,6 +1,7 @@
 import { StarterKit } from "@tiptap/starter-kit";
 import { ImageWithPlaceholder } from "./extensions/ImageView";
 import { MarkdownTable } from "./extensions/MarkdownTable";
+import { TableCellLines, TableCells } from "./extensions/TableCells";
 import { CodeBlock } from "./extensions/CodeBlock";
 import { LocalImages } from "./extensions/LocalImages";
 import { TableRow } from "@tiptap/extension-table-row";
@@ -59,6 +60,9 @@ export const appExtensions = [
   // the paragraph "ab" on the next save, destroying the table.
   MarkdownTable,
   MarkdownHardBreak,
+  // Keeps every cell one paragraph, its lines joined by hard breaks.
+  TableCells,
+  TableCellLines,
   // Typing a URL or email stays the text the author typed; a typed Markdown
   // link becomes one, and angle-bracket destinations are written back as-is.
   MarkdownLink.configure({ autolink: false, markdownLinks: true, openOnClick: false }),

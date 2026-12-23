@@ -1,9 +1,25 @@
-import { Extension } from "@tiptap/core";
+import { Extension, type Editor } from "@tiptap/core";
 import Suggestion from "@tiptap/suggestion";
 import type { SuggestionProps } from "@tiptap/suggestion";
 import { ReactRenderer } from "@tiptap/react";
 import { SlashMenu, type SlashMenuHandle } from "../../components/SlashMenu";
 import { slashItems, type SlashItem } from "../slashItems";
+import { isCell } from "./TableCells";
+
+// A table cell holds one line of text, so only inline things can go in it.
+const IN_CELL = new Set(["Image", "Footnote"]);
+
+export function slashItemsFor(editor: Editor, query: string): SlashItem[] {
+  const { $from } = editor.state.selection;
+  const inCell = $from.depth > 1 && isCell($from.node(-1));
+  const q = query.toLowerCase();
+  return slashItems.filter(
+    (item) =>
+      (!inCell || IN_CELL.has(item.title)) &&
+      (item.title.toLowerCase().includes(q) ||
+        item.keywords.some((keyword) => keyword.includes(q))),
+  );
+}
 
 export const SlashCommand = Extension.create({
   name: "slashCommand",
@@ -15,16 +31,7 @@ export const SlashCommand = Extension.create({
         char: "/",
         allowSpaces: false,
         startOfLine: false,
-        items: ({ query }) => {
-          const q = query.toLowerCase();
-          return slashItems
-            .filter(
-              (item) =>
-                item.title.toLowerCase().includes(q) ||
-                item.keywords.some((keyword) => keyword.includes(q)),
-            )
-            ;
-        },
+        items: ({ editor, query }) => slashItemsFor(editor, query),
         command: ({ editor, range, props }) => props.run(editor, range),
         render: () => {
           let component: ReactRenderer<
