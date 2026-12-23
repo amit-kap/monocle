@@ -6,6 +6,12 @@
 
   Done when: the right panel has no tabs, Outline, Changes and Context each open and close from their header by mouse and keyboard, their open state is remembered after a restart, and a collapsed Context reads no notes.
 
+- **T102** `ux` **Brass for selected row and favorite star**
+
+  In the file tree the selected row's name takes the brass color, and so does the star icon on favorites, so both stand out from the graphite rows. This adds two exceptions to the brass rule in `AGENTS.md`, `docs/prd.md` and `docs/decisions.md`. The light theme needs a deeper brass for the name, because `--accent` is only 3.9:1 on the sidebar.
+
+  Done when: the selected name and the favorite star are brass in both themes, the name stays at 4.5:1 or more on the selected row, and the brass rule names both exceptions.
+
 ---
 
 ## Open items
