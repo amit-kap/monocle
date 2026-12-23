@@ -33,6 +33,7 @@ import { PathLine } from "./PathLine";
 import { revealHeading, setFoldPath } from "../editor/extensions/Folding";
 import { setWikiContext } from "../editor/extensions/WikiLink";
 import { followWikiLink } from "../lib/wikiOpen";
+import { LinkPopover } from "./LinkPopover";
 import { PropertiesBlock } from "./PropertiesBlock";
 import { ResizeHandle } from "./ResizeHandle";
 import { SelectionToolbar } from "./SelectionToolbar";
@@ -436,7 +437,8 @@ export function EditorPane() {
     setWikiContext({
       notes,
       path: activePath,
-      open: (path, heading, newTab) => void followWikiLink(path, heading, newTab),
+      open: (path, heading, newTab, anchor) =>
+        void followWikiLink(path, heading, newTab, anchor),
     });
   }, [notes, activePath]);
 
@@ -693,6 +695,7 @@ export function EditorPane() {
       )}
 
       <SelectionToolbar editor={editor} />
+      <LinkPopover editor={editor} />
       <TableControls editor={editor} />
       <BlockHandles editor={editor} editorDom={editorDom} />
       <CodeBlockLanguage editor={editor} editorDom={editorDom} />

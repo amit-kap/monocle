@@ -20,7 +20,7 @@ import { RawHtmlBlock, RawHtmlInline } from "./extensions/RawHtml";
 import { Folding } from "./extensions/Folding";
 import { FootnoteDef, FootnoteRef } from "./extensions/Footnotes";
 import { ListItemBlocks } from "./extensions/ListBlocks";
-import { ExternalLinkClicks, MarkdownLink } from "./extensions/MarkdownLink";
+import { LinkClicks, MarkdownLink } from "./extensions/MarkdownLink";
 import { MarkdownHardBreak } from "./extensions/MarkdownHardBreak";
 import { WikiLink } from "./extensions/WikiLink";
 
@@ -66,7 +66,7 @@ export const appExtensions = [
   // Typing a URL or email stays the text the author typed; a typed Markdown
   // link becomes one, and angle-bracket destinations are written back as-is.
   MarkdownLink.configure({ autolink: false, markdownLinks: true, openOnClick: false }),
-  ExternalLinkClicks,
+  LinkClicks,
   TableRow,
   TableHeader,
   TableCell,

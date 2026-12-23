@@ -14,7 +14,8 @@ export type WikiContext = {
   notes: readonly { path: string }[];
   /** The open note: links resolve from its folder. */
   path: string | null;
-  open: ((path: string, heading: string, newTab: boolean) => void) | null;
+  /** `anchor` says the heading is a `#…` link's, so a slug matches too. */
+  open: ((path: string, heading: string, newTab: boolean, anchor?: boolean) => void) | null;
 };
 
 let context: WikiContext = { notes: [], path: null, open: null };
@@ -25,6 +26,9 @@ export function setWikiContext(next: WikiContext): void {
   context = next;
   for (const repaint of views) repaint();
 }
+
+/** Where links are being read from, for Markdown links too. */
+export const linkContext = (): Readonly<WikiContext> => context;
 
 const resolve = (source: string): string | null =>
   noteIndex(context.notes).resolve(parseWiki(source).target, context.path ?? "");

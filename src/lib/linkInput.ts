@@ -16,5 +16,7 @@ export function linkHref(value: string): string {
   }
   if (!typed) return "";
   const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(typed) || /^[/#.]/.test(typed);
+  // `other.md` is a note beside this one, not a web domain.
+  if (/^[^/]*\.(md|markdown)([#?].*)?$/i.test(typed)) return typed;
   return !hasScheme && /^[^\s/]+\.[^\s/]+/.test(typed) ? `${LINK_PREFIX}${typed}` : typed;
 }

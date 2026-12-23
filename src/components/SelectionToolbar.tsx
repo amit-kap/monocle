@@ -5,7 +5,9 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import type { Editor } from "@tiptap/core";
-import { LINK_PREFIX, linkHref } from "../lib/linkInput";
+import { LINK_PREFIX } from "../lib/linkInput";
+import { LINK_FIELD_EVENT, linkSelection } from "../lib/linkEdit";
+import { LinkField } from "./LinkField";
 
 type Box = { left: number; top: number };
 
@@ -18,7 +20,6 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
   const [box, setBox] = useState<Box | null>(null);
   const [linking, setLinking] = useState(false);
   const [turning, setTurning] = useState(false);
-  const [url, setUrl] = useState("");
   const [, bump] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const turnMenuRef = useRef<HTMLDivElement>(null);
@@ -51,6 +52,14 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
       });
       bump((n) => n + 1);
     }
+    // ⌘K over a selection is the Link button.
+    function openLinkField() {
+      update();
+      setTurning(false);
+      setLinking(true);
+    }
+    const dom = editor.view.dom as HTMLElement | undefined;
+    dom?.addEventListener(LINK_FIELD_EVENT, openLinkField);
     editor.on("selectionUpdate", update);
     // ⌘B and friends change marks without moving the selection.
     editor.on("transaction", update);
@@ -65,6 +74,7 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
     editor.on("blur", onBlur);
     editor.on("focus", update);
     return () => {
+      dom?.removeEventListener(LINK_FIELD_EVENT, openLinkField);
       editor.off("selectionUpdate", update);
       editor.off("transaction", update);
       editor.off("blur", onBlur);
@@ -202,46 +212,23 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
       style={{ left: box.left, top: box.top }}
     >
       {linking ? (
-        <input
-          autoFocus
-          value={url}
-          placeholder="Paste a link"
-          // The caret starts after the prefix; a pasted address replaces it.
-          onFocus={(event) => {
-            const end = event.currentTarget.value.length;
-            event.currentTarget.setSelectionRange(end, end);
+        <LinkField
+          initial={(editor.getAttributes("link").href as string | undefined) || LINK_PREFIX}
+          className="text-[var(--btn-primary-fg)]"
+          onSubmit={(value) => {
+            linkSelection(editor, value);
+            setLinking(false);
           }}
-          onPaste={(event) => {
-            const pasted = event.clipboardData.getData("text").trim();
-            if (url === LINK_PREFIX && /^[a-z][a-z0-9+.-]*:/i.test(pasted)) {
-              event.preventDefault();
-              setUrl(pasted);
-            }
+          onCancel={() => {
+            setLinking(false);
+            editor.commands.focus();
           }}
-          aria-label="Link address"
-          onChange={(event) => setUrl(event.currentTarget.value)}
           // Clicking anywhere else drops the unfinished link.
           onBlur={(event) => {
             if (ref.current?.contains(event.relatedTarget as Node | null)) return;
             setLinking(false);
-            setUrl("");
             if (!editor.isFocused) setBox(null);
           }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              const href = linkHref(url);
-              if (href) editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
-              else editor.chain().focus().unsetLink().run();
-              setLinking(false);
-              setUrl("");
-            }
-            if (event.key === "Escape") {
-              setLinking(false);
-              editor.commands.focus();
-            }
-          }}
-          className="h-[26px] w-[200px] rounded-[6px] bg-transparent px-2 text-[13px] text-[var(--btn-primary-fg)] outline-none placeholder:opacity-60"
         />
       ) : (
         <>
@@ -314,10 +301,7 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
             aria-label="Link"
             aria-pressed={editor.isActive("link")}
             data-format="link"
-            onClick={() => {
-              setUrl((editor.getAttributes("link").href as string | undefined) || LINK_PREFIX);
-              setLinking(true);
-            }}
+            onClick={() => setLinking(true)}
             className="h-[26px] rounded-[6px] px-2 text-[12px] fmt-btn"
           >
             Link

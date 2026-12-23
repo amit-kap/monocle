@@ -28,12 +28,6 @@
 
   Done when: pasted headings, lists, tasks, quotes, code fences and tables become those blocks, also inside a list, plain sentences paste as before, a paste into code stays literal, `⌘⇧V` pastes the text as is, and one undo removes the paste.
 
-- **T112** `feat` **Open, edit and remove links in place**
-
-  With the caret in a link, nothing shows where it goes, and changing or removing it means selecting the text first. `⌘K` does nothing. Links to other notes (`[x](./other.md)`) and to headings (`#h`) do nothing when clicked, while wiki links open. Text typed at the end of a link always joins it (`[x](…)` then ` more` gives `[x more](…)`). Notion shows the address on hover with copy and edit, and adds a link with `⌘K`.
-
-  Done when: hovering or entering a link shows its address with open, copy, edit and remove, `⌘K` adds or edits a link, a click on a relative link opens the note and on a heading link scrolls to it, and a space typed at the end of a link leaves it.
-
 - **T114** `feat` **Notion's block shortcuts**
 
   Blocks can be duplicated and moved only from the block menu or by dragging. Notion has `⌘D` to duplicate, `⌘⇧↑` and `⌘⇧↓` to move, `⌘Return` to tick a task, and `⌘A` to select the block first and the whole note second. None of these work in Monocle today.

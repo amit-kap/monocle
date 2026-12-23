@@ -4,12 +4,12 @@ import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import { closeHistory } from "@tiptap/pm/history";
 import type { EditorView } from "@tiptap/pm/view";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import type { MarkdownSerializerState } from "prosemirror-markdown";
 import type { Mark, MarkType } from "@tiptap/pm/model";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type MarkdownIt from "markdown-it";
 import { addresses, selectionHref } from "../../lib/pasteLink";
+import { openHref } from "../../lib/linkOpen";
 
 type MdWithFlag = MarkdownIt & { __monocleAutolink?: boolean };
 type AutolinkState = { inAutolink?: boolean };
@@ -141,6 +141,34 @@ function pasteLinks(type: MarkType): Plugin {
   });
 }
 
+/**
+ * The link is inclusive, so that letters typed at its end extend it. Two
+ * keystrokes must stay out all the same: a space at its end, and anything at
+ * its start (at the start of a block the caret takes the link's mark).
+ */
+function linkEdges(type: MarkType): Plugin {
+  return new Plugin({
+    key: new PluginKey("linkEdges"),
+    props: {
+      handleTextInput(view, from, to, text) {
+        if (from !== to || view.composing) return false;
+        const { state } = view;
+        const $from = state.doc.resolve(from);
+        const link = type.isInSet(state.storedMarks ?? $from.marks());
+        if (!link) return false;
+        const before = !!$from.nodeBefore && link.isInSet($from.nodeBefore.marks);
+        const after = !!$from.nodeAfter && link.isInSet($from.nodeAfter.marks);
+        // Inside the link, or a link stored for what is typed next.
+        if (before === after) return false;
+        if (before && !/^\s/.test(text)) return false;
+        const tr = state.tr.insertText(text, from, to).removeMark(from, from + text.length, type);
+        view.dispatch(tr.scrollIntoView());
+        return true;
+      },
+    },
+  });
+}
+
 export const MarkdownLink = Link.extend({
   name: "link",
 
@@ -158,7 +186,7 @@ export const MarkdownLink = Link.extend({
   },
 
   addProseMirrorPlugins() {
-    return [...(this.parent?.() ?? []), pasteLinks(this.type)];
+    return [...(this.parent?.() ?? []), pasteLinks(this.type), linkEdges(this.type)];
   },
 
   addAttributes() {
@@ -217,26 +245,36 @@ export const MarkdownLink = Link.extend({
   },
 });
 
-/** Open web and mail links with the system browser, never inside the webview. */
-export const ExternalLinkClicks = Extension.create({
-  name: "externalLinkClicks",
+/**
+ * A click on a link opens it: web and mail addresses in the system browser,
+ * notes and headings in Monocle, anything else not at all. The webview never
+ * navigates.
+ */
+export const LinkClicks = Extension.create({
+  name: "linkClicks",
 
   addProseMirrorPlugins() {
+    const anchor = (view: EditorView, event: Event) => {
+      const link = (event.target as Element | null)?.closest?.("a");
+      return link && view.dom.contains(link) ? link : null;
+    };
+    const stay = (view: EditorView, event: Event) => {
+      if (anchor(view, event)) event.preventDefault();
+      return false;
+    };
     return [
       new Plugin({
-        key: new PluginKey("externalLinkClicks"),
+        key: new PluginKey("linkClicks"),
         props: {
+          handleDOMEvents: { click: stay, auxclick: stay },
           handleClick(view, _pos, event) {
             if (event.button !== 0 || !view.editable) return false;
-            const target = event.target as HTMLElement | null;
-            const link = target?.closest("a");
-            if (!link || !view.dom.contains(link)) return false;
-            const href = link.getAttribute("href") ?? link.getAttribute("href");
-            if (!href) return false;
+            if (event.shiftKey || event.altKey || event.ctrlKey) return false;
+            const link = anchor(view, event);
+            if (!link) return false;
             event.preventDefault();
-            if (/^(https?:|mailto:)/i.test(href)) {
-              void openUrl(href).catch(() => {});
-            }
+            // A refused scheme is rendered with an empty href: it does nothing.
+            openHref(link.getAttribute("href") ?? "", event.metaKey);
             return true;
           },
         },
