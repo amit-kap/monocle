@@ -31,8 +31,8 @@ async function mount(content = "a [link](other.md) b\n\n```\ncode\n```\n") {
   await act(async () => {
     root.render(
       <>
-        <SelectionToolbar editor={editor} />
-        <LinkPopover editor={editor} />
+        <SelectionToolbar editor={editor} editorDom={editor.view.dom} />
+        <LinkPopover editor={editor} editorDom={editor.view.dom} />
       </>,
     );
   });
@@ -65,6 +65,24 @@ const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 const IN_LINK = 5;
 
 describe("LinkPopover", () => {
+  // useEditor destroys an editor it made if React takes a moment to show it,
+  // then makes another. In the built app that took the whole window down.
+  it("survives an editor that was destroyed before it was shown", async () => {
+    await mount();
+    const gone = makeTestEditor("a");
+    gone.destroy();
+    await act(async () => {
+      root.render(
+        <>
+          <SelectionToolbar editor={gone} editorDom={container} />
+          <LinkPopover editor={gone} editorDom={container} />
+        </>,
+      );
+    });
+    expect(container.isConnected).toBe(true);
+    expect(popover()).toBeNull();
+  });
+
   it("shows for the caret in a link without taking focus, and not outside one", async () => {
     await mount();
     caret(IN_LINK);

@@ -34,7 +34,7 @@ type Target = LinkRange | { from: number; to: number; mark: null };
  * Where a link goes, with open, copy, edit and remove: on hover, and while the
  * caret is in it. It never takes the focus by itself; ⌘K opens its field.
  */
-export function LinkPopover({ editor }: { editor: Editor | null }) {
+export function LinkPopover({ editor, editorDom }: { editor: Editor | null; editorDom: HTMLElement | null }) {
   const [hover, setHover] = useState<LinkRange | null>(null);
   const [caret, setCaret] = useState<LinkRange | null>(null);
   const [field, setField] = useState<Target | null>(null);
@@ -51,7 +51,9 @@ export function LinkPopover({ editor }: { editor: Editor | null }) {
   };
 
   useEffect(() => {
-    if (!editor) return;
+    // While the app starts, useEditor may destroy its first editor and make
+    // another; the destroyed one has no view, and asking for it throws.
+    if (!editor || editor.isDestroyed || !editorDom) return;
     const ed = editor;
     const dom = ed.view.dom;
 
@@ -140,7 +142,7 @@ export function LinkPopover({ editor }: { editor: Editor | null }) {
       dom.removeEventListener("mousedown", onDown);
       dom.removeEventListener("keydown", onKey);
     };
-  }, [editor]);
+  }, [editor, editorDom]);
 
   const open = shown !== null;
   useEffect(() => {

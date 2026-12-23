@@ -694,8 +694,8 @@ export function EditorPane() {
         </div>
       )}
 
-      <SelectionToolbar editor={editor} />
-      <LinkPopover editor={editor} />
+      <SelectionToolbar editor={editor} editorDom={editorDom} />
+      <LinkPopover editor={editor} editorDom={editorDom} />
       <TableControls editor={editor} />
       <BlockHandles editor={editor} editorDom={editorDom} />
       <CodeBlockLanguage editor={editor} editorDom={editorDom} />

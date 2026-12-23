@@ -1404,7 +1404,7 @@ describe("G4 editing", () => {
     document.body.append(host);
     const r = createRoot(host);
     await act(async () => {
-      r.render(<SelectionToolbar editor={fake as never} />);
+      r.render(<SelectionToolbar editor={fake as never} editorDom={null} />);
     });
     await act(async () => {
       handlers.get("selectionUpdate")?.();

@@ -16,7 +16,7 @@ type Box = { left: number; top: number };
  * code and link. It follows the selection and never takes focus from the
  * editor, so the selection survives a click.
  */
-export function SelectionToolbar({ editor }: { editor: Editor | null }) {
+export function SelectionToolbar({ editor, editorDom }: { editor: Editor | null; editorDom: HTMLElement | null }) {
   const [box, setBox] = useState<Box | null>(null);
   const [linking, setLinking] = useState(false);
   const [turning, setTurning] = useState(false);
@@ -58,7 +58,9 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
       setTurning(false);
       setLinking(true);
     }
-    const dom = editor.view.dom as HTMLElement | undefined;
+    // A destroyed editor, which useEditor may hand out as the app starts, has
+    // no view, and asking for it throws.
+    const dom = editorDom && !editor.isDestroyed ? editor.view.dom : null;
     dom?.addEventListener(LINK_FIELD_EVENT, openLinkField);
     editor.on("selectionUpdate", update);
     // ⌘B and friends change marks without moving the selection.
@@ -80,7 +82,7 @@ export function SelectionToolbar({ editor }: { editor: Editor | null }) {
       editor.off("blur", onBlur);
       editor.off("focus", update);
     };
-  }, [editor]);
+  }, [editor, editorDom]);
 
   useEffect(() => {
     if (!turning) return;
