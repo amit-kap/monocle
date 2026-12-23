@@ -26,6 +26,17 @@ function atomSource(editor: Editor, atom: PMNode): string {
   return storage.markdown.serializer.serialize(schema.topNodeType.create(null, paragraph));
 }
 
+const SIGNS = new Set(["bulletList", "orderedList", "taskList", "table", "horizontalRule"]);
+
+/** The Markdown of some blocks, as the file would hold them. */
+export function markdownOf(editor: Editor, blocks: PMNode[]): string {
+  const storage = editor.storage as unknown as {
+    markdown: { serializer: { serialize: (doc: PMNode) => string } };
+  };
+  const doc = editor.schema.topNodeType.create(null, blocks);
+  return storage.markdown.serializer.serialize(doc).replace(/^\n+|\n+$/g, "");
+}
+
 /**
  * A block's content as the text of a code block. A code block holds only text,
  * and ProseMirror deletes whatever else it finds, so atoms are spelled out.
@@ -34,6 +45,8 @@ export function codeSource(editor: Editor, node: PMNode): string {
   if (node.isText) return node.text ?? "";
   if (node.type.name === "rawHtmlBlock") return node.attrs.html;
   if (node.isInline) return atomSource(editor, node);
+  // A table, list or rule is only itself with its signs.
+  if (SIGNS.has(node.type.name)) return markdownOf(editor, [node]);
   const parts: string[] = [];
   node.forEach((child) => parts.push(codeSource(editor, child)));
   return parts.join(node.isTextblock ? "" : "\n");

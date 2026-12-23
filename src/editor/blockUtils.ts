@@ -149,7 +149,9 @@ function containsImage(node: PMNode): boolean {
  * The options the handle menu offers for a block. A rule, raw HTML, footnote
  * definition or table has no markdown-preserving conversion, so it gets none.
  * A paragraph (or heading) holding an image cannot become code, since a code
- * block can only hold text and the image would be lost.
+ * block can only hold text and the image would be lost. A list item that opens
+ * with a table, raw HTML or the like moves out whole, so it is not offered what
+ * could not hold that block: a heading, or a divider in its place.
  */
 export function turnIntoOptions(node: PMNode | null | undefined): TurnIntoOption[] {
   if (!node) return [];
@@ -157,10 +159,28 @@ export function turnIntoOptions(node: PMNode | null | undefined): TurnIntoOption
   if (LIST_TYPES.has(node.type.name)) {
     return [...TURN_INTO, ...TURN_INTO_MORE].filter((o) => LIST_KINDS.has(o.kind));
   }
+  if (isListItem(node) && node.firstChild && !lineOf(node.firstChild)) {
+    return [...TURN_INTO, ...TURN_INTO_MORE].filter(
+      (o) =>
+        typeof o.kind !== "number" &&
+        o.kind !== "divider" &&
+        !(o.kind === "codeBlock" && containsImage(node)),
+    );
+  }
   if (containsImage(node)) {
     return [...TURN_INTO, ...TURN_INTO_MORE].filter((o) => o.kind !== "codeBlock");
   }
   return [...TURN_INTO, ...TURN_INTO_MORE];
+}
+
+/**
+ * The one line of text a block is, or null for a block that is more than that
+ * (a table, raw HTML, a rule, a list, a longer quote) and has to stay whole.
+ */
+function lineOf(block: PMNode): PMNode | null {
+  if (block.isTextblock) return block;
+  if (block.type.name === "blockquote" && block.childCount === 1) return lineOf(block.firstChild!);
+  return null;
 }
 
 /** Inline content to carry over when a block becomes a text block. */
@@ -192,23 +212,14 @@ function itemContentFor(item: PMNode, targetName: string): Fragment {
   if (targetName !== "taskItem" || item.firstChild?.type.name === "paragraph") {
     return item.content;
   }
-  // A task item must start with a paragraph; an item whose first block is a
-  // heading or code block is normalized rather than failing the conversion.
+  // A task item must start with a paragraph. A heading or code block becomes
+  // it; any other block stays whole, below an empty one.
   const first = item.firstChild;
-  const para = item.type.schema.nodes.paragraph.create(
-    null,
-    first ? inlineContentFor(first) : Fragment.empty,
-  );
-  const rest: PMNode[] = [];
-  item.forEach((child, _offset, index) => {
-    if (index > 0) rest.push(child);
-  });
-  if (first && first.type.name !== "paragraph" && first.isTextblock) {
-    // the first block became the paragraph
-  } else if (first) {
-    rest.unshift(first);
+  const { paragraph } = item.type.schema.nodes;
+  if (first?.isTextblock) {
+    return Fragment.fromArray([paragraph.create(null, inlineContentFor(first)), ...restOfItem(item)]);
   }
-  return Fragment.fromArray([para, ...rest]);
+  return Fragment.fromArray([paragraph.create(), ...item.content.content]);
 }
 
 /** Converts a whole list (or the list around an item) to another list kind. */
@@ -251,16 +262,21 @@ function convertListItemOut(
   const schema = doc.type.schema;
   const first = node.firstChild;
   const rest = restOfItem(node);
+  const whole = first && !lineOf(first) ? first : null;
 
   let target: PMNode;
   switch (kind) {
     case "paragraph":
-      target = schema.nodes.paragraph.create(null, first ? inlineContentFor(first) : null);
+      target = whole ?? schema.nodes.paragraph.create(null, first ? inlineContentFor(first) : null);
       break;
     case "blockquote":
+      if (whole?.type.name === "blockquote") {
+        target = whole;
+        break;
+      }
       target = schema.nodes.blockquote.create(
         null,
-        schema.nodes.paragraph.create(null, first ? inlineContentFor(first) : null),
+        whole ?? schema.nodes.paragraph.create(null, first ? inlineContentFor(first) : null),
       );
       break;
     case "codeBlock": {
