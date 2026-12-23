@@ -1,10 +1,11 @@
 import { InputRule, type Editor } from "@tiptap/core";
 import { setBlockType } from "@tiptap/pm/commands";
-import type { Transaction } from "@tiptap/pm/state";
+import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import { common, createLowlight } from "lowlight";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import type { MarkdownSerializerState } from "prosemirror-markdown";
-import type { Node as PMNode } from "@tiptap/pm/model";
+import { Fragment, type Node as PMNode } from "@tiptap/pm/model";
+import { selectedBlocks } from "../blockUtils";
 
 // Only the common grammars: a markdown editor highlighting every language
 // would add megabytes to the bundle for little practical gain. Token colours
@@ -26,7 +27,9 @@ function atomSource(editor: Editor, atom: PMNode): string {
   return storage.markdown.serializer.serialize(schema.topNodeType.create(null, paragraph));
 }
 
-const SIGNS = new Set(["bulletList", "orderedList", "taskList", "table", "horizontalRule"]);
+const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
+const RUN_PARENTS = new Set([...LISTS, "blockquote"]);
+const SIGNS = new Set([...LISTS, "table", "horizontalRule"]);
 
 /** The Markdown of some blocks, as the file would hold them. */
 export function markdownOf(editor: Editor, blocks: PMNode[]): string {
@@ -50,6 +53,70 @@ export function codeSource(editor: Editor, node: PMNode): string {
   const parts: string[] = [];
   node.forEach((child) => parts.push(codeSource(editor, child)));
   return parts.join(node.isTextblock ? "" : "\n");
+}
+
+/**
+ * The lines with something on them that a selection over several blocks takes
+ * in, by position; null when it stays inside one line or one table.
+ */
+function selectedLines({ doc, selection }: Pick<Transaction, "doc" | "selection">): number[] | null {
+  const { $from, $to, from, to } = selection;
+  if ($from.parent.isTextblock && $from.sameParent($to)) return null;
+  for (let depth = $from.sharedDepth(to); depth > 0; depth -= 1) {
+    if ($from.node(depth).type.name === "table") return null;
+  }
+  const lines: number[] = [];
+  doc.nodesBetween(from, to, (node, pos) => {
+    // A selection that stops at the very start of a line has not touched it.
+    if (node.isTextblock ? node.content.size > 0 && pos + 1 < to : node.isBlock && node.isAtom) lines.push(pos);
+    return !node.isTextblock;
+  });
+  return lines;
+}
+
+/** Whether turning the selection into code puts several lines into one block. */
+export function spansLines(state: Pick<Transaction, "doc" | "selection">): boolean {
+  return (selectedLines(state)?.length ?? 0) > 1;
+}
+
+/** Puts the selected blocks into one code block, as their Markdown. */
+function mergeIntoCode(editor: Editor, tr: Transaction, attributes?: { language: string }): boolean {
+  const run = selectedBlocks(tr, RUN_PARENTS);
+  if (!run) return false;
+  const $start = tr.doc.resolve(run.from);
+  const parent = $start.parent;
+  const first = $start.index();
+  let last = tr.doc.resolve(run.to).index() - 1;
+  // The empty line the editor keeps at the end of a note stays outside.
+  while (last > first && parent.child(last).type.name === "paragraph" && !parent.child(last).content.size) last -= 1;
+  const all = parent.content.content;
+  const taken = all.slice(first, last + 1);
+
+  const inList = LISTS.has(parent.type.name);
+  // Items keep their list for their markers, and a numbered one its count.
+  const part = (from: number, items: PMNode[]) =>
+    parent.type.create(
+      parent.type.name === "orderedList" ? { ...parent.attrs, start: (parent.attrs.start ?? 1) + from } : parent.attrs,
+      Fragment.from(items),
+    );
+  const source = markdownOf(editor, inList ? [part(first, taken)] : taken);
+  const code = editor.schema.nodes.codeBlock.create(attributes, source ? editor.schema.text(source) : null);
+
+  let from = run.from;
+  let to = run.from + taken.reduce((size, node) => size + node.nodeSize, 0);
+  const put = [code];
+  if (inList) {
+    from = $start.before();
+    to = $start.after();
+    if (first > 0) put.unshift(part(0, all.slice(0, first)));
+    if (last + 1 < all.length) put.push(part(last + 1, all.slice(last + 1)));
+  }
+  const $from = tr.doc.resolve(from);
+  if (!$from.parent.canReplace($from.index(), tr.doc.resolve(to).index(), Fragment.from(put))) return false;
+  tr.replaceWith(from, to, put);
+  const start = from + (inList && first > 0 ? put[0].nodeSize : 0) + 1;
+  tr.setSelection(TextSelection.create(tr.doc, start, start + source.length));
+  return true;
 }
 
 /** Spells out the atoms of every block in the range that can turn into code. */
@@ -93,8 +160,15 @@ export const CodeBlock = CodeBlockLowlight.extend({
       ...this.parent?.(),
       setCodeBlock:
         (attributes) =>
-        ({ chain }) =>
-          chain()
+        ({ chain, tr, dispatch }) => {
+          if (spansLines(tr) && (!dispatch || mergeIntoCode(this.editor, tr, attributes))) return true;
+          // Only one line has text: the empty ones around it stay as they are.
+          const lines = selectedLines(tr);
+          if (dispatch && lines?.length === 1 && tr.doc.nodeAt(lines[0])?.isTextblock) {
+            const start = lines[0] + 1;
+            tr.setSelection(TextSelection.create(tr.doc, start, start + tr.doc.nodeAt(lines[0])!.content.size));
+          }
+          return chain()
             // As `setNode` does: lift out of a list first where that is what it takes.
             .command(
               ({ state, commands }) =>
@@ -107,7 +181,8 @@ export const CodeBlock = CodeBlockLowlight.extend({
               return true;
             })
             .setNode(this.name, attributes)
-            .run(),
+            .run();
+        },
       toggleCodeBlock:
         (attributes) =>
         ({ editor, commands }) =>

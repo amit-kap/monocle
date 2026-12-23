@@ -770,7 +770,10 @@ function carriedSelection(selection: Selection, doc: PMNode, from: number, end: 
  * The blocks the caret or selection is on, as one run of siblings: list items
  * (each with its children) when it stays inside a list, else top-level blocks.
  */
-export function selectedBlocks(state: EditorState): { from: number; to: number } | null {
+export function selectedBlocks(
+  state: Pick<EditorState, "doc" | "selection">,
+  parents: ReadonlySet<string> = LIST_TYPES,
+): { from: number; to: number } | null {
   const { doc, selection } = state;
   const { $from } = selection;
   let { $to } = selection;
@@ -779,7 +782,7 @@ export function selectedBlocks(state: EditorState): { from: number; to: number }
     const before = Selection.findFrom(doc.resolve($to.before()), -1, true);
     if (before && before.to >= $from.pos) $to = before.$to;
   }
-  const range = $from.blockRange($to, (node) => node === doc || LIST_TYPES.has(node.type.name));
+  const range = $from.blockRange($to, (node) => node === doc || parents.has(node.type.name));
   if (!range) return null;
   const to = range.end > range.start ? range.end : range.start + (doc.nodeAt(range.start)?.nodeSize ?? 0);
   return to > range.start ? { from: range.start, to } : null;

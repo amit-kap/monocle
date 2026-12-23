@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T119** `bug` **Select All to code makes many blocks**
-
-  Select All and `⌘⌥C` on text with a list below it gives one code block for the text, one inside each list item, and an empty one at the end. Notion makes one code block of the selection.
-
-  Done when: `⌘⌥C` over several blocks, lists included, makes one code block holding their Markdown, with no empty block added, and one undo restores them.
-
 ---
 
 ## Needs input

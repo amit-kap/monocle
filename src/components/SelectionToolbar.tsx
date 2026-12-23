@@ -5,6 +5,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import type { Editor } from "@tiptap/core";
+import { spansLines } from "../editor/extensions/CodeBlock";
 import { LINK_PREFIX } from "../lib/linkInput";
 import { LINK_FIELD_EVENT, linkSelection } from "../lib/linkEdit";
 import { LinkField } from "./LinkField";
@@ -165,7 +166,11 @@ export function SelectionToolbar({ editor, editorDom }: { editor: Editor | null;
     { id: "blockquote", label: "Quote", active: editor.isActive("blockquote"),
       apply: () => editor.chain().focus().clearNodes().toggleBlockquote().run() },
     { id: "codeBlock", label: "Code block", active: false,
-      apply: () => editor.chain().focus().clearNodes().setCodeBlock().run() },
+      // Several blocks go in as their Markdown, which needs their lists intact.
+      apply: () => {
+        const chain = editor.chain().focus();
+        (spansLines(editor.state) ? chain : chain.clearNodes()).setCodeBlock().run();
+      } },
   ];
   const current = [...kinds].reverse().find((k) => k.active)?.label ?? "Text";
 

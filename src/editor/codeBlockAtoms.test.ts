@@ -103,8 +103,8 @@ describe("the block menu", () => {
 
 describe("code blocks over several blocks", () => {
   it.each([
-    ["paragraphs and a heading", "## [[A]]\n\nb [[C]]", `${fenced("[[A]]")}\n\n${fenced("b [[C]]")}`],
-    ["list items", "- [[A]]\n- [[C]]", `- ${fenced("[[A]]").replace(/\n/g, "\n  ")}\n- ${fenced("[[C]]").replace(/\n/g, "\n  ")}`],
+    ["paragraphs and a heading", "## [[A]]\n\nb [[C]]", fenced("## [[A]]\n\nb [[C]]")],
+    ["list items", "- [[A]]\n- [[C]]", fenced("- [[A]]\n- [[C]]")],
   ])("keeps the atoms of %s", (_name, source, result) => {
     const editor = makeTestEditor(source);
     // From inside the first block to inside the last.
