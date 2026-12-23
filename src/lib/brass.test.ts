@@ -63,3 +63,17 @@ describe("T102 brass contrast", () => {
     expect(ratio(deep, chip)).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe("T117 added lines in Changes", () => {
+  it.each([0, 1, 2])("theme block %i: the green reads on a hunk's card", (index) => {
+    const body = blocks[index];
+    const card = over(token(body, "bg-hover-strong"), hex(token(body, "bg-sidebar")));
+    expect(ratio(hex(token(body, "diff-add")), card)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("takes its colour from the theme", () => {
+    const panel: string = readFileSync("src/components/RightPanel.tsx", "utf8");
+    expect(panel).toContain("text-[var(--diff-add)]");
+    expect(panel).not.toMatch(/text-\[#/);
+  });
+});

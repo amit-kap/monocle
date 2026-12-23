@@ -350,7 +350,7 @@ function DiffLineRow({ line }: { line: DiffLine }) {
       data-diff-line={line.kind}
       className={
         line.kind === "add"
-          ? "text-[#2f6b3a]"
+          ? "text-[var(--diff-add)]"
           : line.kind === "del"
             ? "text-[var(--danger)] line-through decoration-1"
             : "text-[var(--text-muted)]"

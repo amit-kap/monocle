@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T117** `bug` **Added lines readable in dark mode**
-
-  Added lines in Changes use a fixed dark green (`#2f6b3a` in `RightPanel.tsx`) in both themes, so they are hard to read in dark mode. The theme already has a lighter green for this, `--diff-add`.
-
-  Done when: added lines use `--diff-add`, their contrast is 4.5:1 or more in both themes, and light mode looks the same.
-
 - **T116** `bug` **Copied lists keep their bullets as text**
 
   Copying from the editor into a plain text field or a terminal drops all formatting signs and adds blank lines: a two-level list arrives as `a`, five blank lines, `b`. Pasting back into Monocle works, because it uses the rich copy.

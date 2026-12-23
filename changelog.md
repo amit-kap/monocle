@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T117** `bug` Added lines readable in dark mode: added lines in Changes use the theme's own green, at 4.5:1 or more in both themes.
 - **T108** `bug` Keep folds in place while editing: a folded line stays folded while it is edited, moved or undone, and Return at its end adds the new line after the hidden part.
 - **T106** `bug` Return in a table cell destroys the table: Return and pasted lines now stay in the cell as line breaks, and a table is always saved as a table.
 - **T111** `bug` Pasted file names stay text: only web and email addresses become links on paste, and a path to a note pasted over selected text makes a relative link.
