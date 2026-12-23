@@ -1,5 +1,9 @@
 ## Inbox
 
+---
+
+## Open items
+
 - **T118** `bug` **Turn into deletes HTML in list items**
 
   When a list item starts with raw HTML or a table, the block menu's Turn into destroys it. `- <details>x</details>` turned into Text, Heading or Quote loses the HTML, and an item holding a table keeps only the cell words run together (`a1`). Turned into a task list, the table stays but its words also appear as the task's text. To reproduce: open a note with such an item and use Turn into from its handle.
@@ -11,10 +15,6 @@
   Select All and `⌘⌥C` on text with a list below it gives one code block for the text, one inside each list item, and an empty one at the end. Notion makes one code block of the selection.
 
   Done when: `⌘⌥C` over several blocks, lists included, makes one code block holding their Markdown, with no empty block added, and one undo restores them.
-
----
-
-## Open items
 
 ---
 
