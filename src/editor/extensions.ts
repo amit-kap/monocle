@@ -23,6 +23,7 @@ import { ListItemBlocks } from "./extensions/ListBlocks";
 import { LinkClicks, MarkdownLink } from "./extensions/MarkdownLink";
 import { MarkdownHardBreak } from "./extensions/MarkdownHardBreak";
 import { WikiLink } from "./extensions/WikiLink";
+import { MarkdownCopy } from "./extensions/MarkdownCopy";
 
 // The one extension stack the app ships with, shared by the editor pane and
 // the round-trip fixtures so the tests cannot drift from what runs.
@@ -80,6 +81,8 @@ export const appExtensions = [
     linkify: false,
     breaks: false,
   }),
+  // The Markdown of a selection as the plain text of a copy.
+  MarkdownCopy,
   SoftBreakSpace,
   TaskListTight,
   ParenNumberedList,

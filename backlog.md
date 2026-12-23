@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T116** `bug` **Copied lists keep their bullets as text**
-
-  Copying from the editor into a plain text field or a terminal drops all formatting signs and adds blank lines: a two-level list arrives as `a`, five blank lines, `b`. Pasting back into Monocle works, because it uses the rich copy.
-
-  Done when: the plain text of a copy is the Markdown of the selection, part of one line copies as just its words, and pasting into rich text apps still works.
-
 - **T115** `bug` **Small typing slips**
 
   Four things typed in the editor do not do what they should. `- [ ] ` makes a task inside a bullet (`- - [ ] t`). `1) ` is saved as `1.`. Tab in a code block jumps to the block handle instead of indenting. Backspace at the start of a heading joins it to the line above, while Notion first turns it into text.
