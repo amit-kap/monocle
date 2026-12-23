@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T104** `ux` Show the folder on same-name tabs: a tab whose note name exists more than once in the Places shows its folder in small text above the name, with enough of the path to tell the notes apart.
 - **T100** `chore` First backlink index uses a lot of CPU: reading a note costs less than half the CPU, because the app no longer asks for access to app folders it never used, so indexing 26,000 notes takes 5.5 s of CPU.
 - **T98** `bug` Returning to the window rescans everything: only a Place the watcher cannot vouch for (an external or network drive, a failed watch, lost events) is read again, and changes that arrive while a folder is being read are no longer lost.
 - **T97** `bug` Nested Places are scanned twice: a Place inside another Place takes its rows from the outer scan, so each folder is read once, and it is still read on its own when the outer scan leaves it out.
