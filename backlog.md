@@ -12,6 +12,12 @@
 
   Done when: the selected name and the favorite star are brass in both themes, the name stays at 4.5:1 or more on the selected row, and the brass rule names both exceptions.
 
+- **T103** `ux` **Bring the editor to Notion level**
+
+  Some elements still misbehave, such as collapsing bullet lists and pasting links, and the editor should feel as fast and dependable as Notion's. Review the whole editor view, test every block, list, fold, paste and link action, measure typing and opening speed on long notes, and add each problem found to the Inbox as its own item. Leads from a first read of the code: pasted Markdown is not turned into formatting, editing the text of a folded line loses its fold, and the fold arrows are rebuilt on every keystroke and caret move.
+
+  Done when: every editor action in `docs/prd.md` has been tried in the running app, list collapse and link pasting are compared with Notion's, typing and opening times on a long note are written down, and each problem has an Inbox item with steps to reproduce it.
+
 ---
 
 ## Open items
