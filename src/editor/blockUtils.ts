@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/react";
 import type { Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
 import { Fragment } from "@tiptap/pm/model";
 import { codeSource } from "./extensions/CodeBlock";
-import { computeFoldables, foldedKeys, foldedPositions, foldingKey } from "./extensions/Folding";
+import { computeFoldables, foldedKeys, foldedPositions, foldingKey, foldReach } from "./extensions/Folding";
 
 export type BlockHover = {
   from: number;
@@ -454,22 +454,6 @@ function rectFor(editor: Editor, block: BlockRef): DOMRect | null {
 }
 
 /**
- * Where the handle column starts. A bullet or number is drawn in the list's
- * padding, just left of the item's box, so the handle measures from the list's
- * edge instead to clear the marker, with a little slack because two-digit
- * numbers ("10.") spill past the padding. To-do items draw their checkbox
- * inside the item, so they keep their own edge.
- */
-const MARKER_SLACK = 6;
-
-function gutterLeft(editor: Editor, block: BlockRef, rect: DOMRect): number {
-  if (block.node.type.name !== "listItem") return rect.left;
-  const dom = editor.view.nodeDOM(block.from) as HTMLElement | null;
-  const list = dom?.parentElement;
-  return list ? list.getBoundingClientRect().left - MARKER_SLACK : rect.left;
-}
-
-/**
  * The middle of a block's first line. A heading, paragraph or list item centres
  * on its first line of text, so the handle lines up with the words beside it
  * however tall the block grows; a block with no line of its own (a rule, an
@@ -500,7 +484,8 @@ function toHover(editor: Editor, block: BlockRef, rect: DOMRect): BlockHover {
     from: block.from,
     to: block.to,
     top: rect.top,
-    left: gutterLeft(editor, block, rect),
+    // Where the fold arrow's column starts; the handle sits just left of it.
+    left: rect.left - foldReach(editor.state.doc, block.from),
     height: rect.height,
     center: firstLineCenter(editor.view.nodeDOM(block.from) as HTMLElement | null, rect),
     label: blockLabel(block.node),

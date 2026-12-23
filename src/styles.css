@@ -1712,7 +1712,8 @@ kbd {
 
 /* Folding (editor/extensions/Folding.ts). Display-only: a folded block is
    hidden, never removed. The chevron is neutral, never brass (rule 2). It
-   sits left of the block handle and shows on hover, and always when folded. */
+   sits between the block handle and the line, shows on hover, and always when
+   folded. */
 .tiptap .fold-hidden {
   display: none !important;
 }
@@ -1725,9 +1726,11 @@ kbd {
 .tiptap li {
   position: relative;
 }
+/* `--fold-x` (set per block by Folding.ts) is how far left of the block the
+   arrow starts: just past its bullet, number, checkbox or heading text. */
 .fold-toggle {
   position: absolute;
-  left: -48px;
+  left: calc(-1 * var(--fold-x));
   top: 4px;
   display: grid;
   place-items: center;
@@ -1742,19 +1745,26 @@ kbd {
   opacity: 0;
   user-select: none;
 }
-.tiptap li > .fold-toggle,
-.tiptap li > div > .fold-toggle {
-  left: -82px;
-}
-/* Task items have no bullet, so their block handle sits closer in. */
-.tiptap li[data-checked] > div > .fold-toggle {
-  left: -50px;
-}
 .tiptap h1 > .fold-toggle { top: 12px; }
 .tiptap h2 > .fold-toggle { top: 8px; }
-.tiptap h6 > .fold-toggle { top: 0; }
-.has-fold:hover > .fold-toggle,
-.has-fold:hover > div > .fold-toggle,
+/* Covers the way from the first line to its arrow, so the hover holds. */
+.tiptap .has-fold::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 100%;
+  width: var(--fold-x);
+  height: 28px;
+}
+.tiptap :is(h1, h2, h3, h4, h5, h6).has-fold::before {
+  bottom: 0;
+  height: auto;
+}
+/* Only the line under the pointer: an item stays quiet while the pointer is
+   anywhere in its nested lists. */
+.tiptap :is(h1, h2, h3, h4, h5, h6).has-fold:hover > .fold-toggle,
+.tiptap li.has-fold:hover:not(:has(> :is(ul, ol):hover, > div > :is(ul, ol):hover)) > .fold-toggle,
+.tiptap li.has-fold:hover:not(:has(> :is(ul, ol):hover, > div > :is(ul, ol):hover)) > div > .fold-toggle,
 .fold-toggle.is-folded,
 .fold-toggle:focus-visible {
   opacity: 1;

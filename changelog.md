@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T109** `ux` Fold arrow next to the line it folds: the arrow sits right beside its bullet, number, checkbox or heading and shows only for the line under the pointer; ⌘Return folds the line and ⌘⌥T folds or opens everything.
 - **T115** `bug` Small typing slips: - [ ] makes a plain task, 1) keeps its bracket, Tab indents code, Backspace turns a heading into text first, and a list mixing bullets and tasks no longer opens with an empty task.
 - **T110** `feat` Pasted Markdown becomes formatting: pasted headings, lists, tasks, quotes, code and tables become blocks, a list pasted into a list joins it, and one undo removes the paste.
 - **T116** `bug` Copied lists keep their bullets as text: the plain text of a copy is now the Markdown of the selection, so lists, headings and tables survive in a terminal or a plain field.

@@ -199,7 +199,8 @@ export function BlockHandles({
           const withinBand =
             event.clientY >= current.top - 6 &&
             event.clientY <= current.top + current.height + 6;
-          const inGutter = event.clientX <= current.left + 2;
+          // Left of the line: the fold arrow's 24px column and the handle.
+          const inGutter = event.clientX <= current.left + 24;
           if (withinBand && inGutter) return current;
         }
         return (
@@ -458,7 +459,7 @@ export function BlockHandles({
                 }
               }}
               className={`block-handle${menu ? " is-active" : ""}`}
-              style={{ top: handleTop, left: anchor.left - 26 }}
+              style={{ top: handleTop, left: anchor.left - 24 }}
             >
               <HandleIcon />
             </button>
@@ -474,7 +475,7 @@ export function BlockHandles({
           className="block-menu"
           style={{
             top: menuY ?? menu.top + MENU_GAP_BELOW,
-            left: menu.left - 26,
+            left: menu.left - 24,
           }}
         >
           <div className="block-menu-label">{menu.label}</div>

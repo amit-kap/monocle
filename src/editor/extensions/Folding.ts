@@ -99,6 +99,7 @@ export const foldingKey = new PluginKey<FoldState>("folding");
 type Meta =
   | { type: "toggle"; pos: number }
   | { type: "unfold"; positions: number[] }
+  | { type: "set"; positions: number[] }
   | { type: "load"; path: string | null; keys: string[] }
   /** A copy of [from, to) was inserted at `at`; its folds are copied too. */
   | { type: "copy"; from: number; to: number; at: number };
@@ -214,6 +215,9 @@ function applyFolding(tr: Transaction, value: FoldState): FoldState {
       if (!next.delete(meta.pos)) next.add(meta.pos);
     } else if (meta.type === "unfold") {
       for (const pos of meta.positions) next.delete(pos);
+    } else if (meta.type === "set") {
+      next.clear();
+      for (const pos of meta.positions) next.add(pos);
     } else {
       for (const pos of value.folded) {
         if (pos >= meta.from && pos < meta.to) next.add(meta.at + (pos - meta.from));
@@ -360,6 +364,66 @@ function splitFolded(state: EditorState): Transaction | null {
   return tr.setSelection(TextSelection.create(tr.doc, at + (inItem ? 2 : 1))).scrollIntoView();
 }
 
+/**
+ * How far left of a block's own box its fold arrow starts, in px: just past the
+ * marker it sits beside (bullet, one to three digit number, checkbox, heading
+ * text). The block handle sits outside this, so it reads the same numbers.
+ */
+export function foldReach(doc: PMNode, pos: number): number {
+  if (doc.nodeAt(pos)?.type.name !== "listItem") return 24;
+  const $pos = doc.resolve(pos);
+  if ($pos.parent.type.name !== "orderedList") return 40;
+  const digits = String((($pos.parent.attrs.start as number) ?? 1) + $pos.index()).length;
+  return digits < 2 ? 40 : digits === 2 ? 52 : 60;
+}
+
+/**
+ * ⌘Return: fold or unfold the innermost foldable block around the caret, the
+ * one on its line first, then the items and heading section it sits in.
+ */
+function toggleFoldAtCaret(view: EditorView): void {
+  const { doc, selection } = view.state;
+  const head = selection.head;
+  let found: Foldable | null = null;
+  for (const block of computeFoldables(doc)) {
+    if (block.hidden.length === 0 || (found && block.from < found.from)) continue;
+    const node = doc.nodeAt(block.from);
+    const around = node && head > block.from && head < block.from + node.nodeSize;
+    if (around || block.hidden.some(([a, b]) => head > a && head < b)) found = block;
+  }
+  if (found) toggleAt(view, found.from);
+}
+
+/** ⌘⌥T: unfold everything if anything is folded, else fold everything. */
+function toggleAllFolds(view: EditorView): void {
+  const { state } = view;
+  const all = computeFoldables(state.doc).filter((f) => f.hidden.length > 0);
+  const { folded } = foldState(state);
+  const open = all.some((f) => folded.has(f.from));
+  const positions = open ? [] : all.map((f) => f.from);
+  const tr = setFoldingMeta(state.tr, { type: "set", positions });
+  if (!open) {
+    // A caret about to be hidden goes to the outermost line that hides it.
+    const head = state.selection.head;
+    const hider = all
+      .filter((f) => f.hidden.some(([a, b]) => head > a && head < b))
+      .sort((a, b) => a.from - b.from)[0];
+    if (hider) tr.setSelection(Selection.near(tr.doc.resolve(hider.lineEnd), -1));
+  }
+  view.dispatch(tr);
+  flushFolds();
+}
+
+/** The fold shortcuts. ⌘ only, never Ctrl; a held key does not repeat. */
+function foldShortcut(view: EditorView, event: KeyboardEvent): boolean {
+  if (!event.metaKey || event.ctrlKey || event.shiftKey) return false;
+  // `code`: with Option held, macOS reports "†" for T.
+  const all = event.altKey && event.code === "KeyT";
+  if (!all && (event.altKey || event.key !== "Enter")) return false;
+  if (!event.repeat) (all ? toggleAllFolds : toggleFoldAtCaret)(view);
+  return true;
+}
+
 const CHEVRON_RIGHT = iconDataOf(chevronRight);
 const CHEVRON_DOWN = iconDataOf(chevronDown);
 
@@ -400,6 +464,7 @@ function buildDecorations(state: EditorState): DecorationSet {
     decorations.push(
       Decoration.node(block.from, block.from + node.nodeSize, {
         class: isFolded ? "has-fold is-folded" : "has-fold",
+        style: `--fold-x: ${foldReach(state.doc, block.from)}px`,
       }),
       Decoration.widget(block.from + 1, (view, getPos) => toggleButton(view, getPos, isFolded), {
         side: -1,
@@ -467,7 +532,7 @@ export const Folding = Extension.create({
         // search hit, Backspace) opens the fold instead of hiding it.
         appendTransaction(transactions, _old, state) {
           const metas = transactions.map((tr) => (tr.getMeta(foldingKey) as Meta | undefined)?.type);
-          if (metas.some((type) => type === "toggle" || type === "load")) return null;
+          if (metas.some((type) => type === "toggle" || type === "set" || type === "load")) return null;
           if (!transactions.some((tr) => tr.selectionSet || tr.docChanged)) return null;
           const blocks = hiding(state, state.selection.head);
           if (blocks.length === 0) return null;
@@ -481,6 +546,7 @@ export const Folding = Extension.create({
         },
         props: {
           decorations: (state) => buildDecorations(state),
+          handleKeyDown: foldShortcut,
         },
         view: () => ({
           update: (view, prev) => persist(view.state, prev),

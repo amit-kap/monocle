@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T109** `ux` **Fold arrow next to the line it folds**
-
-  Hovering a nested list line shows an arrow for every level above it, up to three at once, each about 80px left of its bullet, so it is hard to tell which one folds what. To reproduce: hover the third level of a nested list. There is also no fold shortcut. Notion shows one arrow, right beside the toggle's text, and folds with `⌘Return`, or everything with `⌘⌥T`.
-
-  Done when: hover shows only the arrow of the line under the pointer, beside its bullet or number, folded lines keep theirs, `⌘Return` folds and unfolds the current line, one shortcut folds or unfolds everything, and the block handle still fits.
-
 - **T114** `feat` **Notion's block shortcuts**
 
   Blocks can be duplicated and moved only from the block menu or by dragging. Notion has `⌘D` to duplicate, `⌘⇧↑` and `⌘⇧↓` to move, `⌘Return` to tick a task, and `⌘A` to select the block first and the whole note second. None of these work in Monocle today.
