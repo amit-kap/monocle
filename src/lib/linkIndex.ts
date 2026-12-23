@@ -1,11 +1,14 @@
-import { scanLinkedFiles } from "./context";
+import { scanLinkedFiles, type Scanned } from "./context";
+import { noteIndex, pathKey, targetKey } from "./wikiLink";
 
 // Who links to whom, for the Context section. Per note it keeps only the revision
-// read and the resolved links, never the text, so 26,000 notes stay small.
+// read, the resolved links and the names its wiki links give, never the text,
+// so 26,000 notes stay small. Wiki names are resolved when asked, so a note
+// added, renamed or removed moves them without reading anything again.
 // Built in small steps: reads run a few at a time and the work yields to the
 // event loop after a time budget, so no step blocks the UI.
 
-type Entry = { rev: number; links: readonly string[] | null };
+type Entry = { rev: number; links: readonly string[] | null; wiki: readonly string[] };
 
 const NONE: readonly string[] = [];
 
@@ -51,6 +54,10 @@ export class LinkIndex {
   private want = new Map<string, number>();
   /** target → the notes that link to it. */
   private from = new Map<string, Set<string>>();
+  /** base name → the notes with a wiki link naming it. */
+  private named = new Map<string, Set<string>>();
+  /** The notes as last synced: what wiki links resolve against. */
+  private notes: readonly { path: string }[] = [];
   /** Paths to read, in order. */
   private queue = new Set<string>();
   private running = 0;
@@ -84,11 +91,20 @@ export class LinkIndex {
 
   /** The notes that link to `target`, sorted. The note itself is not one. */
   backlinks(target: string): string[] {
-    const sources = this.from.get(target);
-    if (!sources) return [];
-    const out: string[] = [];
-    for (const path of sources) if (path !== target) out.push(path);
-    return out.sort();
+    const out = new Set(this.from.get(target));
+    const key = pathKey(target);
+    const naming = this.named.get(key);
+    if (naming) {
+      const notes = noteIndex(this.notes);
+      for (const path of naming) {
+        const names = this.entries.get(path)?.wiki ?? NONE;
+        if (names.some((n) => targetKey(n) === key && notes.resolve(n, path) === target)) {
+          out.add(path);
+        }
+      }
+    }
+    out.delete(target);
+    return [...out].sort();
   }
 
   /**
@@ -98,7 +114,9 @@ export class LinkIndex {
   sync(notes: readonly { path: string }[], revs: Readonly<Record<string, number>>): void {
     const next = new Map<string, number>();
     for (const note of notes) next.set(note.path, revs[note.path] ?? 0);
-    let changed = false;
+    // A note added or gone can move where a wiki link points.
+    let changed = notes !== this.notes && this.named.size > 0;
+    this.notes = notes;
     for (const path of this.want.keys()) {
       if (next.has(path)) continue;
       this.drop(path);
@@ -154,6 +172,7 @@ export class LinkIndex {
 
   private async index(path: string, rev: number, signal: AbortSignal): Promise<void> {
     let links: readonly string[] | null = null;
+    let wiki: readonly string[] = NONE;
     try {
       const text = await this.read(path);
       const found = signal.aborted ? undefined : await this.parse(text, path, signal);
@@ -163,7 +182,8 @@ export class LinkIndex {
         if (!this.isCurrent(path)) this.queue.add(path);
         return;
       }
-      links = found;
+      links = found.links.length ? found.links : NONE;
+      if (found.wiki.length) wiki = found.wiki;
     } catch {
       // Unreadable: it cannot be said to link anywhere.
     }
@@ -174,7 +194,7 @@ export class LinkIndex {
       if (this.want.has(path)) this.queue.add(path);
       return;
     }
-    this.store(path, { rev, links });
+    this.store(path, { rev, links, wiki });
     await this.pause(signal);
   }
 
@@ -183,13 +203,13 @@ export class LinkIndex {
     text: string,
     path: string,
     signal: AbortSignal,
-  ): Promise<readonly string[] | undefined> {
+  ): Promise<Scanned | undefined> {
     const steps = scanLinkedFiles(text, path);
     for (;;) {
       const start = this.now();
       const step = steps.next();
       this.spent += this.now() - start;
-      if (step.done) return step.value.length ? step.value : NONE;
+      if (step.done) return step.value;
       if (await this.pause(signal)) return undefined;
     }
   }
@@ -222,6 +242,12 @@ export class LinkIndex {
         sources.add(path);
       }
     }
+    for (const name of entry.wiki) {
+      const key = targetKey(name);
+      let sources = this.named.get(key);
+      if (!sources) this.named.set(key, (sources = new Set()));
+      sources.add(path);
+    }
   }
 
   private unlink(path: string): void {
@@ -231,6 +257,12 @@ export class LinkIndex {
       const sources = this.from.get(target);
       sources?.delete(path);
       if (sources?.size === 0) this.from.delete(target);
+    }
+    for (const name of old.wiki) {
+      const key = targetKey(name);
+      const sources = this.named.get(key);
+      sources?.delete(path);
+      if (sources?.size === 0) this.named.delete(key);
     }
   }
 

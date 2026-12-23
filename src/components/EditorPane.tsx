@@ -31,6 +31,8 @@ import { BlockHandles } from "./BlockHandles";
 import { CodeBlockLanguage } from "./CodeBlockLanguage";
 import { PathLine } from "./PathLine";
 import { revealHeading, setFoldPath } from "../editor/extensions/Folding";
+import { setWikiContext } from "../editor/extensions/WikiLink";
+import { followWikiLink } from "../lib/wikiOpen";
 import { PropertiesBlock } from "./PropertiesBlock";
 import { ResizeHandle } from "./ResizeHandle";
 import { SelectionToolbar } from "./SelectionToolbar";
@@ -85,6 +87,7 @@ export function EditorPane() {
   const renameNote = useStore((s) => s.renameNote);
   const setLiveText = useStore((s) => s.setLiveText);
   const view = useStore((s) => s.view);
+  const notes = useStore((s) => s.notes);
   const headingRequest = useStore((s) => s.headingRequest);
 
   const [editorDom, setEditorDom] = useState<HTMLDivElement | null>(null);
@@ -427,6 +430,15 @@ export function EditorPane() {
     // Relative image paths in a note are relative to the note's own folder.
     setImageBaseDir(noteDir(activePath));
   }, [activePath]);
+
+  // `[[links]]` resolve against the notes there are, from the open note.
+  useEffect(() => {
+    setWikiContext({
+      notes,
+      path: activePath,
+      open: (path, heading, newTab) => void followWikiLink(path, heading, newTab),
+    });
+  }, [notes, activePath]);
 
   useEffect(() => {
     // Let the unsaved-changes prompt save this buffer on the user's behalf.

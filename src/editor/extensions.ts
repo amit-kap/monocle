@@ -21,6 +21,7 @@ import { FootnoteDef, FootnoteRef } from "./extensions/Footnotes";
 import { ListItemBlocks } from "./extensions/ListBlocks";
 import { ExternalLinkClicks, MarkdownLink } from "./extensions/MarkdownLink";
 import { MarkdownHardBreak } from "./extensions/MarkdownHardBreak";
+import { WikiLink } from "./extensions/WikiLink";
 
 // The one extension stack the app ships with, shared by the editor pane and
 // the round-trip fixtures so the tests cannot drift from what runs.
@@ -47,6 +48,8 @@ export const appExtensions = [
   RawHtmlBlock,
   FootnoteRef,
   FootnoteDef,
+  // `[[Note]]`, kept as written.
+  WikiLink,
   // Without this, `![alt](img.png)` is dropped from the document on load and
   // the image is gone from the file on the next save. LocalImages resolves
   // relative paths through the asset protocol; ImageWithPlaceholder draws

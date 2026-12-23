@@ -559,6 +559,26 @@ body {
   cursor: pointer;
 }
 
+/* `[[Note]]` reads as a link; one with no note yet is faint. */
+.tiptap .wiki-link {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--text-muted);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.tiptap .wiki-link-missing {
+  color: var(--text-faint);
+  text-decoration-color: var(--text-faint);
+  text-decoration-style: dashed;
+  cursor: text;
+}
+.tiptap .wiki-link.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* Images are inline nodes, because in markdown an image can sit mid-sentence.
    Tailwind's preflight makes images `display: block`, which would break the
    line around a mid-sentence image, so force them back to inline.

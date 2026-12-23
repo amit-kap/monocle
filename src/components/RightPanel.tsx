@@ -21,6 +21,7 @@ import {
 } from "../lib/diff";
 import { linkedFiles, runChecks, type Check } from "../lib/context";
 import { LinkIndex } from "../lib/linkIndex";
+import { noteIndex } from "../lib/wikiLink";
 import { pathExists, readNote } from "../lib/fs";
 import { timeAgo } from "../lib/time";
 import { baseName } from "../lib/treeView";
@@ -71,6 +72,7 @@ function OutlineSection() {
   const liveText = shown.current;
   const activePath = useStore((s) => s.activePath);
   const goToHeading = useStore((s) => s.goToHeading);
+  const notes = useStore((s) => s.notes);
   const headings = useMemo(() => parseHeadings(liveText), [liveText]);
   const [checks, setChecks] = useState<Check[]>([]);
 
@@ -78,7 +80,7 @@ function OutlineSection() {
     if (!activePath) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      void runChecks(liveText, activePath, pathExists).then((found) => {
+      void runChecks(liveText, activePath, pathExists, () => noteIndex(notes)).then((found) => {
         if (!cancelled) setChecks(found);
       });
     }, 300);
@@ -86,7 +88,7 @@ function OutlineSection() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [liveText, activePath]);
+  }, [liveText, activePath, notes]);
 
   const smallest = headings.length
     ? Math.min(...headings.map((h) => h.level))
@@ -168,8 +170,11 @@ function ContextSection({
   });
   const own = useMemo(() => (open ? estimateTokens(liveText) : 0), [open, liveText]);
   const linkKey = useMemo(
-    () => (open && activePath ? linkedFiles(liveText, activePath).join("\n") : ""),
-    [open, liveText, activePath],
+    () =>
+      open && activePath
+        ? linkedFiles(liveText, activePath, () => noteIndex(notes)).join("\n")
+        : "",
+    [open, liveText, activePath, notes],
   );
   // The path is part of the state so a switch never shows the old note's rows.
   const linked = linkedState.path === activePath ? linkedState.rows : [];

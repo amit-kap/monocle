@@ -167,6 +167,44 @@ describe(`Context section at ${COUNT} notes`, () => {
     expect(io.parses).toEqual([]);
   });
 
+  it("resolves wiki backlinks among all of them, and moves them without reading a source", async () => {
+    // n3 of every folder names n2 too: each means the one beside it.
+    for (const [path, text] of big.text) {
+      if (path.endsWith("/n3.md")) io.text.set(path, `${text}\nAnd [[n2]].\n`);
+    }
+    io.text.set(B, "Back to [[f0/s0/n2|the first]] and [[Added]].\n");
+    reset();
+    act(() => root.render(<RightPanel />));
+    await untilQuiet();
+    const shown = () =>
+      [...container.querySelectorAll("[data-context-backlink]")].map((e) => e.textContent);
+    expect(io.reads.length).toBeGreaterThanOrEqual(COUNT);
+    expect(io.parses.length).toBe(COUNT);
+    // The markdown link from n3 beside it, and B's wiki link: one row each.
+    expect(shown()).toEqual(["n3.md", "n1.md"]);
+
+    // A new note is read; the notes linking to it are not read again.
+    reset();
+    const added = `${big.root}/f0/Added.md`;
+    await act(async () => {
+      useStore.setState({ notes: [...big.notes, { name: "Added.md", path: added }] });
+    });
+    await untilQuiet();
+    expect(io.reads).toEqual([added]);
+    reset();
+    await act(async () => {
+      await useStore.getState().openNote(added);
+    });
+    await untilQuiet();
+    expect(shown()).toEqual(["n1.md"]);
+    await act(async () => {
+      useStore.setState({ notes: big.notes });
+    });
+    await untilQuiet();
+    expect(shown()).toEqual([]);
+    expect(io.parses).toEqual([]);
+  });
+
   it("stops reading soon after the panel is hidden mid-index", async () => {
     let release!: () => void;
     io.gate = new Promise<void>((r) => (release = r));

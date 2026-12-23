@@ -13,7 +13,16 @@ export const MarkdownText = Text.extend({
   addStorage() {
     return {
       markdown: {
-        serialize(state: MarkdownSerializerState, node: PMNode) {
+        serialize(state: MarkdownSerializerState, node: PMNode, parent: PMNode, index: number) {
+          // `(` right after `[[x]]` would turn it into an ordinary link.
+          if (
+            index > 0 &&
+            node.text?.startsWith("(") &&
+            parent.child(index - 1).type.name === "wikiLink" &&
+            (state as unknown as { out: string }).out.endsWith("]]")
+          ) {
+            state.write("\\");
+          }
           const inAutolink = (state as unknown as { inAutolink?: boolean }).inAutolink;
           state.text(escapeAngles(node.text ?? ""), !inAutolink);
         },

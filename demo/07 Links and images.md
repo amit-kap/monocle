@@ -8,6 +8,10 @@ A [reference-style link][ref] (saved as an inline link if you edit this line).
 
 [ref]: https://example.com
 
+## Wiki links
+
+A note by name: [[02 Inline formatting]], with other text: [[06 Tables|the tables note]], to a heading: [[07 Links and images#Images]], and one that does not exist yet: [[Not written yet]].
+
 ## Images
 
 From the assets folder (SVG):
