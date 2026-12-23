@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { TreeNode } from "./types";
+// @ts-expect-error type error without @types/node package
+import { readFileSync } from "node:fs";
 
 // Plan conformance: one test per item of brief-gap-plan.md, run against the
 // whole app with the file system mocked. Each describe is a milestone.
@@ -2480,5 +2482,92 @@ describe("T12 folder dot", () => {
     act(() => useStore.setState({ gitDirty: new Set() }));
     await tick();
     expect(folder().querySelector("[data-changed-dot]")).toBeNull();
+  });
+});
+
+describe("T102 brass on the selected row and the favorite star", () => {
+  // jsdom resolves no custom properties, so match the elements against the
+  // selectors styles.css paints with each brass ink.
+  const css: string = readFileSync("src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const painted = (ink: string) =>
+    [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => new RegExp(`(^|[;\\s])color: var\\(${ink}\\)`).test(m[2]))
+      .map((m) => m[1].trim())
+      .filter((selector) => !selector.includes("::selection") && !selector.includes(":hover"));
+  const brass = (el: Element) =>
+    [...painted("--row-selected-ink"), ...painted("--accent")].some((s) => el.matches(s));
+  const brassIn = (scope: Element) => [scope, ...scope.querySelectorAll("*")].filter(brass);
+  const names = (scope: Element) => brassIn(scope).map((el) => el.textContent);
+
+  it("turns only the open note's name brass, in the tree and in Favorites", async () => {
+    await boot({
+      favorites: [
+        { path: `${ROOT}/README.md`, kind: "note" },
+        { path: `${ROOT}/CLAUDE.md`, kind: "note" },
+      ],
+    });
+    await act(async () => {
+      (row(`${ROOT}/README.md`) as HTMLElement).click();
+    });
+    await tick();
+    expect(names(row(`${ROOT}/README.md`)!)).toEqual(["README.md"]);
+    expect(names(row(`${ROOT}/CLAUDE.md`)!)).toEqual([]);
+    expect(names(row(`${ROOT}/docs`)!)).toEqual([]);
+    expect(names(q(`[data-favorite="${ROOT}/README.md"]`)!)).toEqual(["README.md"]);
+    expect(names(q(`[data-favorite="${ROOT}/CLAUDE.md"]`)!)).toEqual([]);
+  });
+
+  it("turns the open folder's name brass, in the tree and in Favorites", async () => {
+    await boot({ favorites: [{ path: `${ROOT}/docs`, kind: "folder" }] });
+    await act(async () => {
+      (row(`${ROOT}/docs`) as HTMLElement).click();
+    });
+    await tick();
+    expect(names(row(`${ROOT}/docs`)!)).toEqual(["docs"]);
+    expect(names(q(`[data-favorite="${ROOT}/docs"]`)!)).toEqual(["docs"]);
+    expect(names(row(`${ROOT}/README.md`)!)).toEqual([]);
+  });
+
+  it("turns a selected Place header's name brass, not its chevron or icon", async () => {
+    await boot();
+    await act(async () => {
+      (row(ROOT) as HTMLElement).click();
+    });
+    await tick();
+    expect(names(row(ROOT)!)).toEqual(["Projects"]);
+  });
+
+  it("paints the star of a live favorite, and nothing else on a missing one", async () => {
+    const gone = `${ROOT}/gone.md`;
+    await boot({
+      favorites: [
+        { path: gone, kind: "note" },
+        { path: `${ROOT}/README.md`, kind: "note" },
+      ],
+    });
+    const live = q(`[data-favorite-remove="${ROOT}/README.md"]`)!;
+    expect(brassIn(live)).toHaveLength(1);
+    expect(brassIn(live)[0].querySelector("svg.fill-current")).not.toBeNull();
+    expect(brassIn(q(`[data-favorite-remove="${gone}"]`)!)).toEqual([]);
+    act(() => useStore.setState({ activePath: gone }));
+    expect(brassIn(q(`[data-favorite="${gone}"]`)!)).toEqual([]);
+  });
+
+  it("leaves search results neutral", async () => {
+    await boot();
+    await act(async () => {
+      (row(`${ROOT}/README.md`) as HTMLElement).click();
+    });
+    await openSearch();
+    const input = q<HTMLInputElement>("input[data-search]")!;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(input, "README");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await tick();
+    expect(q("[data-row-tokens]")).not.toBeNull();
+    expect(row(`${ROOT}/README.md`)).not.toBeNull();
+    expect(names(row(`${ROOT}/README.md`)!)).toEqual([]);
   });
 });

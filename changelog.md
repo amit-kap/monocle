@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T102** `ux` Brass for selected row and favorite star: the selected note or folder's name in the sidebar and the star on a favorite are now brass in both themes, readable at 4.5:1 or more.
 - **T104** `ux` Show the folder on same-name tabs: a tab whose note name exists more than once in the Places shows its folder in small text above the name, with enough of the path to tell the notes apart.
 - **T100** `chore` First backlink index uses a lot of CPU: reading a note costs less than half the CPU, because the app no longer asks for access to app folders it never used, so indexing 26,000 notes takes 5.5 s of CPU.
 - **T98** `bug` Returning to the window rescans everything: only a Place the watcher cannot vouch for (an external or network drive, a failed watch, lost events) is read again, and changes that arrive while a folder is being read are no longer lost.

@@ -279,6 +279,8 @@ function Row({
         />
       ) : (
         <span
+          // Search results keep their neutral names (T102).
+          data-row-name={handlers.showTokens ? undefined : true}
           className={`min-w-0 flex-1 truncate ${
             isDir || selected ? "font-medium" : ""
           } ${dim ? "text-[var(--text-faint)]" : isDir ? "text-[var(--text)]" : ""}`}
@@ -387,7 +389,12 @@ function PlaceRow({
       )}
       <FolderRootIcon className="size-3.5 shrink-0" />
       <span className="min-w-0 flex-1 truncate">
-        <span className="font-semibold text-[var(--text)]">{node.name}</span>
+        <span
+          data-row-name={handlers.showTokens ? undefined : true}
+          className="font-semibold text-[var(--text)]"
+        >
+          {node.name}
+        </span>
         {node.hint && <span className="ml-1.5 text-[var(--text-faint)]">{node.hint}</span>}
         {node.missing && (
           <span data-place-missing className="ml-1.5 text-[var(--text-faint)]">

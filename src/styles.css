@@ -2,7 +2,8 @@
 
 /* Brass & Graphite: warm bone paper, graphite ink, brass used only for state
    (checked boxes, focus rings, the current block, the drop line) — never for
-   body copy, where it sits under 4.5:1. */
+   body copy, where it sits under 4.5:1. Two exceptions (T102): the selected
+   row's name in the sidebar and the star on a favorite. */
 :root {
   color-scheme: light;
   --bg: #fbfaf7;
@@ -23,6 +24,9 @@
   --selection: rgba(168, 117, 38, 0.14);
   /* Deeper than --accent so selected text stays above 4.5:1 on the wash. */
   --selection-ink: #8a5a1e;
+  /* The selected sidebar row's name (T102): 4.5:1 or more on --bg-active over
+     --bg-sidebar, where --accent is too pale in light. */
+  --row-selected-ink: var(--selection-ink);
   --btn-primary-bg: #23211c;
   --btn-primary-fg: #fbfaf7;
   --scroll-thumb: rgba(35, 33, 28, 0.18);
@@ -1604,6 +1608,21 @@ kbd {
 :is([data-search-favorite]:hover, [data-search-favorite][data-active="true"]) > svg,
 :is([data-search-favorite]:hover, [data-search-favorite][data-active="true"]) > span:first-of-type {
   color: var(--text);
+}
+
+/* The two brass exceptions (T102). Only the name of the selected row turns
+   brass, not its icons; a missing favorite stays faint. The attribute selectors
+   outweigh the neutral hover rules above. */
+[data-tree-row][data-active="true"][aria-selected="true"] [data-row-name],
+[data-favorite][data-active="true"]:not([data-missing]) [data-row-name] {
+  color: var(--row-selected-ink);
+}
+[data-favorite-star] {
+  color: var(--accent);
+}
+/* The star's own hover chip darkens the ground, so the star deepens with it. */
+[data-favorite-remove]:hover > [data-favorite-star] {
+  color: var(--selection-ink);
 }
 
 /* The folder page's rows follow the tree: background tint and neutral ink/icons

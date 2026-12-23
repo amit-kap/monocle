@@ -752,7 +752,9 @@ export function Sidebar() {
                         ) : (
                           <FileTextIcon className="size-4 shrink-0 text-[var(--text-faint)]" />
                         )}
-                        <span className="min-w-0 flex-1 truncate">{baseName(path)}</span>
+                        <span data-row-name className="min-w-0 flex-1 truncate">
+                          {baseName(path)}
+                        </span>
                       </button>
                       {/* The star shows on hover, like a tree row's buttons; clicking it unstars. */}
                       <button
@@ -763,7 +765,10 @@ export function Sidebar() {
                         onClick={() => toggleFavorite(path, kind)}
                         className="absolute right-1 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-active)] hover:text-[var(--text)] focus-visible:opacity-100 group-hover/row:opacity-100"
                       >
-                        <StarIcon className="size-3.5 fill-current" />
+                        {/* Brass marks a live favorite (T102); a missing one stays neutral. */}
+                        <span data-favorite-star={missing ? undefined : true} className="grid place-items-center">
+                          <StarIcon className="size-3.5 fill-current" />
+                        </span>
                       </button>
                     </div>
                   );

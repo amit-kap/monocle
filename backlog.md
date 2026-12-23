@@ -10,12 +10,6 @@
 
   Done when: the path stays visible at any scroll position while the bar is shown, each folder in it opens its page, the bar and the View menu both hide it, the View menu brings it back and has a tick that matches, and the choice is remembered after a restart.
 
-- **T102** `ux` **Brass for selected row and favorite star**
-
-  In the file tree the selected row's name takes the brass color, and so does the star icon on favorites, so both stand out from the graphite rows. This adds two exceptions to the brass rule in `AGENTS.md`, `docs/prd.md` and `docs/decisions.md`. The light theme needs a deeper brass for the name, because `--accent` is only 3.9:1 on the sidebar.
-
-  Done when: the selected name and the favorite star are brass in both themes, the name stays at 4.5:1 or more on the selected row, and the brass rule names both exceptions.
-
 - **T101** `ux` **Right panel sections instead of tabs**
 
   The right panel splits Outline, Changes and Context into tabs, so only one shows at a time. Replace the tabs with three sections stacked in one panel, each of which collapses and expands on its own.

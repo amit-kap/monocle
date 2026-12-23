@@ -6,7 +6,7 @@ Verify: `npm test && npm run build`
 
 ## Rules
 1. Markdown round-trip must stay byte-identical: open then save leaves the file unchanged. Every note in `demo/` is checked by `demoFolder.test.ts`.
-2. Brass (`--accent`) is a state colour only: checks, focus rings, current block, drop line, caret. Never body copy, links or icons.
+2. Brass (`--accent`) is a state colour only: checks, focus rings, current block, drop line, caret. Never body copy, links or icons. Two exceptions (T102): the name of the selected sidebar row (a note or folder, in the tree or Favorites) and the filled star on a favorite.
 3. Keep contrast: `--text-faint` is `#767066` light and `#938E84` dark.
 4. Raw HTML is kept and written back exactly, never rendered, until a sanitiser and a CSP exist.
 5. Never mutate the document to display images; relative image paths resolve at display time only.
