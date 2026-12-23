@@ -1,5 +1,11 @@
 ## Inbox
 
+- **T101** `ux` **Right panel sections instead of tabs**
+
+  The right panel splits Outline, Changes and Context into tabs, so only one shows at a time. Replace the tabs with three sections stacked in one panel, each of which collapses and expands on its own.
+
+  Done when: the right panel has no tabs, Outline, Changes and Context each open and close from their header by mouse and keyboard, their open state is remembered after a restart, and a collapsed Context reads no notes.
+
 ---
 
 ## Open items
