@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T108** `bug` **Keep folds in place while editing**
-
-  A folded line unfolds as soon as it is edited, because a fold is remembered by the line's text. To reproduce: fold `- one` with a nested `- kid`, then type a letter in `one`; headings do the same. Return at the end of the folded line is worse: the new line lands above the hidden items and takes them over (`- one`, `- new`, then `- kid` under `new`). Two lines with the same text can also swap folds when one is renamed or deleted. In Notion a closed toggle stays closed while its title is edited, and Return adds a new line after it.
-
-  Done when: a folded heading or list item stays folded while its text is edited, moved, or undone, Return at its end adds a line after the hidden part, lines with the same text never swap folds, and folds still come back after a restart.
-
 - **T117** `bug` **Added lines readable in dark mode**
 
   Added lines in Changes use a fixed dark green (`#2f6b3a` in `RightPanel.tsx`) in both themes, so they are hard to read in dark mode. The theme already has a lighter green for this, `--diff-add`.

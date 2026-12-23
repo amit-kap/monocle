@@ -23,6 +23,8 @@ export function slashItemsFor(editor: Editor, query: string): SlashItem[] {
 
 export const SlashCommand = Extension.create({
   name: "slashCommand",
+  // While the menu is open its Return wins over folding's and the lists'.
+  priority: 200,
 
   addProseMirrorPlugins() {
     return [

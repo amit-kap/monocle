@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/react";
 import type { Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
 import { Fragment } from "@tiptap/pm/model";
 import { codeSource } from "./extensions/CodeBlock";
-import { computeFoldables, foldedKeys } from "./extensions/Folding";
+import { computeFoldables, foldedKeys, foldedPositions, foldingKey } from "./extensions/Folding";
 
 export type BlockHover = {
   from: number;
@@ -824,9 +824,14 @@ export function duplicateBlock(editor: Editor, from: number, to: number): void {
   const node = editor.state.doc.nodeAt(from);
   if (!node) return;
   const foldedEnd = foldedSectionEnd(editor, from, node);
-  if (foldedEnd !== null) {
-    const content = editor.state.doc.slice(from, foldedEnd).content;
-    editor.view.dispatch(editor.state.tr.insert(foldedEnd, content));
+  const end = foldedEnd ?? to;
+  const hasFolds = foldedPositions(editor.state).some((pos) => pos >= from && pos < end);
+  if (hasFolds) {
+    // The copy keeps the folds. Unlike `insertContentAt`, this leaves the
+    // caret where it was, so it cannot land in the copy and open it.
+    const content = editor.state.doc.slice(from, end).content;
+    const tr = editor.state.tr.insert(end, content);
+    editor.view.dispatch(tr.setMeta(foldingKey, { type: "copy", from, to: end, at: end }));
     editor.commands.focus();
     return;
   }

@@ -1,8 +1,15 @@
 import { Extension } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, Selection, type EditorState } from "@tiptap/pm/state";
+import {
+  Plugin,
+  PluginKey,
+  Selection,
+  TextSelection,
+  type EditorState,
+  type Transaction,
+} from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
-import { readFolds, writeFolds } from "../../lib/folds";
+import { flushFolds, queueFolds, readFolds } from "../../lib/folds";
 import * as chevronRight from "lucide-react/icons/chevron-right";
 import * as chevronDown from "lucide-react/icons/chevron-down";
 import { iconDataOf, lucideSvg } from "../lucideSvg";
@@ -12,11 +19,12 @@ import { iconDataOf, lucideSvg } from "../lucideSvg";
 // blocks get a `fold-hidden` node decoration; the fold state lives in this
 // plugin and is mirrored to localStorage per note path (lib/folds.ts).
 //
-// A block is identified by content, not position, so edits elsewhere in the
-// note do not shift which block is folded:
+// While a note is open the state holds folded blocks by document position,
+// mapped through every transaction, so editing, moving or undoing a folded line
+// keeps it folded and same-text lines never swap folds. Content keys are only
+// the storage format:
 //   heading   h<level>|<text>|<n>      n-th heading with that level and text
 //   list item l|<first line text>|<n>  n-th item with that first line
-// Retitling a folded heading forgets its fold (it unfolds); that is the cost.
 
 export type Foldable = {
   key: string;
@@ -83,56 +91,178 @@ export function computeFoldables(doc: PMNode): Foldable[] {
   return out;
 }
 
-type FoldState = { folded: Set<string>; path: string | null };
+/** `loads` counts note switches, so a load is never mistaken for an edit to save. */
+type FoldState = { folded: ReadonlySet<number>; path: string | null; loads: number };
 
 export const foldingKey = new PluginKey<FoldState>("folding");
 
 type Meta =
-  | { type: "toggle"; key: string }
-  | { type: "unfold"; keys: string[] }
-  | { type: "load"; path: string | null; keys: string[] };
+  | { type: "toggle"; pos: number }
+  | { type: "unfold"; positions: number[] }
+  | { type: "load"; path: string | null; keys: string[] }
+  /** A copy of [from, to) was inserted at `at`; its folds are copied too. */
+  | { type: "copy"; from: number; to: number; at: number };
 
 export function foldState(state: EditorState): FoldState {
-  return foldingKey.getState(state) ?? { folded: new Set(), path: null };
+  return foldingKey.getState(state) ?? { folded: new Set(), path: null, loads: 0 };
 }
 
-/** Fold keys currently folded, for tests. */
-export function foldedKeys(state: EditorState): string[] {
+export function foldedPositions(state: EditorState): number[] {
   return [...foldState(state).folded];
 }
 
-function persist(state: EditorState, prune = false): void {
-  const { folded, path } = foldState(state);
-  if (!path) return;
-  // On a deliberate toggle keep only keys that still name a block, so
-  // retitled headings don't pile up. Other saves never prune: the document
-  // may be mid-swap between notes.
-  const live = prune ? new Set(computeFoldables(state.doc).map((f) => f.key)) : null;
-  writeFolds(path, live ? [...folded].filter((k) => live.has(k)) : [...folded]);
+/** Fold keys currently folded: what is stored, and what tests read. */
+export function foldedKeys(state: EditorState): string[] {
+  const { folded } = foldState(state);
+  if (folded.size === 0) return [];
+  return computeFoldables(state.doc)
+    .filter((f) => folded.has(f.from))
+    .map((f) => f.key);
 }
 
-/** Fold or unfold one block. Folding moves a caret it would hide to the block's line. */
-export function toggleFold(view: EditorView, key: string): void {
+function positionsOf(doc: PMNode, keys: Iterable<string>): Set<number> {
+  const wanted = new Set(keys);
+  if (wanted.size === 0) return new Set();
+  return new Set(computeFoldables(doc).filter((f) => wanted.has(f.key)).map((f) => f.from));
+}
+
+const isItem = (node: PMNode): boolean => node.type.name === "listItem" || node.type.name === "taskItem";
+
+/** The heading or list item whose first line holds `pos`. */
+function blockAtLine(doc: PMNode, pos: number): number | null {
+  const $pos = doc.resolve(pos);
+  for (let depth = $pos.depth; depth > 0; depth -= 1) {
+    const node = $pos.node(depth);
+    if (depth === 1 && node.type.name === "heading") return $pos.before(depth);
+    if (isItem(node)) return $pos.index(depth) === 0 ? $pos.before(depth) : null;
+  }
+  return null;
+}
+
+/** Whether a transaction swapped out the whole document (setContent). */
+function replacesAll(tr: Transaction): boolean {
+  return tr.mapping.maps.some((map, i) => {
+    const size = tr.docs[i].content.size;
+    let all = false;
+    map.forEach((from, to) => {
+      if (from === 0 && to === size) all = true;
+    });
+    return all;
+  });
+}
+
+/**
+ * Where a block went when its position was deleted: a move (or the undo of
+ * one) and a list-kind change put the very same line node back somewhere. Only
+ * newly inserted ranges are searched, so a fold never jumps to another line.
+ */
+function findMoved(tr: Transaction, line: PMNode): number | null {
+  let found: number | null = null;
+  tr.mapping.maps.forEach((map, i) => {
+    const later = tr.mapping.slice(i + 1);
+    map.forEach((_from, _to, start, end) => {
+      const from = later.map(start, -1);
+      const to = later.map(end, 1);
+      if (found !== null || to <= from) return;
+      tr.doc.nodesBetween(from, to, (node, pos) => {
+        if (found === null && node === line && pos >= from) found = blockAtLine(tr.doc, pos + 1);
+        return found === null;
+      });
+    });
+  });
+  return found;
+}
+
+/** Folded positions after a document change. */
+function mapFolded(tr: Transaction, folded: ReadonlySet<number>): Set<number> {
+  if (replacesAll(tr)) {
+    // Nothing to map: find the same lines again by content.
+    const keys = computeFoldables(tr.before)
+      .filter((f) => folded.has(f.from))
+      .map((f) => f.key);
+    return positionsOf(tr.doc, keys);
+  }
+  const next = new Set<number>();
+  for (const pos of folded) {
+    const node = tr.before.nodeAt(pos);
+    if (!node) continue;
+    const item = isItem(node);
+    const line = item ? node.firstChild : node;
+    if (!line) continue;
+    // Map the start of the block's line, not the block: wrapping, lifting and
+    // retyping replace the tokens around the text but keep the text.
+    const mapped = tr.mapping.mapResult(pos + (item && line.isTextblock ? 2 : 1), 1);
+    const block = (mapped.deletedAcross ? null : blockAtLine(tr.doc, mapped.pos)) ?? findMoved(tr, line);
+    if (block !== null) next.add(block);
+  }
+  return next;
+}
+
+function applyFolding(tr: Transaction, value: FoldState): FoldState {
+  const meta = tr.getMeta(foldingKey) as Meta | undefined;
+  if (meta?.type === "load") {
+    return { path: meta.path, folded: positionsOf(tr.doc, meta.keys), loads: value.loads + 1 };
+  }
+  let folded = value.folded;
+  if (tr.docChanged && folded.size > 0) {
+    const mapped = mapFolded(tr, folded);
+    if (mapped.size !== folded.size || [...mapped].some((pos) => !folded.has(pos))) folded = mapped;
+  }
+  if (meta) {
+    const next = new Set(folded);
+    if (meta.type === "toggle") {
+      if (!next.delete(meta.pos)) next.add(meta.pos);
+    } else if (meta.type === "unfold") {
+      for (const pos of meta.positions) next.delete(pos);
+    } else {
+      for (const pos of value.folded) {
+        if (pos >= meta.from && pos < meta.to) next.add(meta.at + (pos - meta.from));
+      }
+    }
+    folded = next;
+  }
+  return folded === value.folded ? value : { ...value, folded };
+}
+
+/** Folded blocks that hide `pos`. */
+function hiding(state: EditorState, pos: number): Foldable[] {
+  const { folded } = foldState(state);
+  if (folded.size === 0) return [];
+  return computeFoldables(state.doc).filter(
+    (f) => folded.has(f.from) && f.hidden.some(([a, b]) => pos > a && pos < b),
+  );
+}
+
+function setFoldingMeta(tr: Transaction, meta: Meta): Transaction {
+  return tr.setMeta(foldingKey, meta).setMeta("addToHistory", false);
+}
+
+function toggleAt(view: EditorView, pos: number): void {
   const state = view.state;
-  const tr = state.tr.setMeta(foldingKey, { type: "toggle", key } satisfies Meta).setMeta("addToHistory", false);
-  const folding = !foldState(state).folded.has(key);
-  const block = computeFoldables(state.doc).find((f) => f.key === key);
-  if (folding && block) {
+  const tr = setFoldingMeta(state.tr, { type: "toggle", pos });
+  const block = computeFoldables(state.doc).find((f) => f.from === pos);
+  if (!block) return;
+  if (!foldState(state).folded.has(pos)) {
     const head = state.selection.head;
     if (block.hidden.some(([a, b]) => head > a && head < b)) {
       tr.setSelection(Selection.near(tr.doc.resolve(block.lineEnd), -1));
     }
   }
   view.dispatch(tr);
-  persist(view.state, true);
+  flushFolds();
+}
+
+/** Fold or unfold one block. Folding moves a caret it would hide to the block's line. */
+export function toggleFold(view: EditorView, key: string): void {
+  const block = computeFoldables(view.state.doc).find((f) => f.key === key);
+  if (block) toggleAt(view, block.from);
 }
 
 /** Switch to a note's remembered folds (none for a note with no path). */
 export function setFoldPath(view: EditorView, path: string | null): void {
+  flushFolds();
   const keys = path ? readFolds(path) : [];
-  view.dispatch(
-    view.state.tr.setMeta(foldingKey, { type: "load", path, keys } satisfies Meta).setMeta("addToHistory", false),
-  );
+  view.dispatch(setFoldingMeta(view.state.tr, { type: "load", path, keys }));
 }
 
 /** Unfold whatever hides the n-th heading, so the outline can jump to it. */
@@ -147,14 +277,87 @@ export function revealHeading(view: EditorView, index: number): void {
   });
   if (target < 0) return;
   const { folded } = foldState(view.state);
-  const keys = computeFoldables(doc)
-    .filter((f) => folded.has(f.key) && f.hidden.some(([a, b]) => target >= a && target < b))
-    .map((f) => f.key);
-  if (keys.length === 0) return;
-  view.dispatch(
-    view.state.tr.setMeta(foldingKey, { type: "unfold", keys } satisfies Meta).setMeta("addToHistory", false),
-  );
-  persist(view.state);
+  const positions = computeFoldables(doc)
+    .filter((f) => folded.has(f.from) && f.hidden.some(([a, b]) => target >= a && target < b))
+    .map((f) => f.from);
+  if (positions.length === 0) return;
+  view.dispatch(setFoldingMeta(view.state.tr, { type: "unfold", positions }));
+  flushFolds();
+}
+
+/** The folded block whose visible text holds the selection, if it hides anything. */
+function foldAtCaret(state: EditorState) {
+  const { $from, $to } = state.selection;
+  const { folded } = foldState(state);
+  if (folded.size === 0 || !$from.sameParent($to)) return null;
+  if (!$from.parent.isTextblock || $from.parent.type.spec.code) return null;
+  const depth = $from.depth;
+  const inItem = depth > 1 && isItem($from.node(depth - 1));
+  if (!inItem && !(depth === 1 && $from.parent.type.name === "heading")) return null;
+  const pos = $from.before(inItem ? depth - 1 : depth);
+  if (!folded.has(pos)) return null;
+  const block = computeFoldables(state.doc).find((f) => f.from === pos);
+  if (!block || block.hidden.length === 0) return null;
+  // `isLine`: the block's own first line, not a later paragraph of an item.
+  return { block, inItem, isLine: !inItem || $from.index(depth - 1) === 0 };
+}
+
+/**
+ * Return in a folded block. The fold and what it hides stay with the first
+ * part; anything new goes before the block or after everything it hides.
+ */
+function splitFolded(state: EditorState): Transaction | null {
+  const found = foldAtCaret(state);
+  if (!found) return null;
+  const { block, inItem, isLine } = found;
+  const tr = state.tr;
+  if (!tr.selection.empty) tr.deleteSelection();
+  const $at = tr.selection.$from;
+  const line = $at.parent;
+  const offset = $at.parentOffset;
+  const node = tr.doc.nodeAt(block.from);
+  if (!node) return null;
+  const { nodes } = state.schema;
+
+  if (isLine && offset === 0 && line.content.size > 0) {
+    const empty = inItem ? node.type.createAndFill() : nodes.paragraph.create();
+    if (!empty) return null;
+    tr.insert(block.from, empty);
+    // A folded section that ends here would swallow the new line.
+    const positions = inItem ? [] : hiding(state, block.from - 1).map((f) => f.from);
+    if (positions.length > 0) tr.setMeta(foldingKey, { type: "unfold", positions } satisfies Meta);
+    return tr.scrollIntoView();
+  }
+
+  const atEnd = offset === line.content.size;
+  // Splitting a later paragraph of an item stays inside the item.
+  if (!atEnd && !isLine) return tr.split($at.pos).scrollIntoView();
+
+  const rest = line.content.cut(offset);
+  let at: number;
+  if (inItem) {
+    at = block.from + node.nodeSize;
+  } else {
+    const [lastFrom, lastTo] = block.hidden[block.hidden.length - 1];
+    const last = tr.doc.nodeAt(tr.mapping.map(lastFrom));
+    // Stay ahead of the empty line the editor keeps at the end of a note.
+    const trailing = lastTo === state.doc.content.size && last?.type.name === "paragraph" && !last.content.size;
+    at = tr.mapping.map(trailing ? lastFrom : lastTo);
+  }
+  if (!atEnd) {
+    tr.delete($at.pos, $at.end());
+    at -= rest.size;
+  }
+  let added: PMNode | null;
+  if (!inItem) added = nodes.heading.create({ level: line.attrs.level }, rest);
+  else if (atEnd) added = node.type.createAndFill();
+  else {
+    const type = node.type.name === "listItem" ? line.type : nodes.paragraph;
+    added = node.type.create(null, type.create(type === line.type ? line.attrs : null, rest));
+  }
+  if (!added) return null;
+  tr.insert(at, added);
+  return tr.setSelection(TextSelection.create(tr.doc, at + (inItem ? 2 : 1))).scrollIntoView();
 }
 
 const CHEVRON_RIGHT = iconDataOf(chevronRight);
@@ -162,7 +365,7 @@ const CHEVRON_DOWN = iconDataOf(chevronDown);
 
 // A ProseMirror widget is plain DOM, so lucide's chevron is built as an SVG
 // element from its icon data rather than rendered through React.
-function toggleButton(view: EditorView, key: string, folded: boolean): HTMLElement {
+function toggleButton(view: EditorView, getPos: () => number | undefined, folded: boolean): HTMLElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = folded ? "fold-toggle is-folded" : "fold-toggle";
@@ -174,26 +377,33 @@ function toggleButton(view: EditorView, key: string, folded: boolean): HTMLEleme
   button.addEventListener("mousedown", (event) => event.preventDefault());
   button.addEventListener("click", (event) => {
     event.preventDefault();
-    toggleFold(view, key);
+    // The widget sits just inside its block, wherever edits have moved it.
+    const pos = getPos();
+    if (pos !== undefined) toggleAt(view, pos - 1);
   });
   return button;
 }
 
+// Reused while neither the document nor the folds changed (a caret move).
+const decorationCache = new WeakMap<FoldState, { doc: PMNode; set: DecorationSet }>();
+
 function buildDecorations(state: EditorState): DecorationSet {
-  const { folded } = foldState(state);
+  const value = foldState(state);
+  const cached = decorationCache.get(value);
+  if (cached?.doc === state.doc) return cached.set;
   const decorations: Decoration[] = [];
   for (const block of computeFoldables(state.doc)) {
     if (block.hidden.length === 0) continue;
-    const isFolded = folded.has(block.key);
+    const isFolded = value.folded.has(block.from);
     const node = state.doc.nodeAt(block.from);
     if (!node) continue;
     decorations.push(
       Decoration.node(block.from, block.from + node.nodeSize, {
         class: isFolded ? "has-fold is-folded" : "has-fold",
       }),
-      Decoration.widget(block.from + 1, (view) => toggleButton(view, block.key, isFolded), {
+      Decoration.widget(block.from + 1, (view, getPos) => toggleButton(view, getPos, isFolded), {
         side: -1,
-        key: `fold:${block.key}:${isFolded}`,
+        key: `fold:${isFolded}`,
         ignoreSelection: true,
         stopEvent: () => true,
       }),
@@ -202,56 +412,79 @@ function buildDecorations(state: EditorState): DecorationSet {
       for (const [a, b] of block.hidden) decorations.push(Decoration.node(a, b, { class: "fold-hidden" }));
     }
   }
-  return DecorationSet.create(state.doc, decorations);
+  const set = DecorationSet.create(state.doc, decorations);
+  decorationCache.set(value, { doc: state.doc, set });
+  return set;
+}
+
+/** Queue the note's folds for storage when an edit or a toggle changed them. */
+function persist(state: EditorState, prev: EditorState): void {
+  const now = foldState(state);
+  const before = foldState(prev);
+  // Never across a load or a path change: the document may be mid-swap between
+  // notes, and these folds would be written under the wrong one.
+  if (!now.path || now.path !== before.path || now.loads !== before.loads) return;
+  if (now === before && state.doc === prev.doc) return;
+  if (now.folded.size === 0 && before.folded.size === 0) return;
+  const keys = foldedKeys(state);
+  if (keys.join("\n") !== foldedKeys(prev).join("\n")) queueFolds(now.path, keys);
 }
 
 export const Folding = Extension.create({
   name: "folding",
+  // Above the list and base keymaps, below the slash menu's Return.
+  priority: 150,
+
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const tr = splitFolded(this.editor.state);
+        if (!tr) return false;
+        this.editor.view.dispatch(tr);
+        return true;
+      },
+      // Forward delete would pull a hidden line up into the folded one.
+      Delete: () => {
+        const { state, view } = this.editor;
+        const found = foldAtCaret(state);
+        const { $head, empty } = state.selection;
+        if (!found || !empty || $head.parentOffset !== $head.parent.content.size) return false;
+        view.dispatch(setFoldingMeta(state.tr, { type: "unfold", positions: [found.block.from] }));
+        return true;
+      },
+    };
+  },
 
   addProseMirrorPlugins() {
     return [
       new Plugin<FoldState>({
         key: foldingKey,
         state: {
-          init: () => ({ folded: new Set<string>(), path: null }),
-          apply(tr, value) {
-            const meta = tr.getMeta(foldingKey) as Meta | undefined;
-            if (!meta) return value;
-            if (meta.type === "load") return { path: meta.path, folded: new Set(meta.keys) };
-            const folded = new Set(value.folded);
-            if (meta.type === "toggle") {
-              if (folded.has(meta.key)) folded.delete(meta.key);
-              else folded.add(meta.key);
-            } else {
-              for (const key of meta.keys) folded.delete(key);
-            }
-            return { ...value, folded };
-          },
+          init: () => ({ folded: new Set<number>(), path: null, loads: 0 }),
+          apply: applyFolding,
         },
         // A caret that lands inside a folded range (arrow keys, a click, a
-        // search hit, typing after Enter) opens the fold instead of hiding it.
+        // search hit, Backspace) opens the fold instead of hiding it.
         appendTransaction(transactions, _old, state) {
-          if (transactions.some((tr) => tr.getMeta(foldingKey))) return null;
+          const metas = transactions.map((tr) => (tr.getMeta(foldingKey) as Meta | undefined)?.type);
+          if (metas.some((type) => type === "toggle" || type === "load")) return null;
           if (!transactions.some((tr) => tr.selectionSet || tr.docChanged)) return null;
-          const { folded } = foldState(state);
-          if (folded.size === 0) return null;
-          const head = state.selection.head;
-          const keys = computeFoldables(state.doc)
-            .filter((f) => folded.has(f.key) && f.hidden.some(([a, b]) => head > a && head < b))
-            .map((f) => f.key);
-          if (keys.length === 0) return null;
-          return state.tr.setMeta(foldingKey, { type: "unfold", keys } satisfies Meta).setMeta("addToHistory", false);
+          const blocks = hiding(state, state.selection.head);
+          if (blocks.length === 0) return null;
+          // A reload from the source view leaves the caret wherever the new
+          // text ends; that is not the user going there, so move it instead.
+          if (transactions.some((tr) => tr.getMeta("preventUpdate") && replacesAll(tr))) {
+            const tr = state.tr.setSelection(Selection.near(state.doc.resolve(blocks[0].lineEnd), -1));
+            return tr.setMeta("addToHistory", false);
+          }
+          return setFoldingMeta(state.tr, { type: "unfold", positions: blocks.map((f) => f.from) });
         },
         props: {
           decorations: (state) => buildDecorations(state),
         },
         view: () => ({
-          update(view, prev) {
-            // Persist an unfold that appendTransaction made.
-            const before = foldState(prev).folded;
-            const after = foldState(view.state).folded;
-            if (before !== after && before.size !== after.size) persist(view.state);
-          },
+          update: (view, prev) => persist(view.state, prev),
+          destroy: flushFolds,
         }),
       }),
     ];

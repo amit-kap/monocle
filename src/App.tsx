@@ -15,6 +15,7 @@ import { RightPanel } from "./components/RightPanel";
 import { StatusBar } from "./components/StatusBar";
 import { BusyStatus } from "./components/Spinner";
 import { bufferMarkdown, runHistory } from "./lib/editorBuffer";
+import { flushFolds } from "./lib/folds";
 import { openNextInNewTab, useStore } from "./store/useStore";
 import { modalOpen } from "./lib/modalFocus";
 import {
@@ -280,6 +281,7 @@ function App() {
     const appWindow = getCurrentWindow();
     void appWindow
       .onCloseRequested(async (event) => {
+        flushFolds();
         // Second pass, after the user picked save or discard: let it close.
         if (answered) return;
         const { status, activePath, save } = useStore.getState();
