@@ -1,5 +1,11 @@
 ## Inbox
 
+- **T120** `ux` **Show the full version number**
+
+  The About box and Settings show only the first two numbers of the version, so 1.2.0 and 1.2.1 both read "1.2". Show all three, as in "Version 1.2.1 (build 310)". This replaces that part of decision 37 in `docs/decisions.md`.
+
+  Done when: the About box and Settings of a built app both show the full version from `package.json` with the build number, and the decision is updated.
+
 ---
 
 ## Open items
