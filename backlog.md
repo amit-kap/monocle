@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T115** `bug` **Small typing slips**
-
-  Four things typed in the editor do not do what they should. `- [ ] ` makes a task inside a bullet (`- - [ ] t`). `1) ` is saved as `1.`. Tab in a code block jumps to the block handle instead of indenting. Backspace at the start of a heading joins it to the line above, while Notion first turns it into text.
-
-  Done when: `- [ ] ` and `- [x] ` make a plain task, `1) ` keeps its bracket, Tab and `⇧Tab` indent and outdent code, Backspace at the start of a heading makes it text first, and tests cover all four.
-
 - **T109** `ux` **Fold arrow next to the line it folds**
 
   Hovering a nested list line shows an arrow for every level above it, up to three at once, each about 80px left of its bullet, so it is hard to tell which one folds what. To reproduce: hover the third level of a nested list. There is also no fold shortcut. Notion shows one arrow, right beside the toggle's text, and folds with `⌘Return`, or everything with `⌘⌥T`.

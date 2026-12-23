@@ -1,5 +1,31 @@
 import { Extension } from "@tiptap/core";
 
+// `- a` above `- [ ] b` is one list to markdown-it. The editor has a list for
+// bullets and a list for tasks, and a list holding both would open with an
+// empty task in front, so it is split where the kind changes.
+function splitMixedLists(element: HTMLElement): void {
+  for (const list of element.querySelectorAll('ul[data-type="taskList"]')) {
+    const isTask = (item: Element) => item.classList.contains("task-list-item");
+    const items = [...list.children];
+    if (items.every(isTask)) continue;
+    let current: Element | null = null;
+    let tasks = false;
+    for (const item of items) {
+      if (!current || isTask(item) !== tasks) {
+        tasks = isTask(item);
+        current = list.cloneNode(false) as Element;
+        if (!tasks) {
+          current.removeAttribute("data-type");
+          current.classList.remove("contains-task-list");
+        }
+        list.before(current);
+      }
+      current.append(item);
+    }
+    list.remove();
+  }
+}
+
 // tiptap-markdown builds its serializer state with only `hardBreakNodeName`, so
 // prosemirror-markdown never receives the `tightLists` option. Bullet and
 // ordered lists stay tight anyway because MarkdownTightLists registers a
@@ -13,6 +39,10 @@ import { Extension } from "@tiptap/core";
 // parseHTML detects.
 export const TaskListTight = Extension.create({
   name: "taskListTight",
+
+  addStorage() {
+    return { markdown: { parse: { updateDOM: splitMixedLists } } };
+  },
 
   addGlobalAttributes() {
     return [

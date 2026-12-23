@@ -26,7 +26,7 @@ describe("`1) ` numbered lists", () => {
     type(editor, "1) ");
     type(editor, "first");
     expect(editor.getJSON().content?.[0].type).toBe("orderedList");
-    expect(toMarkdown(editor)).toBe(onDisk("1. first"));
+    expect(toMarkdown(editor)).toBe(onDisk("1) first"));
     editor.destroy();
   });
 
@@ -77,7 +77,7 @@ describe("`1) ` numbered lists", () => {
       type: "orderedList",
       attrs: { start: 3 },
     });
-    expect(toMarkdown(editor)).toBe(onDisk("3. three"));
+    expect(toMarkdown(editor)).toBe(onDisk("3) three"));
     editor.destroy();
   });
 

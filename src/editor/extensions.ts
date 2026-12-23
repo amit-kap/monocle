@@ -7,7 +7,6 @@ import { LocalImages } from "./extensions/LocalImages";
 import { TableRow } from "@tiptap/extension-table-row";
 import { TableHeader } from "@tiptap/extension-table-header";
 import { TableCell } from "@tiptap/extension-table-cell";
-import { TaskList } from "@tiptap/extension-task-list";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "tiptap-markdown";
@@ -19,12 +18,13 @@ import { MarkdownText } from "./extensions/MarkdownText";
 import { RawHtmlBlock, RawHtmlInline } from "./extensions/RawHtml";
 import { Folding } from "./extensions/Folding";
 import { FootnoteDef, FootnoteRef } from "./extensions/Footnotes";
-import { ListItemBlocks } from "./extensions/ListBlocks";
+import { BulletListBlocks, ListItemBlocks, TaskListBlocks } from "./extensions/ListBlocks";
 import { LinkClicks, MarkdownLink } from "./extensions/MarkdownLink";
 import { MarkdownHardBreak } from "./extensions/MarkdownHardBreak";
 import { WikiLink } from "./extensions/WikiLink";
 import { MarkdownCopy } from "./extensions/MarkdownCopy";
 import { MarkdownPaste } from "./extensions/MarkdownPaste";
+import { TypingSlips } from "./extensions/TypingSlips";
 
 // The one extension stack the app ships with, shared by the editor pane and
 // the round-trip fixtures so the tests cannot drift from what runs.
@@ -45,6 +45,9 @@ export const appExtensions = [
     link: false,
     // Replaced by MarkdownHardBreak, which writes `<br>` inside a table cell.
     hardBreak: false,
+    // Replaced by the versions that keep a mixed list and a `1)` as written.
+    bulletList: false,
+    orderedList: false,
   }),
   MarkdownText,
   RawHtmlInline,
@@ -72,7 +75,8 @@ export const appExtensions = [
   TableRow,
   TableHeader,
   TableCell,
-  TaskList,
+  BulletListBlocks,
+  TaskListBlocks,
   TaskItem.configure({ nested: true }),
   ListItemBlocks,
   Placeholder.configure({ placeholder: "Write something…" }),
@@ -92,5 +96,6 @@ export const appExtensions = [
   CodeBlock,
   LocalImages,
   Folding,
+  TypingSlips,
   SlashCommand,
 ];
