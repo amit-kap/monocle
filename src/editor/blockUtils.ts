@@ -436,6 +436,17 @@ function listDepth(doc: PMNode, pos: number): number {
 
 /** The movable block containing `pos`, preferring the deepest one. */
 export function blockContainingPos(doc: PMNode, pos: number): BlockRef | null {
+  // Inside a line, as on every key typed, only the blocks around it can hold
+  // it: no need to look through the whole note.
+  const $pos = doc.resolve(pos);
+  if ($pos.parent.isTextblock) {
+    for (let depth = $pos.depth; depth > 0; depth -= 1) {
+      const node = $pos.node(depth);
+      if (depth > 1 && !isListItem(node)) continue;
+      const from = $pos.before(depth);
+      return { from, to: from + node.nodeSize, depth: depth === 1 ? 0 : listDepth(doc, from), node };
+    }
+  }
   let best: BlockRef | null = null;
   for (const block of movableBlocks(doc)) {
     if (pos < block.from || pos > block.to) continue;

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T113** `ux` Faster typing in long notes: on an 80 KB note a keystroke takes about 5 ms instead of 21 in the built app, a caret move 3 instead of 7, and writing the note out no longer stalls typing.
 - **T114** `feat` Notion's block shortcuts: ⌘D duplicates, ⌘⇧↑ and ⌘⇧↓ move the block, ⌘Return ticks a task, ⌘A selects the line and then the note; the block menu shows the keys.
 - **T109** `ux` Fold arrow next to the line it folds: the arrow sits right beside its bullet, number, checkbox or heading and shows only for the line under the pointer; ⌘Return folds the line and ⌘⌥T folds or opens everything.
 - **T115** `bug` Small typing slips: - [ ] makes a plain task, 1) keeps its bracket, Tab indents code, Backspace turns a heading into text first, and a list mixing bullets and tasks no longer opens with an empty task.

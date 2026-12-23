@@ -8,6 +8,7 @@ import {
   type EditorState,
   type Transaction,
 } from "@tiptap/pm/state";
+import { AddMarkStep, RemoveMarkStep, ReplaceStep } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { flushFolds, queueFolds, readFolds } from "../../lib/folds";
 import * as chevronRight from "lucide-react/icons/chevron-right";
@@ -224,14 +225,39 @@ function applyFolding(tr: Transaction, value: FoldState): FoldState {
       }
     }
     folded = next;
+  } else {
+    carryDecorations(tr, value.folded, folded);
   }
   return folded === value.folded ? value : { ...value, folded };
+}
+
+/**
+ * A quick no for most carets: whether a folded item or section is around `pos`,
+ * from its ancestors and the headings above it only.
+ */
+function mayBeHidden(doc: PMNode, folded: ReadonlySet<number>, pos: number): boolean {
+  const $pos = doc.resolve(pos);
+  if ($pos.depth === 0) return true;
+  for (let depth = $pos.depth; depth > 1; depth -= 1) {
+    if (isItem($pos.node(depth)) && folded.has($pos.before(depth))) return true;
+  }
+  const levelOf = (node: PMNode) => (node.type.name === "heading" ? (node.attrs.level as number) : Infinity);
+  let owner = levelOf($pos.node(1));
+  let start = $pos.before(1);
+  for (let i = $pos.index(0) - 1; i >= 0 && owner > 1; i -= 1) {
+    const node = doc.child(i);
+    start -= node.nodeSize;
+    if (levelOf(node) >= owner) continue;
+    if (folded.has(start)) return true;
+    owner = levelOf(node);
+  }
+  return false;
 }
 
 /** Folded blocks that hide `pos`. */
 function hiding(state: EditorState, pos: number): Foldable[] {
   const { folded } = foldState(state);
-  if (folded.size === 0) return [];
+  if (folded.size === 0 || !mayBeHidden(state.doc, folded, pos)) return [];
   return computeFoldables(state.doc).filter(
     (f) => folded.has(f.from) && f.hidden.some(([a, b]) => pos > a && pos < b),
   );
@@ -449,12 +475,35 @@ function toggleButton(view: EditorView, getPos: () => number | undefined, folded
 }
 
 // Reused while neither the document nor the folds changed (a caret move).
-const decorationCache = new WeakMap<FoldState, { doc: PMNode; set: DecorationSet }>();
+const decorationCache = new WeakMap<PMNode, { folded: ReadonlySet<number>; set: DecorationSet }>();
+
+/** Whether every step only changed what is written inside one line. */
+function editsLinesOnly(tr: Transaction): boolean {
+  return tr.steps.every((step, i) => {
+    if (step instanceof AddMarkStep || step instanceof RemoveMarkStep) return true;
+    if (!(step instanceof ReplaceStep) || step.slice.openStart || step.slice.openEnd) return false;
+    const $from = tr.docs[i].resolve(step.from);
+    if (!$from.parent.isTextblock || step.to > $from.end()) return false;
+    return step.slice.content.content.every((node) => node.isInline);
+  });
+}
+
+/**
+ * Typing in a line leaves every arrow on its block, so they are moved along
+ * instead of all being built again, which cost most of a keystroke in a long
+ * note.
+ */
+function carryDecorations(tr: Transaction, before: ReadonlySet<number>, after: ReadonlySet<number>): void {
+  if (!tr.docChanged) return;
+  const cached = decorationCache.get(tr.before);
+  if (cached?.folded !== before || before.size !== after.size || !editsLinesOnly(tr)) return;
+  decorationCache.set(tr.doc, { folded: after, set: cached.set.map(tr.mapping, tr.doc) });
+}
 
 function buildDecorations(state: EditorState): DecorationSet {
   const value = foldState(state);
-  const cached = decorationCache.get(value);
-  if (cached?.doc === state.doc) return cached.set;
+  const cached = decorationCache.get(state.doc);
+  if (cached?.folded === value.folded) return cached.set;
   const decorations: Decoration[] = [];
   for (const block of computeFoldables(state.doc)) {
     if (block.hidden.length === 0) continue;
@@ -478,7 +527,7 @@ function buildDecorations(state: EditorState): DecorationSet {
     }
   }
   const set = DecorationSet.create(state.doc, decorations);
-  decorationCache.set(value, { doc: state.doc, set });
+  decorationCache.set(state.doc, { folded: value.folded, set });
   return set;
 }
 
@@ -491,8 +540,7 @@ function persist(state: EditorState, prev: EditorState): void {
   if (!now.path || now.path !== before.path || now.loads !== before.loads) return;
   if (now === before && state.doc === prev.doc) return;
   if (now.folded.size === 0 && before.folded.size === 0) return;
-  const keys = foldedKeys(state);
-  if (keys.join("\n") !== foldedKeys(prev).join("\n")) queueFolds(now.path, keys);
+  queueFolds(now.path, () => foldedKeys(state));
 }
 
 export const Folding = Extension.create({

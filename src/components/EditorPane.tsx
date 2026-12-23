@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorState } from "@tiptap/pm/state";
 import { baseName as fileName } from "../lib/treeView";
 import { useStore } from "../store/useStore";
@@ -176,11 +177,27 @@ export function EditorPane() {
   }
 
   /** The note's text as it should be on disk right now. */
+  const composed = useRef<{
+    body: PMNode;
+    baseline: string;
+    original: string;
+    frontmatter: string;
+    text: string;
+  } | null>(null);
+
   function composeText(): string {
     const d = doc.current;
     if (d.sourceText !== null) return d.sourceText;
     if (!editor) return d.original;
-    return composeNote(d, toMarkdown(editor));
+    // The outline, the source view and the save each ask for the same text.
+    const last = composed.current;
+    const body = editor.state.doc;
+    if (last?.body === body && last.baseline === d.baseline && last.original === d.body && last.frontmatter === d.frontmatter) {
+      return last.text;
+    }
+    const text = composeNote(d, toMarkdown(editor));
+    composed.current = { body, baseline: d.baseline, original: d.body, frontmatter: d.frontmatter, text };
+    return text;
   }
 
   // Autosave about a second after the last edit, and when focus leaves the

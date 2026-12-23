@@ -34,10 +34,11 @@ function writeAll(all: Folds): void {
 // Edits to a folded line change its key on every keystroke, so those writes
 // wait a moment. Everything that reads or moves folds flushes first.
 const DELAY = 300;
-const pending = new Map<string, string[]>();
+const pending = new Map<string, () => string[]>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 
-export function queueFolds(path: string, keys: string[]): void {
+/** `keys` is asked for when the write happens, not on every keystroke. */
+export function queueFolds(path: string, keys: () => string[]): void {
   pending.set(path, keys);
   if (timer !== null) clearTimeout(timer);
   timer = setTimeout(flushFolds, DELAY);
@@ -46,7 +47,7 @@ export function queueFolds(path: string, keys: string[]): void {
 export function flushFolds(): void {
   if (timer !== null) clearTimeout(timer);
   timer = null;
-  for (const [path, keys] of pending) writeFolds(path, keys);
+  for (const [path, keys] of pending) writeFolds(path, keys());
   pending.clear();
 }
 

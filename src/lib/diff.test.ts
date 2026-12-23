@@ -77,3 +77,52 @@ describe("diffLines on large notes", () => {
     ]);
   });
 });
+
+describe("the banded table", () => {
+  // The plain full table, which the banded one has to agree with exactly.
+  function fullPairs(a: string[], b: string[]): [number, number][] {
+    const t = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+    for (let i = a.length - 1; i >= 0; i -= 1) {
+      for (let j = b.length - 1; j >= 0; j -= 1) {
+        t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+      }
+    }
+    const pairs: [number, number][] = [];
+    for (let i = 0, j = 0; i < a.length && j < b.length; ) {
+      if (a[i] === b[j]) pairs.push([i++, j++]);
+      else if (t[i + 1][j] >= t[i][j + 1]) i += 1;
+      else j += 1;
+    }
+    return pairs;
+  }
+
+  // Repeatable numbers, so a failure can be run again.
+  function random(seed: number): () => number {
+    let x = seed;
+    return () => (x = (x * 48271) % 2147483647) / 2147483647;
+  }
+
+  it("matches the same lines as the full table", () => {
+    const next = random(7);
+    for (let round = 0; round < 300; round += 1) {
+      const kinds = 2 + Math.floor(next() * 30);
+      const line = () => String(Math.floor(next() * kinds));
+      const a = ["start", ...Array.from({ length: Math.floor(next() * 160) }, line), "end"];
+      const rate = next() * next();
+      const b = a.flatMap((l) => (next() > rate ? [l] : next() < 0.5 ? [] : [line(), line()]));
+      // Different ends, so nothing is trimmed off before the table.
+      a.unshift("a");
+      b.unshift("b");
+      a.push("a");
+      b.push("b");
+      expect(matchedPairs(a, b)).toEqual(fullPairs(a, b));
+    }
+  });
+
+  it("handles a side with nothing in common", () => {
+    const a = Array.from({ length: 120 }, (_, i) => `a${i}`);
+    const b = Array.from({ length: 7 }, (_, i) => `b${i}`);
+    expect(matchedPairs(a, b)).toEqual([]);
+    expect(matchedPairs(b, a)).toEqual([]);
+  });
+});

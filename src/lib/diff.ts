@@ -10,20 +10,53 @@ export function splitLines(text: string): string[] {
   return lines;
 }
 
-/** Match table: lcs[i][j] = common length of a[i..] and b[j..]. */
-function lcsTable(a: string[], b: string[]): number[][] {
-  const table: number[][] = Array.from({ length: a.length + 1 }, () =>
-    new Array<number>(b.length + 1).fill(0),
-  );
-  for (let i = a.length - 1; i >= 0; i -= 1) {
-    for (let j = b.length - 1; j >= 0; j -= 1) {
-      table[i][j] =
-        a[i] === b[j]
-          ? table[i + 1][j + 1] + 1
-          : Math.max(table[i + 1][j], table[i][j + 1]);
+/**
+ * Whether, at a mismatch, dropping a[i] keeps at least as much in common as
+ * dropping b[j]: the longest-common-subsequence table, asked only along the
+ * path from (0, 0).
+ *
+ * Only a band of the table is filled. A path that drops D lines of `a` and I
+ * lines of `b` never leaves the diagonals -D to I, and a cell cut off by the
+ * band only reads too low, so once the band holds the best path the answers are
+ * those of the full table. The band doubles until it does.
+ */
+function lcsTable(a: string[], b: string[]): (i: number, j: number) => boolean {
+  const n = a.length;
+  const m = b.length;
+  const ids = new Map<string, number>();
+  const idOf = (line: string): number => {
+    let id = ids.get(line);
+    if (id === undefined) ids.set(line, (id = ids.size));
+    return id;
+  };
+  const x = Int32Array.from(a, idOf);
+  const y = Int32Array.from(b, idOf);
+  const Cells = Math.min(n, m) < 65535 ? Uint16Array : Uint32Array;
+  for (let reach = 32 + Math.abs(n - m); ; reach *= 2) {
+    const lo = Math.min(reach, n);
+    const hi = Math.min(reach, m);
+    // One spare column on each side, always 0. Column c of row i is j = i + c - lo - 1.
+    const width = lo + hi + 3;
+    const table = new Cells((n + 1) * width);
+    for (let i = n - 1; i >= 0; i -= 1) {
+      const row = i * width;
+      const below = row + width;
+      const shift = i - lo - 1;
+      for (let c = Math.min(lo + hi + 1, m - 1 - shift); c >= 1 && c + shift >= 0; c -= 1) {
+        table[row + c] =
+          x[i] === y[c + shift]
+            ? table[below + c] + 1
+            : Math.max(table[below + c - 1], table[row + c + 1]);
+      }
+    }
+    const common = table[lo + 1];
+    if ((lo === n && hi === m) || (n - common <= lo && m - common <= hi)) {
+      return (i, j) => {
+        const c = j - i + lo + 1;
+        return table[(i + 1) * width + c - 1] >= table[i * width + c + 1];
+      };
     }
   }
-  return table;
 }
 
 /** The unchanged lines at both ends, trimmed before the O(N×M) table runs. */
@@ -49,7 +82,7 @@ export function diffLines(before: string, after: string): DiffLine[] {
 
   const midA = a.slice(prefix, aEnd);
   const midB = b.slice(prefix, bEnd);
-  const table = lcsTable(midA, midB);
+  const dropA = lcsTable(midA, midB);
   let i = 0;
   let j = 0;
   while (i < midA.length && j < midB.length) {
@@ -57,7 +90,7 @@ export function diffLines(before: string, after: string): DiffLine[] {
       out.push({ kind: "same", text: midA[i] });
       i += 1;
       j += 1;
-    } else if (table[i + 1][j] >= table[i][j + 1]) {
+    } else if (dropA(i, j)) {
       out.push({ kind: "del", text: midA[i] });
       i += 1;
     } else {
@@ -89,7 +122,7 @@ export function matchedPairs(a: string[], b: string[]): [number, number][] {
   for (let k = 0; k < prefix; k += 1) pairs.push([k, k]);
   const midA = a.slice(prefix, aEnd);
   const midB = b.slice(prefix, bEnd);
-  const table = lcsTable(midA, midB);
+  const dropA = lcsTable(midA, midB);
   let i = 0;
   let j = 0;
   while (i < midA.length && j < midB.length) {
@@ -97,7 +130,7 @@ export function matchedPairs(a: string[], b: string[]): [number, number][] {
       pairs.push([prefix + i, prefix + j]);
       i += 1;
       j += 1;
-    } else if (table[i + 1][j] >= table[i][j + 1]) i += 1;
+    } else if (dropA(i, j)) i += 1;
     else j += 1;
   }
   for (let k = aEnd; k < a.length; k += 1) {

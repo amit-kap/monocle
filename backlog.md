@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T113** `ux` **Faster typing in long notes**
-
-  Measured on 2026-12-23 in the development build in a browser, on a note of 81 KB and 4,100 lines: opening takes 224 to 238 ms (a small note 37 ms), one keystroke 14.5 ms (22 ms at the slow end), one caret move 8.9 ms, and folding 58 ms. About half of the keystroke and caret time is rebuilding every fold arrow. After typing stops there are three pauses of 89 to 135 ms, when the panel, the source text and the save each catch up, and a key pressed then waits. To reproduce: generate 300 sections with nested lists and type in the middle.
-
-  Done when: on the same note a keystroke takes under 8 ms and a caret move under 3 ms, no pause after typing is over 50 ms, opening is no slower, and the before and after times come from the built app.
-
 ---
 
 ## Needs input
