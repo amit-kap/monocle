@@ -1,23 +1,5 @@
 ## Inbox
 
-- **T106** `bug` **Return in a table cell destroys the table**
-
-  Pressing Return in a table cell, or pasting text with several lines into one, saves the whole table as plain text (`a | b` lines with no `| --- |` row), so the table is gone when the note is next opened. Autosave writes it within a second or so. To reproduce: open a note with a table, click in a cell, press Return, type a word, and look at the Markdown source. In Notion a cell takes several lines and stays a cell.
-
-  Done when: Return and a several-line paste in a cell keep the lines inside it as `<br>`, header cells included, no edit inside a cell can save a table without its `| --- |` row, and tests cover both.
-
-- **T107** `bug` **Turning text into code deletes links and images**
-
-  `⌘⌥C` on a paragraph with a wiki link, an image or a footnote mark deletes them without a word: `see [[Note]] here` becomes a code block holding `see  here`. The block menu already refuses this conversion, but the shortcut does not.
-
-  Done when: every way of making a code block keeps a wiki link, image or footnote as its Markdown text or refuses the change, and a test covers each of the three.
-
-- **T108** `bug` **Keep folds in place while editing**
-
-  A folded line unfolds as soon as it is edited, because a fold is remembered by the line's text. To reproduce: fold `- one` with a nested `- kid`, then type a letter in `one`; headings do the same. Return at the end of the folded line is worse: the new line lands above the hidden items and takes them over (`- one`, `- new`, then `- kid` under `new`). Two lines with the same text can also swap folds when one is renamed or deleted. In Notion a closed toggle stays closed while its title is edited, and Return adds a new line after it.
-
-  Done when: a folded heading or list item stays folded while its text is edited, moved, or undone, Return at its end adds a line after the hidden part, lines with the same text never swap folds, and folds still come back after a restart.
-
 - **T109** `ux` **Fold arrow next to the line it folds**
 
   Hovering a nested list line shows an arrow for every level above it, up to three at once, each about 80px left of its bullet, so it is hard to tell which one folds what. To reproduce: hover the third level of a nested list. There is also no fold shortcut. Notion shows one arrow, right beside the toggle's text, and folds with `⌘Return`, or everything with `⌘⌥T`.
@@ -29,12 +11,6 @@
   Pasting Markdown text keeps the signs instead of the format: `# Title`, `- a`, `- [ ] one`, code fences and tables arrive as literal text and are saved with backslashes (`\# Title`). Bold and links inside a line do convert. To reproduce: copy a few lines of a README as plain text and paste them into an empty note. Agents and terminals give plain Markdown, so this comes up often. Notion turns it into blocks.
 
   Done when: pasted headings, lists, tasks, quotes, code fences and tables become those blocks, also inside a list, plain sentences paste as before, a paste into code stays literal, `⌘⇧V` pastes the text as is, and one undo removes the paste.
-
-- **T111** `bug` **Pasted file names stay text**
-
-  Pasting text with a file name in it turns the name into a web link: `see AGENTS.md` is saved as `see [AGENTS.md](http://AGENTS.md)`, and `docs/prd.md` links only its second half. Pasting `AGENTS.md` over selected text links it to `http://AGENTS.md`, and pasting `./other.md` over it replaces the text.
-
-  Done when: only text that starts with `http://`, `https://` or `mailto:`, or is an email address, becomes a link on paste, a pasted relative path to a note over selected text makes a relative link, and a web address over selected text still links it.
 
 - **T112** `feat` **Open, edit and remove links in place**
 
@@ -75,6 +51,30 @@
 ---
 
 ## Open items
+
+- **T106** `bug` **Return in a table cell destroys the table**
+
+  Pressing Return in a table cell, or pasting text with several lines into one, saves the whole table as plain text (`a | b` lines with no `| --- |` row), so the table is gone when the note is next opened. Autosave writes it within a second or so. To reproduce: open a note with a table, click in a cell, press Return, type a word, and look at the Markdown source. In Notion a cell takes several lines and stays a cell.
+
+  Done when: Return and a several-line paste in a cell keep the lines inside it as `<br>`, header cells included, no edit inside a cell can save a table without its `| --- |` row, and tests cover both.
+
+- **T107** `bug` **Turning text into code deletes links and images**
+
+  `⌘⌥C` on a paragraph with a wiki link, an image or a footnote mark deletes them without a word: `see [[Note]] here` becomes a code block holding `see  here`. The block menu already refuses this conversion, but the shortcut does not.
+
+  Done when: every way of making a code block keeps a wiki link, image or footnote as its Markdown text or refuses the change, and a test covers each of the three.
+
+- **T108** `bug` **Keep folds in place while editing**
+
+  A folded line unfolds as soon as it is edited, because a fold is remembered by the line's text. To reproduce: fold `- one` with a nested `- kid`, then type a letter in `one`; headings do the same. Return at the end of the folded line is worse: the new line lands above the hidden items and takes them over (`- one`, `- new`, then `- kid` under `new`). Two lines with the same text can also swap folds when one is renamed or deleted. In Notion a closed toggle stays closed while its title is edited, and Return adds a new line after it.
+
+  Done when: a folded heading or list item stays folded while its text is edited, moved, or undone, Return at its end adds a line after the hidden part, lines with the same text never swap folds, and folds still come back after a restart.
+
+- **T111** `bug` **Pasted file names stay text**
+
+  Pasting text with a file name in it turns the name into a web link: `see AGENTS.md` is saved as `see [AGENTS.md](http://AGENTS.md)`, and `docs/prd.md` links only its second half. Pasting `AGENTS.md` over selected text links it to `http://AGENTS.md`, and pasting `./other.md` over it replaces the text.
+
+  Done when: only text that starts with `http://`, `https://` or `mailto:`, or is an email address, becomes a link on paste, a pasted relative path to a note over selected text makes a relative link, and a web address over selected text still links it.
 
 ---
 
