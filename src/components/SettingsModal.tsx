@@ -1,19 +1,18 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useRef, useState } from "react";
-import { useStore } from "../store/useStore";
+import { useRef } from "react";
+import { useStore, type SettingsSection as Section } from "../store/useStore";
+import { shortcutGroups } from "../lib/shortcuts";
 import { AppearanceControls } from "./AppearanceMenu";
 import { XIcon } from "./icons";
 import { versionLabel } from "../lib/version";
 import { useModalFocus } from "../lib/modalFocus";
 
-type Section = "files" | "appearance" | "about";
-
-const LINKS = [
+export const LINKS = [
   { label: "GitHub", url: "https://github.com/amit-kap/monocle" },
   { label: "Releases", url: "https://github.com/amit-kap/monocle/releases" },
 ];
 
-async function openExternal(url: string) {
+export async function openExternal(url: string) {
   try {
     await openUrl(url);
   } catch {
@@ -24,20 +23,22 @@ async function openExternal(url: string) {
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "files", label: "Files" },
   { id: "appearance", label: "Appearance" },
+  { id: "shortcuts", label: "Shortcuts" },
   { id: "about", label: "About" },
 ];
 
 /**
- * Settings, opened from the button beside the root folder or with ⌘,. Two
- * sections: Files (hidden files, the start folder) and Appearance (theme, page
- * tint, page width — moved here from the titlebar).
+ * Settings, opened from the button beside the root folder or with ⌘,. Its
+ * sections: Files (hidden files), Appearance (theme, page tint, page width),
+ * Shortcuts and About.
  */
 export function SettingsModal() {
   const open = useStore((s) => s.settingsOpen);
   const close = useStore((s) => s.closeSettings);
   const showHidden = useStore((s) => s.showHidden);
   const setShowHidden = useStore((s) => s.setShowHidden);
-  const [section, setSection] = useState<Section>("files");
+  const section = useStore((s) => s.settingsSection);
+  const setSection = useStore((s) => s.openSettings);
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalFocus(open, dialogRef, close);
 
@@ -123,6 +124,26 @@ export function SettingsModal() {
                 </button>
               </div>
             </>
+          )}
+
+          {section === "shortcuts" && (
+            <div data-shortcuts-section className="flex flex-col gap-5">
+              {shortcutGroups.map((group) => (
+                <div key={group.label}>
+                  <h3 className="mb-1.5 text-[13px] font-semibold">{group.label}</h3>
+                  <dl className="text-[12px] text-[var(--text-muted)]">
+                    {group.items.map((item) => (
+                      <div key={item.label} className="flex h-7 items-center justify-between gap-4">
+                        <dt>{item.label}</dt>
+                        <dd>
+                          <kbd>{item.keys}</kbd>
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+            </div>
           )}
 
           {section === "about" && (

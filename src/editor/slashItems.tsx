@@ -22,6 +22,10 @@ export function setImagePicker(fn: ((editor: Editor) => void) | null): void {
   pickImage = fn;
 }
 
+export function insertImageFile(editor: Editor): void {
+  pickImage?.(editor);
+}
+
 /** A footnote marker at the caret, its definition at the end, and the caret in it. */
 export function insertFootnote(editor: Editor): void {
   const label = nextFootnoteLabel(editor.state.doc);

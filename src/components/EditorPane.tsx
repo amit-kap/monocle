@@ -30,6 +30,7 @@ import { altFromName, imageExtension, isImageFile } from "../lib/imagePaste";
 import { setImagePicker } from "../editor/slashItems";
 import { BlockHandles } from "./BlockHandles";
 import { CodeBlockLanguage } from "./CodeBlockLanguage";
+import { setMenuEditor } from "../lib/appMenu";
 import { AddFolderLine } from "./PathLine";
 import { revealHeading, setFoldPath } from "../editor/extensions/Folding";
 import { setWikiContext } from "../editor/extensions/WikiLink";
@@ -458,6 +459,9 @@ export function EditorPane() {
         void followWikiLink(path, heading, newTab, anchor),
     });
   }, [notes, activePath]);
+
+  // The menu bar's Edit and Format items act on this editor.
+  useEffect(() => (editor ? setMenuEditor(editor) : undefined), [editor]);
 
   useEffect(() => {
     // Let the unsaved-changes prompt save this buffer on the user's behalf.

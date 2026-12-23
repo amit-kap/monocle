@@ -222,6 +222,8 @@ function takeNewTabFlag(): boolean {
   return flag;
 }
 
+export type SettingsSection = "files" | "appearance" | "shortcuts" | "about";
+
 type HeadingRequest = { line: number; index: number; n: number };
 
 type State = {
@@ -280,6 +282,8 @@ type State = {
   sectionRequest: { id: RightSection; n: number };
   view: ViewMode;
   settingsOpen: boolean;
+  /** The section Settings shows; it stays where it was left. */
+  settingsSection: SettingsSection;
   /** The row being renamed in the tree, if any. */
   renamingPath: string | null;
   /** The open note's title while it is being typed, so its tree row and breadcrumb follow along. */
@@ -325,7 +329,7 @@ type State = {
   /** Open the panel, expand the section and scroll to it; others stay as they are. */
   revealSection: (id: RightSection) => void;
   setView: (view: ViewMode) => void;
-  openSettings: () => void;
+  openSettings: (section?: SettingsSection) => void;
   closeSettings: () => void;
   init: () => Promise<void>;
   /** Pick a folder with the system picker and add it as a Place. */
@@ -938,6 +942,7 @@ export const useStore = create<State>((set, get) => ({
   sectionRequest: { id: "outline", n: 0 },
   view: readView(browserStorage()),
   settingsOpen: false,
+  settingsSection: "files",
   renamingPath: null,
   titleDraft: null,
   liveText: "",
@@ -1040,7 +1045,7 @@ export const useStore = create<State>((set, get) => ({
     set({ view });
   },
 
-  openSettings: () => set({ settingsOpen: true }),
+  openSettings: (section) => set({ settingsOpen: true, ...(section && { settingsSection: section }) }),
   closeSettings: () => set({ settingsOpen: false }),
 
   init: async () => {

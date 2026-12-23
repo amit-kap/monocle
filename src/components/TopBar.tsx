@@ -5,6 +5,7 @@ import { parseHeadings, sectionText } from "../lib/outline";
 import { copyFullContents, pathReferenceFor } from "../lib/agentActions";
 import { formatTokens, estimateTokens } from "../lib/tokens";
 import type { ViewMode } from "../types";
+import { COPY_EVENT } from "../lib/appMenu";
 import { fitPaneWidths } from "../lib/layout";
 import { useWindowWidth } from "../lib/useWindowWidth";
 import { PaneToggle } from "./PaneToggle";
@@ -138,6 +139,15 @@ export function TopBar() {
       flash("Copy failed");
     }
   }
+
+  const copyRunner = useRef(copy);
+  copyRunner.current = copy;
+  useEffect(() => {
+    const onCopy = (event: Event) =>
+      void copyRunner.current((event as CustomEvent<"path" | "full" | "section">).detail);
+    window.addEventListener(COPY_EVENT, onCopy);
+    return () => window.removeEventListener(COPY_EVENT, onCopy);
+  }, []);
 
   const isNote = Boolean(activePath);
 

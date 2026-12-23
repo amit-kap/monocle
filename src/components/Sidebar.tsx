@@ -10,6 +10,7 @@ import {
 } from "react";
 import { RECENTS_SHOWN, useStore, type Favorite } from "../store/useStore";
 import { modalOpen } from "../lib/modalFocus";
+import { SEARCH_EVENT } from "../lib/appMenu";
 import { SEARCH_LIMIT, SEARCH_MIN, searchTree } from "../lib/fs";
 import { SIDEBAR, clampWidth, fitPaneWidths } from "../lib/layout";
 import { useWindowWidth } from "../lib/useWindowWidth";
@@ -228,16 +229,23 @@ export function Sidebar() {
         !modalOpen()
       ) {
         event.preventDefault();
-        // A hidden sidebar would leave the search box inert; show it first.
-        const state = useStore.getState();
-        if (!state.leftOpen) state.toggleLeft();
-        setSearchOpen(true);
-        searchRef.current?.focus();
-        searchRef.current?.select();
+        openSearch();
       }
     }
+    function openSearch() {
+      // A hidden sidebar would leave the search box inert; show it first.
+      const state = useStore.getState();
+      if (!state.leftOpen) state.toggleLeft();
+      setSearchOpen(true);
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener(SEARCH_EVENT, openSearch);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener(SEARCH_EVENT, openSearch);
+    };
   }, []);
 
   // Typing updates the box at once; the filter follows a beat behind, so a

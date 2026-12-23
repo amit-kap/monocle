@@ -7,7 +7,7 @@ import { LINK_PREFIX } from "../lib/linkInput";
 import {
   editLink,
   insertLink,
-  LINK_FIELD_EVENT,
+  EDIT_LINK_EVENT, LINK_FIELD_EVENT,
   linkRangeAt,
   removeLink,
   type LinkRange,
@@ -112,6 +112,11 @@ export function LinkPopover({ editor, editorDom }: { editor: Editor | null; edit
       const key = event.key.toLowerCase();
       if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || key !== "k") return;
       event.preventDefault();
+      editLinkHere();
+    }
+
+    /** ⌘K, or Edit ▸ Add or Edit Link. */
+    function editLinkHere() {
       const { selection, doc } = ed.state;
       const { $from, from, empty } = selection;
       if ($from.parent.type.spec.code) return;
@@ -132,6 +137,7 @@ export function LinkPopover({ editor, editorDom }: { editor: Editor | null; edit
     dom.addEventListener("mouseout", onOut);
     dom.addEventListener("mousedown", onDown);
     dom.addEventListener("keydown", onKey);
+    dom.addEventListener(EDIT_LINK_EVENT, editLinkHere);
     return () => {
       stopTimer();
       ed.off("transaction", onTransaction);
@@ -141,6 +147,7 @@ export function LinkPopover({ editor, editorDom }: { editor: Editor | null; edit
       dom.removeEventListener("mouseout", onOut);
       dom.removeEventListener("mousedown", onDown);
       dom.removeEventListener("keydown", onKey);
+      dom.removeEventListener(EDIT_LINK_EVENT, editLinkHere);
     };
   }, [editor, editorDom]);
 

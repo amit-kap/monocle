@@ -920,7 +920,7 @@ pub fn run() {
         .on_menu_event(menu::on_event)
         .setup(|app| {
             app.set_menu(menu::build(app.handle())?)?;
-            menu::follow_path_bar(app.handle());
+            menu::follow_state(app.handle());
             if let Some(window) = app.get_webview_window("main") {
                 traffic_lights::place(&window.as_ref().window());
             }

@@ -4,6 +4,9 @@ export type Theme = "system" | "light" | "dark";
 
 // v2: earlier builds saved a Light/Dark pick that pinned the app away from the
 // OS. Dropping that key puts everyone back on System, the default.
+/** Sent to the window when a theme is chosen. */
+export const THEME_EVENT = "monocle:theme";
+
 const THEME_KEY = "monocle:theme-v2";
 try {
   localStorage.removeItem("monocle:theme");
@@ -40,4 +43,5 @@ export function storeTheme(theme: Theme): void {
     // Not remembered; the theme still applies now.
   }
   applyTheme(theme);
+  window.dispatchEvent(new Event(THEME_EVENT));
 }

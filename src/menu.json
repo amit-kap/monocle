@@ -1,0 +1,104 @@
+[
+  { "label": "File", "items": [
+    { "id": "new-note", "label": "New Note", "accel": "CmdOrCtrl+N" },
+    { "id": "new-folder", "label": "New Folder", "accel": "CmdOrCtrl+Shift+N" },
+    { "id": "new-tab", "label": "New Tab", "accel": "CmdOrCtrl+T" },
+    "-",
+    { "id": "add-place", "label": "Add Place…" },
+    { "id": "search", "label": "Search", "accel": "CmdOrCtrl+P" },
+    { "id": "open-recent", "label": "Open Recent", "recent": true },
+    "-",
+    { "id": "save", "label": "Save", "accel": "CmdOrCtrl+S" },
+    { "id": "rename", "label": "Rename…" },
+    "-",
+    { "label": "Copy for Agent", "items": [
+      { "id": "copy-reference", "label": "Path Reference" },
+      { "id": "copy-contents", "label": "Full Contents" },
+      { "id": "copy-section", "label": "Current Section" }
+    ] },
+    { "id": "copy-path", "label": "Copy Path" },
+    { "id": "reveal", "label": "Reveal in Finder" },
+    "-",
+    { "id": "trash", "label": "Move to Trash" },
+    "-",
+    { "id": "close-tab", "label": "Close Tab", "accel": "CmdOrCtrl+W" }
+  ] },
+  { "label": "Edit", "items": [
+    { "id": "undo", "label": "Undo", "accel": "CmdOrCtrl+Z" },
+    { "id": "redo", "label": "Redo", "accel": "CmdOrCtrl+Shift+Z" },
+    "-",
+    { "native": "cut" },
+    { "native": "copy" },
+    { "native": "paste" },
+    { "id": "paste-plain", "label": "Paste as Plain Text", "accel": "CmdOrCtrl+Shift+V" },
+    { "native": "select-all" },
+    "-",
+    { "id": "duplicate", "label": "Duplicate", "accel": "CmdOrCtrl+D" },
+    { "id": "move-up", "label": "Move Up", "accel": "CmdOrCtrl+Shift+Up" },
+    { "id": "move-down", "label": "Move Down", "accel": "CmdOrCtrl+Shift+Down" },
+    "-",
+    { "id": "link", "label": "Add or Edit Link…", "accel": "CmdOrCtrl+K" }
+  ] },
+  { "label": "Format", "items": [
+    { "id": "text", "label": "Text", "accel": "CmdOrCtrl+Alt+0", "check": true },
+    { "id": "heading-1", "label": "Heading 1", "accel": "CmdOrCtrl+Alt+1", "check": true },
+    { "id": "heading-2", "label": "Heading 2", "accel": "CmdOrCtrl+Alt+2", "check": true },
+    { "id": "heading-3", "label": "Heading 3", "accel": "CmdOrCtrl+Alt+3", "check": true },
+    { "id": "heading-4", "label": "Heading 4", "accel": "CmdOrCtrl+Alt+4", "check": true },
+    { "id": "heading-5", "label": "Heading 5", "accel": "CmdOrCtrl+Alt+5", "check": true },
+    { "id": "heading-6", "label": "Heading 6", "accel": "CmdOrCtrl+Alt+6", "check": true },
+    "-",
+    { "id": "bullet-list", "label": "Bullet List", "accel": "CmdOrCtrl+Shift+8", "check": true },
+    { "id": "numbered-list", "label": "Numbered List", "accel": "CmdOrCtrl+Shift+7", "check": true },
+    { "id": "task-list", "label": "Task List", "accel": "CmdOrCtrl+Shift+9", "check": true },
+    { "id": "quote", "label": "Quote", "accel": "CmdOrCtrl+Shift+B", "check": true },
+    { "id": "code-block", "label": "Code Block", "accel": "CmdOrCtrl+Alt+C", "check": true },
+    "-",
+    { "id": "bold", "label": "Bold", "accel": "CmdOrCtrl+B", "check": true },
+    { "id": "italic", "label": "Italic", "accel": "CmdOrCtrl+I", "check": true },
+    { "id": "strike", "label": "Strikethrough", "accel": "CmdOrCtrl+Shift+S", "check": true },
+    { "id": "code", "label": "Inline Code", "accel": "CmdOrCtrl+E", "check": true },
+    { "id": "clear", "label": "Clear Formatting" },
+    "-",
+    { "label": "Insert", "items": [
+      { "id": "insert-table", "label": "Table" },
+      { "id": "insert-image", "label": "Image…" },
+      { "id": "insert-divider", "label": "Divider" },
+      { "id": "insert-footnote", "label": "Footnote" }
+    ] }
+  ] },
+  { "label": "View", "items": [
+    { "id": "view-rich", "label": "Rich Text", "check": true },
+    { "id": "view-source", "label": "Markdown Source", "check": true },
+    { "id": "view-split", "label": "Side by Side", "check": true },
+    "-",
+    { "id": "toggle-sidebar", "label": "Show Sidebar", "accel": "CmdOrCtrl+\\", "check": true },
+    { "id": "toggle-panel", "label": "Show Right Panel", "accel": "CmdOrCtrl+Alt+\\", "check": true },
+    { "id": "toggle-path-bar", "label": "Show Path Bar", "check": true },
+    "-",
+    { "id": "fold", "label": "Fold or Unfold", "accel": "CmdOrCtrl+Enter" },
+    { "id": "fold-all", "label": "Fold or Unfold All", "accel": "CmdOrCtrl+Alt+T" },
+    { "id": "collapse-folders", "label": "Collapse All Folders" },
+    "-",
+    { "label": "Theme", "items": [
+      { "id": "theme-system", "label": "System", "check": true },
+      { "id": "theme-light", "label": "Light", "check": true },
+      { "id": "theme-dark", "label": "Dark", "check": true }
+    ] },
+    "-",
+    { "native": "fullscreen" }
+  ] },
+  { "label": "Window", "items": [
+    { "native": "minimize" },
+    { "native": "maximize" },
+    "-",
+    { "id": "next-tab", "label": "Next Tab", "accel": "CmdOrCtrl+Shift+]" },
+    { "id": "previous-tab", "label": "Previous Tab", "accel": "CmdOrCtrl+Shift+[" }
+  ] },
+  { "label": "Help", "items": [
+    { "id": "shortcuts", "label": "Keyboard Shortcuts" },
+    "-",
+    { "id": "website", "label": "Monocle Website" },
+    { "id": "releases", "label": "Releases" }
+  ] }
+]

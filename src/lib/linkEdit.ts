@@ -6,6 +6,9 @@ import { linkHref } from "./linkInput";
 /** Sent to the editor's DOM to open the selection toolbar's link field. */
 export const LINK_FIELD_EVENT = "monocle:link-field";
 
+/** Sent to the editor's DOM to do what ⌘K does. */
+export const EDIT_LINK_EVENT = "monocle:edit-link";
+
 export type LinkRange = { from: number; to: number; mark: Mark };
 
 /** The whole link at `pos`, its end included; null outside one. */

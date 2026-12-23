@@ -68,25 +68,29 @@ function selectBlockThenAll(editor: Editor): void {
   editor.commands.selectAll();
 }
 
+/** ⌘D: a copy of the selected blocks below them. */
+export function duplicateSelection(editor: Editor): void {
+  const blocks = selectedBlocks(editor.state);
+  if (blocks) ownUndoStep(editor, () => duplicateBlock(editor, blocks.from, blocks.to, true));
+}
+
+/** ⌘⇧↑ and ⌘⇧↓: the selected blocks one place up or down. */
+export function moveSelection(editor: Editor, direction: 1 | -1): void {
+  const blocks = selectedBlocks(editor.state);
+  if (blocks) ownUndoStep(editor, () => moveSibling(editor, blocks.from, blocks.to, direction, true));
+}
+
 function actionFor(event: KeyboardEvent): ((editor: Editor) => boolean | void) | null {
   // ⌘ only, never Ctrl, which edits text on macOS.
   if (!event.metaKey || event.ctrlKey || event.altKey) return null;
   if (event.shiftKey) {
     const direction = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : null;
     if (!direction) return null;
-    return (editor) => {
-      const blocks = selectedBlocks(editor.state);
-      if (blocks) ownUndoStep(editor, () => moveSibling(editor, blocks.from, blocks.to, direction, true));
-    };
+    return (editor) => moveSelection(editor, direction);
   }
   if (event.key === "Enter") return toggleTasks;
   if (event.key.toLowerCase() === "a") return selectBlockThenAll;
-  if (event.key.toLowerCase() === "d") {
-    return (editor) => {
-      const blocks = selectedBlocks(editor.state);
-      if (blocks) ownUndoStep(editor, () => duplicateBlock(editor, blocks.from, blocks.to, true));
-    };
-  }
+  if (event.key.toLowerCase() === "d") return duplicateSelection;
   return null;
 }
 

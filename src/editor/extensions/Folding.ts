@@ -407,7 +407,7 @@ export function foldReach(doc: PMNode, pos: number): number {
  * ⌘Return: fold or unfold the innermost foldable block around the caret, the
  * one on its line first, then the items and heading section it sits in.
  */
-function toggleFoldAtCaret(view: EditorView): void {
+export function toggleFoldAtCaret(view: EditorView): void {
   const { doc, selection } = view.state;
   const head = selection.head;
   let found: Foldable | null = null;
@@ -421,7 +421,7 @@ function toggleFoldAtCaret(view: EditorView): void {
 }
 
 /** ⌘⌥T: unfold everything if anything is folded, else fold everything. */
-function toggleAllFolds(view: EditorView): void {
+export function toggleAllFolds(view: EditorView): void {
   const { state } = view;
   const all = computeFoldables(state.doc).filter((f) => f.hidden.length > 0);
   const { folded } = foldState(state);

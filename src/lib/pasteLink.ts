@@ -36,6 +36,25 @@ export function selectionHref(clip: string): string | null {
 }
 
 /**
+ * Make the next paste a "paste as text", as if ⌘⇧V had been pressed: a menu
+ * click presses no Shift for ProseMirror to see.
+ */
+export function pasteNextAsText(view: { dom: HTMLElement }): void {
+  const { input } = view as unknown as { input: { shiftKey: boolean; lastKeyCode: number | null } };
+  input.shiftKey = true;
+  input.lastKeyCode = null;
+  const done = () => {
+    window.clearTimeout(timer);
+    view.dom.removeEventListener("paste", later);
+    input.shiftKey = false;
+  };
+  // After ProseMirror's own handling of the paste, or soon if none comes.
+  const later = () => window.setTimeout(done, 100);
+  const timer = window.setTimeout(done, 1000);
+  view.dom.addEventListener("paste", later);
+}
+
+/**
  * Whether this paste is "paste as text" (⌘⇧V): ProseMirror's own test, the
  * Shift it saw go down, without ⇧Insert.
  */

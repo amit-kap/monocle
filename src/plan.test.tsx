@@ -215,6 +215,7 @@ async function boot(setup: Partial<ReturnType<typeof useStore.getState>> = {}) {
     rightSections: { outline: true, changes: true, context: false },
     view: "rich",
     settingsOpen: false,
+    settingsSection: "files",
     renamingPath: null,
     error: null,
     tabs: [{ id: 1, path: null, folder: null }],
@@ -1048,7 +1049,8 @@ describe("G2 root and tree", () => {
       window.dispatchEvent(held);
     });
     await tick(20);
-    expect(held.defaultPrevented).toBe(false);
+    // Taken, so macOS does not hand the repeat to the menu's New Note.
+    expect(held.defaultPrevented).toBe(true);
     expect(useStore.getState().tabs.length).toBe(tabsBefore);
 
     const ctrlP = new KeyboardEvent("keydown", {
@@ -1814,7 +1816,7 @@ describe("G7 trash, copy, settings", () => {
     key({ key: ",", metaKey: true });
     await tick();
     expect(q("[data-settings]")).not.toBeNull();
-    expect(qa("[data-settings-section]").map((b) => b.dataset.settingsSection)).toEqual(["files", "appearance", "about"]);
+    expect(qa("[data-settings-section]").map((b) => b.dataset.settingsSection)).toEqual(["files", "appearance", "shortcuts", "about"]);
     expect(text()).toContain("Places");
   });
 
@@ -2671,7 +2673,12 @@ describe("T105 path bar", () => {
     act(() => listenHandlers.get("menu")!({ payload }));
     await tick();
   };
-  const ticks = () => emit.mock.calls.filter(([name]) => name === "path-bar-state").map(([, v]) => v);
+  // Each change of the tick, from the menu states sent.
+  const ticks = () =>
+    emit.mock.calls
+      .filter(([name]) => name === "menu-state")
+      .map(([, state]) => (state as { checked: string[] }).checked.includes("toggle-path-bar"))
+      .filter((on, index, all) => on !== all[index - 1]);
   const ARCH = `${ROOT}/docs/architecture.md`;
 
   it("sits under the tab bar in every view, naming the folders and the note", async () => {

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { setWindowTitle } from "./lib/fs";
 import { baseName } from "./lib/treeView";
-import { emit, listen } from "@tauri-apps/api/event";
+import { listen } from "@tauri-apps/api/event";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { Sidebar } from "./components/Sidebar";
 import { EditorPane } from "./components/EditorPane";
@@ -14,7 +14,8 @@ import { PathBar } from "./components/PathLine";
 import { RightPanel } from "./components/RightPanel";
 import { StatusBar } from "./components/StatusBar";
 import { BusyStatus } from "./components/Spinner";
-import { bufferMarkdown, runHistory } from "./lib/editorBuffer";
+import { followMenuState, runMenuItem } from "./lib/appMenu";
+import { bufferMarkdown } from "./lib/editorBuffer";
 import { flushFolds } from "./lib/folds";
 import { openNextInNewTab, useStore } from "./store/useStore";
 import { modalOpen } from "./lib/modalFocus";
@@ -34,18 +35,9 @@ function App() {
   const opening = useStore((s) => s.openingPath !== null);
   const toggleLeft = useStore((s) => s.toggleLeft);
   const toggleRight = useStore((s) => s.toggleRight);
-  const pathBarOpen = useStore((s) => s.pathBarOpen);
 
-  // Keeps the tick on View ▸ Show Path Bar in step, from launch on.
-  useEffect(() => {
-    void (async () => {
-      try {
-        await emit("path-bar-state", pathBarOpen);
-      } catch {
-        // not running under Tauri
-      }
-    })();
-  }, [pathBarOpen]);
+  // Which menu items can act, are ticked, and the recent notes, from launch on.
+  useEffect(() => followMenuState(), []);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -149,42 +141,12 @@ function App() {
     };
   }, []);
 
-  // New Tab (⌘T) and Close Tab (⌘W) live in the app menu, so the menu shows
-  // them and they work wherever the focus is. Closing the last tab closes the
-  // window, which asks about unsaved edits on the way.
+  // The menu bar's items, by click or by a shortcut no key handler here took.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let cancelled = false;
     listen<string>("menu", (event) => {
-      if (useModalPrompt.getState().pending) return;
-      const state = useStore.getState();
-      // Settings… (⌘,) in the app menu: opens Settings, or closes it if open.
-      // With Settings open, other app shortcuts are off; modal dialogs own the keyboard.
-      if (event.payload === "settings") {
-        if (useModalPrompt.getState().pending) return;
-        const state = useStore.getState();
-        if (state.settingsOpen) state.closeSettings();
-        else state.openSettings();
-        return;
-      }
-      if (modalOpen() || useStore.getState().settingsOpen || useModalPrompt.getState().pending) {
-        return;
-      }
-      if (event.payload === "undo" || event.payload === "redo") {
-        runHistory(event.payload);
-        return;
-      }
-      if (event.payload === "toggle-path-bar") state.togglePathBar();
-      if (event.payload === "new-tab") void state.newTab();
-      if (event.payload === "close-tab") {
-        void state.closeTab().then((closed) => {
-          if (!closed) {
-            void getCurrentWindow()
-              .close()
-              .catch((error) => useStore.getState().setError(String(error)));
-          }
-        });
-      }
+      runMenuItem(event.payload);
     })
       .then((fn) => {
         if (cancelled) fn();
@@ -256,7 +218,8 @@ function App() {
           return;
         }
       }
-      if (event.key.toLowerCase() === "n") {
+      // ⌘⇧N, New Folder, is the menu's.
+      if (event.key.toLowerCase() === "n" && !event.shiftKey && !event.altKey) {
         // The unsaved-changes prompt owns the keyboard while it is open.
         if (useModalPrompt.getState().pending) return;
         event.preventDefault();
