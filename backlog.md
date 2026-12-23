@@ -16,12 +16,6 @@
 
   Done when: hover shows only the arrow of the line under the pointer, beside its bullet or number, folded lines keep theirs, `⌘Return` folds and unfolds the current line, one shortcut folds or unfolds everything, and the block handle still fits.
 
-- **T110** `feat` **Pasted Markdown becomes formatting**
-
-  Pasting Markdown text keeps the signs instead of the format: `# Title`, `- a`, `- [ ] one`, code fences and tables arrive as literal text and are saved with backslashes (`\# Title`). Bold and links inside a line do convert. To reproduce: copy a few lines of a README as plain text and paste them into an empty note. Agents and terminals give plain Markdown, so this comes up often. Notion turns it into blocks.
-
-  Done when: pasted headings, lists, tasks, quotes, code fences and tables become those blocks, also inside a list, plain sentences paste as before, a paste into code stays literal, `⌘⇧V` pastes the text as is, and one undo removes the paste.
-
 - **T114** `feat` **Notion's block shortcuts**
 
   Blocks can be duplicated and moved only from the block menu or by dragging. Notion has `⌘D` to duplicate, `⌘⇧↑` and `⌘⇧↓` to move, `⌘Return` to tick a task, and `⌘A` to select the block first and the whole note second. None of these work in Monocle today.

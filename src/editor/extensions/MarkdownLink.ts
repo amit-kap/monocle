@@ -8,7 +8,7 @@ import type { MarkdownSerializerState } from "prosemirror-markdown";
 import type { Mark, MarkType } from "@tiptap/pm/model";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type MarkdownIt from "markdown-it";
-import { addresses, selectionHref } from "../../lib/pasteLink";
+import { addresses, pastesAsText, selectionHref } from "../../lib/pasteLink";
 import { openHref } from "../../lib/linkOpen";
 
 type MdWithFlag = MarkdownIt & { __monocleAutolink?: boolean };
@@ -49,7 +49,7 @@ const SPOKEN_FOR = /(?<!!)\[[^[\]]+\]\((?:[^()]|\([^()]*\))*\)|\[\[[^[\]\n]*\]\]
  * the paste are left alone; `edge` is a link the text only took on because it
  * was pasted next to one, so an address there gets its own.
  */
-function linkAddresses(fragment: Fragment, type: MarkType, edge: Mark | undefined): Fragment {
+export function linkAddresses(fragment: Fragment, type: MarkType, edge: Mark | undefined): Fragment {
   const children: PMNode[] = [];
   fragment.forEach((child) => children.push(child));
   // One string per run of inline content, so an address split by bold is whole;
@@ -111,6 +111,7 @@ function pasteLinks(type: MarkType): Plugin {
         const { $from } = view.state.selection;
         // `dragging` is set while the editor's own text is being moved.
         if (internal || view.dragging || $from.parent.type.spec.code) return slice;
+        if (pastesAsText(view)) return slice;
         const link = type.isInSet($from.marks());
         const inside =
           link && $from.nodeBefore && link.isInSet($from.nodeBefore.marks) &&

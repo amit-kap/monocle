@@ -24,6 +24,7 @@ import { LinkClicks, MarkdownLink } from "./extensions/MarkdownLink";
 import { MarkdownHardBreak } from "./extensions/MarkdownHardBreak";
 import { WikiLink } from "./extensions/WikiLink";
 import { MarkdownCopy } from "./extensions/MarkdownCopy";
+import { MarkdownPaste } from "./extensions/MarkdownPaste";
 
 // The one extension stack the app ships with, shared by the editor pane and
 // the round-trip fixtures so the tests cannot drift from what runs.
@@ -83,6 +84,8 @@ export const appExtensions = [
   }),
   // The Markdown of a selection as the plain text of a copy.
   MarkdownCopy,
+  // Pasted Markdown becomes blocks; ⌘⇧V pastes the text as it is.
+  MarkdownPaste,
   SoftBreakSpace,
   TaskListTight,
   ParenNumberedList,

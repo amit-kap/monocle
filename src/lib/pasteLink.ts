@@ -34,3 +34,12 @@ export function selectionHref(clip: string): string | null {
   if (address && address.start === 0 && address.end === text.length) return address.href;
   return notePath(text) ? text : null;
 }
+
+/**
+ * Whether this paste is "paste as text" (⌘⇧V): ProseMirror's own test, the
+ * Shift it saw go down, without ⇧Insert.
+ */
+export function pastesAsText(view: unknown): boolean {
+  const { input } = view as { input: { shiftKey: boolean; lastKeyCode: number | null } };
+  return input.shiftKey && input.lastKeyCode !== 45;
+}
