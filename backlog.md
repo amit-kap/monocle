@@ -28,6 +28,12 @@
 
   Done when: the right panel has no tabs, Outline, Changes and Context each open and close from their header by mouse and keyboard, their open state is remembered after a restart, and a collapsed Context reads no notes.
 
+- **T5** `feat` **Wiki links and backlinks**
+
+  (was P4) `[[links]]` need a new node and its markdown round-trip. The note index and the backlinks list in Context already exist for normal markdown links (T95), so they grow to count `[[links]]` too.
+
+  Done when: a `[[link]]` opens its note, a backlinks view lists the notes that link to it, and the round-trip tests pass.
+
 - **T103** `ux` **Bring the editor to Notion level**
 
   Some elements still misbehave, such as collapsing bullet lists and pasting links, and the editor should feel as fast and dependable as Notion's. Review the whole editor view, test every block, list, fold, paste and link action, measure typing and opening speed on long notes, and add each problem found to the Inbox as its own item. Leads from a first read of the code: pasted Markdown is not turned into formatting, editing the text of a folded line loses its fold, and the fold arrows are rebuilt on every keystroke and caret move.
@@ -59,12 +65,6 @@
   (was P3) Parked by Amit 2026-12-08: IntelliSense-style suggestions as you type, from the words in the note and folder.
 
   Done when: typing a word shows suggestions taken from the note and its folder.
-
-- **T5** `feat` **Wiki links and backlinks**
-
-  (was P4) Parked by Amit 2026-12-08: `[[links]]` need a new node, its markdown round-trip, a note index and a backlinks view.
-
-  Done when: a `[[link]]` opens its note, a backlinks view lists the notes that link to it, and the round-trip tests pass.
 
 - **T6** `feat` **Support multiple windows**
 
