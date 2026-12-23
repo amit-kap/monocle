@@ -20,9 +20,15 @@
 
 - **T104** `ux` **Show the folder on same-name tabs**
 
-  Many notes share a name, such as `AGENTS`, so a tab does not say which folder it belongs to, and the breadcrumb that does scrolls away with the note. A tab whose name exists more than once in the Places shows its folder too, also when it is the only such tab open; a unique name stays as it is. If the folder names match as well, it shows enough of the path to tell them apart. Amit picks the tab style: folder (1) after, (2) before or (3) under the name. Also his pick: a fixed path bar under the tabs, which takes the view and copy buttons and leaves the tabs the whole row.
+  Many notes share a name, such as `AGENTS`, so a tab does not say which folder it belongs to. A tab whose name exists more than once in the Places shows its folder in small muted text above the name, also when it is the only such tab open; a unique name stays as it is. If the folder names match as well, it shows enough of the path to tell them apart. Style picked by Amit on 2026-12-23.
 
   Done when: `AGENTS` notes from three folders can be told apart from their tabs alone at any scroll position, two notes with the same name and the same folder name also differ, and a note with a unique name shows no folder.
+
+- **T105** `feat` **Path bar the user can hide**
+
+  The breadcrumb scrolls away with the note. A fixed bar under the tabs shows the folder path and the note name, in the rich, source and split views and on folder pages. The user shows or hides it from the bar itself and from the View menu in the macOS menu bar. While it is hidden, the breadcrumb sits above the title as it does today; the view and copy buttons stay in the tab row either way.
+
+  Done when: the path stays visible at any scroll position while the bar is shown, each folder in it opens its page, the bar and the View menu both hide it, the View menu brings it back and has a tick that matches, and the choice is remembered after a restart.
 
 ---
 
