@@ -1907,6 +1907,8 @@ describe("window chrome", () => {
     const perms = JSON.stringify(cap.permissions);
     expect(perms).not.toContain("fs:allow-write-text-file");
     expect(perms).not.toContain("fs:allow-mkdir");
+    // Its app-folder scope is recompiled on every read (T100) and never used.
+    expect(perms).not.toContain("fs:default");
     expect(perms).not.toContain("fs:allow-remove");
     expect(perms).not.toContain("fs:scope");
     expect(perms).not.toContain("**");
