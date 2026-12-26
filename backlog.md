@@ -16,12 +16,6 @@
 
 ## Open items
 
-- **T128** `chore` **Read the folder tree in parallel**
-
-  Monocle reads folders one at a time, so scanning a whole home folder takes about 0.5 seconds at launch and each time a note is added or removed at its top level. Read folders on four threads and look up a file's size only when it is a note. A scratch version took 0.13 seconds and gave an identical tree.
-
-  Done when: the Rust tests show the same tree as today, and the `scan_home` benchmark takes under 0.25 seconds on the same Mac.
-
 ---
 
 ## Needs input
