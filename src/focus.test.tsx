@@ -69,12 +69,13 @@ const fsMock = vi.hoisted(() => ({
   hold: new Map<string, Promise<void>>(),
 }));
 
+const destroy = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
     setTitle: vi.fn(async () => {}),
     onCloseRequested: vi.fn(async () => () => {}),
     close: vi.fn(async () => {}),
-    destroy: vi.fn(async () => {}),
+    destroy,
   }),
 }));
 const listenHandlers = vi.hoisted(
@@ -281,5 +282,17 @@ describe("the watcher's events", () => {
       await new Promise((r) => setTimeout(r, 30));
     });
     expect(scans()).toBe(2);
+  });
+});
+
+describe("the Quit item", () => {
+  it("closes the window with Settings open, when other items do nothing", async () => {
+    destroy.mockClear();
+    act(() => useStore.getState().openSettings());
+    await act(async () => {
+      listenHandlers.get("menu")!({ payload: "quit" });
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(destroy).toHaveBeenCalledTimes(1);
   });
 });

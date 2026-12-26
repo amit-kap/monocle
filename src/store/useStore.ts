@@ -776,6 +776,31 @@ export async function settleToClose(): Promise<boolean> {
   return !hasUnsaved(useStore.getState().status) || confirmDiscard();
 }
 
+/**
+ * The same before the app quits, but edits still waiting for autosave are
+ * written without asking. It asks only when they cannot be written.
+ * `beforeAsk` runs first then, to bring the window on screen.
+ */
+export async function settleToQuit(beforeAsk?: () => Promise<void>): Promise<boolean> {
+  for (;;) {
+    while (saveInFlight) await saveInFlight;
+    const { status, activePath } = useStore.getState();
+    if (isSaved(status)) return true;
+    const writable = () => activePath !== null && bufferMarkdown() !== null;
+    // Typing during the write leaves the note dirty: go round again.
+    if (writable() && (await settleEdits())) continue;
+    try {
+      await beforeAsk?.();
+    } catch {
+      // The prompt is shown all the same.
+    }
+    if (!(await confirmDiscard())) return false;
+    // "Save" may have been typed over while it wrote. Discarded edits are
+    // still marked refused.
+    if (useStore.getState().status !== "dirty" || !writable()) return true;
+  }
+}
+
 /** Write the open note's pending edits. Returns false when they could not be written. */
 async function settleEdits(): Promise<boolean> {
   // A save already writing must land before anything reads or replaces the

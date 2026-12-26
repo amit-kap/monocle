@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T130** `bug` Quitting right after typing may lose it: ⌘Q and Quit Monocle save what was typed before the app closes, and ask first if it cannot be saved.
 - **T128** `chore` Read the folder tree in parallel: folders are read on four threads and only notes have their size looked up, so scanning a large folder is several times faster and the tree is the same.
 - **T127** `chore` Ask git less often and in parallel: checking many changed notes and opening a note ask git far less and much faster, and a git that does not answer is stopped after 30 seconds with a warning.
 - **T124** `ux` More space between tab path and name: a tab that shows its path has a clear gap between the path and the name, and accents and descenders in the path are no longer trimmed.

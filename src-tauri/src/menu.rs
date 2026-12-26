@@ -3,6 +3,7 @@
 //! sends back which items can act, which are ticked and the recent notes.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use serde::Deserialize;
@@ -71,6 +72,9 @@ struct Items<R: Runtime> {
     by_id: HashMap<String, Item<R>>,
     recent: Option<Submenu<R>>,
     last: Mutex<Option<MenuState>>,
+    /// The frontend has sent its state, so it hears the menu from here on.
+    /// Not `last`: that lock is held while the main thread is waited for.
+    heard: AtomicBool,
 }
 
 fn groups() -> Vec<Group> {
@@ -163,7 +167,15 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &PredefinedMenuItem::hide(app, None)?,
             &PredefinedMenuItem::hide_others(app, None)?,
             &PredefinedMenuItem::separator(app)?,
-            &PredefinedMenuItem::quit(app, None)?,
+            // Not the predefined item: that one ends the app before the
+            // frontend can save.
+            &MenuItem::with_id(
+                app,
+                "quit",
+                format!("Quit {}", pkg.name),
+                true,
+                Some("CmdOrCtrl+Q"),
+            )?,
         ],
     )?;
 
@@ -172,6 +184,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         by_id: HashMap::new(),
         recent: None,
         last: Mutex::new(None),
+        heard: AtomicBool::new(false),
     };
     for group in groups() {
         let is_help = group.label == "Help";
@@ -189,6 +202,20 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
 pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     let id = event.id().as_ref();
+    if id == "quit" {
+        // The frontend saves, then closes the window. Its first state comes as
+        // it mounts, before a note is read: until then there is nothing typed
+        // to save and no one to hear the event.
+        let heard = app
+            .try_state::<Items<R>>()
+            .is_some_and(|items| items.heard.load(Ordering::SeqCst));
+        if heard {
+            let _ = app.emit(MENU_EVENT, id);
+        } else {
+            app.exit(0);
+        }
+        return;
+    }
     let item = app
         .try_state::<Items<R>>()
         .and_then(|items| match items.by_id.get(id) {
@@ -227,6 +254,7 @@ fn apply<R: Runtime>(app: &AppHandle<R>, state: MenuState) {
     let Some(items) = app.try_state::<Items<R>>() else {
         return;
     };
+    items.heard.store(true, Ordering::SeqCst);
     let mut last = items.last.lock().unwrap();
     // Only what changed: each call goes to the main thread.
     let changed = |now: &[String], before: Option<&[String]>, id: &String| {
