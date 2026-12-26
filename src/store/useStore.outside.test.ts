@@ -643,3 +643,206 @@ describe("a note deleted outside, other timings (T131)", () => {
     expect(get()).toMatchObject({ status: "idle", changes: {} });
   });
 });
+
+describe("Revert all after typing on top of a loaded outside edit (T132)", () => {
+  const BEFORE = "---\ntag: a\n---\none\ntwo\nthree\nfour\n";
+  const AFTER = "---\ntag: a\n---\none\nTWO\nthree\nfour\n";
+  const TYPED = `${AFTER}mine\n`;
+  const MERGED = `${BEFORE}mine\n`;
+
+  beforeEach(async () => {
+    disk.files.set(A, BEFORE);
+    await get().openNote(B);
+    await get().openNote(A);
+    disk.files.set(A, AFTER);
+    await get().handleFsChange([A]);
+    expect(get().activeContent).toBe(AFTER);
+    buffer = AFTER;
+    disk.writes = [];
+  });
+
+  it.each([true, false])("takes out only the outside edit (typing saved: %s)", async (saved) => {
+    type(TYPED);
+    if (saved) await autosave();
+    const { loadId } = get();
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(MERGED);
+    expect(get()).toMatchObject({
+      activeContent: MERGED,
+      diskText: MERGED,
+      liveText: MERGED,
+      loadId: loadId + 1,
+      status: "idle",
+      changes: {},
+      error: null,
+    });
+  });
+
+  it.each([true, false])("writes nothing for typing in the same lines (saved: %s)", async (saved) => {
+    const clashing = AFTER.replace("TWO", "TWO and mine");
+    type(clashing);
+    if (saved) await autosave();
+    const { loadId, status } = get();
+    const onDisk = disk.files.get(A);
+    disk.writes = [];
+    await get().revertChange(A);
+    expect(disk.writes).toEqual([]);
+    expect(disk.files.get(A)).toBe(onDisk);
+    expect(get()).toMatchObject({ loadId, status });
+    expect(notice()).toMatchObject({ before: BEFORE, after: AFTER });
+    expect(get().error).toContain("same lines");
+  });
+
+  it("writes the old text when the typing was undone but the file still holds it", async () => {
+    type(TYPED);
+    await autosave();
+    type(AFTER);
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(BEFORE);
+    expect(get()).toMatchObject({ activeContent: BEFORE, changes: {} });
+  });
+
+  it("shows a newer outside edit instead of writing over it", async () => {
+    type(TYPED);
+    disk.files.set(A, "newer\n");
+    await get().revertChange(A);
+    expect(disk.writes).toEqual([]);
+    expect(disk.files.get(A)).toBe("newer\n");
+    expect(notice()).toMatchObject({ before: BEFORE, after: "newer\n", clash: true });
+    expect(get().status).toBe("error");
+  });
+
+  it("carries typing made during the write, and a waiting autosave does not undo it", async () => {
+    type(TYPED);
+    const release = hold();
+    const reverting = get().revertChange(A);
+    await Promise.resolve();
+    type(`${TYPED}more\n`);
+    const saving = autosave();
+    release();
+    await Promise.all([reverting, saving]);
+    expect(disk.files.get(A)).toBe(`${MERGED}more\n`);
+    expect(get()).toMatchObject({
+      activeContent: `${MERGED}more\n`,
+      diskText: `${MERGED}more\n`,
+      status: "idle",
+      changes: {},
+    });
+  });
+
+  it("keeps typing made during a write when nothing was typed before it", async () => {
+    const release = hold();
+    const reverting = get().revertChange(A);
+    await Promise.resolve();
+    type(TYPED);
+    release();
+    await reverting;
+    expect(disk.files.get(A)).toBe(MERGED);
+    expect(get()).toMatchObject({ activeContent: MERGED, changes: {} });
+  });
+
+  it("asks which to keep when typing during the write reaches the reverted lines", async () => {
+    const release = hold();
+    const reverting = get().revertChange(A);
+    await Promise.resolve();
+    const clashing = AFTER.replace("TWO", "TWO!");
+    type(clashing);
+    release();
+    await reverting;
+    expect(disk.files.get(A)).toBe(BEFORE);
+    expect(buffer).toBe(clashing);
+    expect(notice()).toMatchObject({ after: BEFORE, clash: true });
+    expect(get().status).toBe("error");
+  });
+
+  it("keeps the typing and the choice when the write fails", async () => {
+    type(TYPED);
+    const shown = notice();
+    const { loadId } = get();
+    const { invoke } = await import("@tauri-apps/api/core");
+    vi.mocked(invoke).mockImplementationOnce(async () => {
+      throw new Error("Disk full");
+    });
+    await get().revertChange(A);
+    expect(notice()).toBe(shown);
+    expect(get()).toMatchObject({ loadId, status: "dirty" });
+    expect(get().error).toContain("Disk full");
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(MERGED);
+  });
+
+  it("works on the typing kept in a note reopened since", async () => {
+    type(TYPED);
+    await autosave();
+    await get().openNote(B);
+    await get().openNote(A);
+    expect(notice()).toMatchObject({ before: BEFORE, after: AFTER });
+    buffer = TYPED;
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(MERGED);
+  });
+
+  it.each([true, false])("leaves hunks alone once typed over (saved: %s)", async (saved) => {
+    type(TYPED);
+    if (saved) await autosave();
+    disk.writes = [];
+    const shown = notice();
+    get().keepHunk(A, 0);
+    await get().revertHunk(A, 0);
+    expect(notice()).toBe(shown);
+    expect(disk.writes).toEqual([]);
+    expect(buffer).toBe(TYPED);
+  });
+
+  it("keeps typing made while one hunk's Revert writes", async () => {
+    const release = hold();
+    const reverting = get().revertHunk(A, 0);
+    await Promise.resolve();
+    type(TYPED);
+    release();
+    await reverting;
+    expect(disk.files.get(A)).toBe(MERGED);
+    expect(get()).toMatchObject({ activeContent: MERGED, changes: {} });
+  });
+});
+
+describe("Revert all after a reload that typing put off (T132)", () => {
+  const OUTSIDE = "one\nTWO\nthree\n";
+
+  async function putOff(): Promise<void> {
+    disk.files.set(A, "one\ntwo\nthree\n");
+    await get().openNote(B);
+    await get().openNote(A);
+    buffer = "one\ntwo\nthree\n";
+    disk.writes = [];
+    disk.files.set(A, OUTSIDE);
+    disk.onRead = (path) => {
+      if (path === B) type("one\ntwo\nthree\nmine\n");
+    };
+    await get().handleFsChange([A, B]);
+    disk.onRead = null;
+    expect(notice()?.clash).toBeUndefined();
+  }
+
+  it("does not merge a buffer the edit never reached: the save asks", async () => {
+    await putOff();
+    const { loadId } = get();
+    await get().revertChange(A);
+    expect(disk.writes).toEqual([]);
+    expect(disk.files.get(A)).toBe(OUTSIDE);
+    expect(notice()).toMatchObject({ after: OUTSIDE, clash: true });
+    expect(get()).toMatchObject({ loadId, status: "error" });
+  });
+
+  it("merges again once the note has been loaded anew", async () => {
+    await putOff();
+    type("one\ntwo\nthree\n");
+    await autosave();
+    await get().openNote(B);
+    await get().openNote(A);
+    buffer = OUTSIDE;
+    type(`${OUTSIDE}mine\n`);
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe("one\ntwo\nthree\nmine\n");
+  });
+});

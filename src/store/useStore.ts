@@ -12,7 +12,7 @@ import {
 } from "../types";
 import * as fs from "../lib/fs";
 import { bufferMarkdown, stopPendingAutosave } from "../lib/editorBuffer";
-import { mergeHunks } from "../lib/diff";
+import { mergeHunks, mergeTexts } from "../lib/diff";
 import { GIT_MISSING, MISSING_SENTENCE, gitWarning, type GitAction } from "../lib/gitWarning";
 import {
   CONTENT,
@@ -746,6 +746,75 @@ function showOutsideEdit(path: string, text: string, tracked = false): void {
         }
       : {}),
   });
+}
+
+/**
+ * Write `next` over the open note's file and load it, leaving `left` to review.
+ * `base` is the editor's text `next` was made from: what is typed during the
+ * write is carried onto `next` and written too. Saves wait for it, so none puts
+ * the old text back.
+ */
+async function rewriteOpenNote(
+  path: string,
+  base: string,
+  next: string,
+  left: ChangeNotice | null,
+): Promise<void> {
+  const { getState, setState } = useStore;
+  const { loadId } = getState();
+  let { editCount } = getState();
+  let expected = believed();
+  const settled = () => {
+    const changes = { ...getState().changes };
+    if (left) changes[path] = left;
+    else delete changes[path];
+    return changes;
+  };
+  // The file or the typing got in the way: show that, and keep the buffer.
+  const ask = (text: string) => {
+    showOutsideEdit(path, text);
+    if (getState().activePath === path && !isSaved(getState().status)) {
+      setState({ status: "error" });
+    }
+  };
+  const write = (async () => {
+    try {
+      for (;;) {
+        const found = await fs.ifStillHolds(expected, () => fs.writeNote(path, next));
+        if (typeof found === "string") return ask(found);
+        wrote(path, next);
+        setState((s) => ({ fileRevs: bumpFileRevs(s.fileRevs, [path]) }));
+        if (getState().activePath !== path || getState().loadId !== loadId) {
+          return setState({ changes: settled() });
+        }
+        if (getState().editCount === editCount) break;
+        editCount = getState().editCount;
+        const typed = bufferMarkdown();
+        const carried = typed === null ? null : mergeTexts(base, typed, next);
+        if (typed === null || carried === null) return ask(next);
+        base = typed;
+        expected = next;
+        next = carried;
+      }
+      setState({
+        changes: settled(),
+        activeContent: next,
+        diskText: next,
+        liveText: next,
+        loadId: loadId + 1,
+        status: "idle",
+        error: null,
+      });
+    } catch (error) {
+      setState({ error: String(error) });
+    }
+  })();
+  saveInFlight = write;
+  try {
+    await write;
+  } finally {
+    if (saveInFlight === write) saveInFlight = null;
+  }
 }
 
 /**
@@ -1565,13 +1634,19 @@ export const useStore = create<State>((set, get) => ({
         }
       }
       if (ask !== openAsk) return;
+      // Text we wrote or read last is no newer outside edit: what was typed on
+      // top of the one under review stays apart from it.
+      const ours = lastSeen.get(path) === content;
       lastSeen.set(path, content);
       const rest = { ...get().changes };
       const notice = rest[path];
-      // The editor shows what is on disk now, so that is what is reviewed. A
-      // change we never saw the "before" of has nothing to review.
+      // Otherwise the editor shows what is on disk now, so that is what is
+      // reviewed. A change we never saw the "before" of has nothing to review.
       if (notice && (notice.before === null || notice.before === content)) delete rest[path];
-      else if (notice) rest[path] = { before: notice.before, after: content, at: notice.at };
+      else if (notice) {
+        const after = ours ? notice.after : content;
+        rest[path] = { before: notice.before, after, at: notice.at };
+      }
       set({
         activePath: path,
         activeContent: content,
@@ -2076,14 +2151,20 @@ export const useStore = create<State>((set, get) => ({
     }
     // Unless another note opened or typing began while the others were read:
     // then the next save finds the edit and asks.
-    if (reload && reload.path === get().activePath && isSaved(get().status)) {
-      lastSeen.set(reload.path, reload.text);
-      set({
-        activeContent: reload.text,
-        diskText: reload.text,
-        liveText: reload.text,
-        loadId: get().loadId + 1,
-      });
+    if (reload && reload.path === get().activePath) {
+      if (isSaved(get().status)) {
+        lastSeen.set(reload.path, reload.text);
+        set({
+          activeContent: reload.text,
+          diskText: reload.text,
+          liveText: reload.text,
+          loadId: get().loadId + 1,
+        });
+      } else {
+        const { changes, loadId } = get();
+        const notice = changes[reload.path];
+        if (notice) set({ changes: { ...changes, [reload.path]: { ...notice, putOff: loadId } } });
+      }
     }
     // The edit that stopped a save is gone, so what was typed can be saved.
     const { activePath, status } = get();
@@ -2148,8 +2229,9 @@ export const useStore = create<State>((set, get) => ({
     set({ changes: rest });
   },
 
-  // Undo the outside edit: put the earlier text back on disk. If the editor
-  // still holds unsaved edits, they are saved over the outside edit instead.
+  // Undo the outside edit: put the earlier text back on disk. What was typed on
+  // top of an edit the editor took stays; only the edit is taken out. If the
+  // editor never took it, its unsaved edits are saved over it instead.
   // Each write expects the text the user was shown; if the file changed once
   // more, nothing is written and the newer edit is shown.
   revertChange: async (path) => {
@@ -2203,6 +2285,23 @@ export const useStore = create<State>((set, get) => ({
         } else set({ changes: rest });
         return;
       }
+      const onTop =
+        path === state.activePath && !notice.clash && notice.putOff !== state.loadId;
+      if (onTop && notice.before !== null) {
+        // Saved, and the file still holds the edit: nothing was typed since.
+        const untouched = isSaved(state.status) && believed() === notice.after;
+        const buffer = untouched ? notice.after : bufferMarkdown();
+        if (buffer !== null) {
+          const next = mergeTexts(notice.after, buffer, notice.before);
+          if (next === null) {
+            set({
+              error:
+                "You typed in the same lines as the outside edit, so Revert all can't separate them. Edit those lines by hand, or choose Keep all.",
+            });
+          } else await rewriteOpenNote(path, buffer, next, null);
+          return;
+        }
+      }
       if (path === state.activePath && !tookEdit(notice)) {
         // The user saw this outside version and chose their own over it.
         if (notice.clash) landedSince = null;
@@ -2240,13 +2339,13 @@ export const useStore = create<State>((set, get) => ({
     }
   },
 
-  // One hunk at a time works only when the editor shows the outside version:
-  // with unsaved edits in the way there is no single text to apply it to.
+  // One hunk at a time works only when the editor shows the outside version and
+  // nothing was typed since: otherwise there is no single text to apply it to.
   keepHunk: (path, index) => {
     const state = get();
     const notice = state.changes[path];
     if (!notice || notice.before === null || notice.gone) return;
-    if (path === state.activePath && !tookEdit(notice)) return;
+    if (path === state.activePath && !(tookEdit(notice) && isSaved(state.status))) return;
     const before = mergeHunks(notice.before, notice.after, (i) =>
       i === index ? "after" : "before",
     );
@@ -2261,10 +2360,15 @@ export const useStore = create<State>((set, get) => ({
     const state = get();
     const notice = state.changes[path];
     if (!notice || notice.before === null || notice.gone) return;
-    if (path === state.activePath && !tookEdit(notice)) return;
+    if (path === state.activePath && !(tookEdit(notice) && isSaved(state.status))) return;
     const after = mergeHunks(notice.before, notice.after, (i) =>
       i === index ? "before" : "after",
     );
+    if (path === state.activePath) {
+      const left = after === notice.before ? null : { ...notice, after };
+      await rewriteOpenNote(path, notice.after, after, left);
+      return;
+    }
     try {
       const found = await fs.ifStillHolds(notice.after, () => fs.writeNote(path, after));
       if (typeof found === "string") {

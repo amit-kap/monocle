@@ -42,6 +42,12 @@ export type ChangeNotice = {
    * is saved over it until the user picks a version.
    */
   clash?: boolean;
+  /**
+   * The editor never took this edit, because typing began while it was read.
+   * Holds the `loadId` of that buffer: once the note is loaded again it no
+   * longer matches.
+   */
+  putOff?: number;
 };
 
 /** What git knows about the open note, when it lives in a repository. */

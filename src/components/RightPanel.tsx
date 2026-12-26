@@ -414,7 +414,7 @@ function ChangesSection({ hunks }: { hunks: Hunk[] }) {
       </Block>
     );
   }
-  const unsaved = notice.clash || diskText !== notice.after;
+  const unsaved = notice.clash || typed || diskText !== notice.after;
 
   function toggle(index: number) {
     setCollapsed((prev) => {
@@ -444,7 +444,7 @@ function ChangesSection({ hunks }: { hunks: Hunk[] }) {
           <p className="mt-1 text-[12px] leading-[18px] text-[var(--text-muted)]">
             {notice.clash
               ? "You have unsaved edits. Keep all loads the outside version and replaces them. Revert all saves your edits over it."
-              : "Keep all keeps the outside edit and what you typed since."}
+              : "Keep all keeps the outside edit and what you typed since. Revert all takes out only the outside edit."}
           </p>
         )}
       </div>

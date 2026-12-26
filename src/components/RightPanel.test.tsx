@@ -224,6 +224,14 @@ describe("Changes section after an outside edit (T129)", () => {
     expect(container.querySelector("[data-revert-hunk]")).toBeNull();
   });
 
+  it("hides the per-change buttons for typing that is not saved yet (T132)", () => {
+    useStore.setState({ status: "dirty" });
+    show({ "/p/a.md": notice }, "# B\n");
+    expect(container.textContent).toContain("Revert all takes out only the outside edit.");
+    expect(container.querySelector("[data-keep-hunk]")).toBeNull();
+    expect(container.querySelector("[data-revert-hunk]")).toBeNull();
+  });
+
   it("says unsaved edits are replaced when the editor never took the edit", () => {
     show({ "/p/a.md": { ...notice, clash: true } }, "# A\n");
     expect(container.textContent).toContain(

@@ -223,3 +223,50 @@ export function mergeHunks(
   const trailing = source.endsWith("\n");
   return out.join("\n") + (trailing ? "\n" : "");
 }
+
+/** A run of base lines, [start, end), and what one side put there instead. */
+type Change = { start: number; end: number; lines: string[] };
+
+function changesFrom(base: string[], side: string[]): Change[] {
+  const out: Change[] = [];
+  let i = 0;
+  let j = 0;
+  for (const [bi, sj] of [...matchedPairs(base, side), [base.length, side.length]]) {
+    if (bi > i || sj > j) out.push({ start: i, end: bi, lines: side.slice(j, sj) });
+    i = bi + 1;
+    j = sj + 1;
+  }
+  return out;
+}
+
+/** The same lines replaced by the same text. */
+function sameChange(a: Change, b: Change): boolean {
+  return a.start === b.start && a.end === b.end && a.lines.join("") === b.lines.join("");
+}
+
+/**
+ * A three-way merge by line: `base` with both sides' changes to it. Null when
+ * the two changed the same or directly adjoining lines in different ways, so
+ * nothing is guessed. A line keeps its ending, so CRLF and a missing final
+ * newline come through byte for byte.
+ */
+export function mergeTexts(base: string, ours: string, theirs: string): string | null {
+  if (ours === base || ours === theirs) return theirs;
+  if (theirs === base) return ours;
+  const split = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const lines = split(base);
+  const mine = changesFrom(lines, split(ours));
+  const other: Change[] = [];
+  for (const change of changesFrom(lines, split(theirs))) {
+    if (mine.some((m) => sameChange(m, change))) continue;
+    if (mine.some((m) => m.start <= change.end && change.start <= m.end)) return null;
+    other.push(change);
+  }
+  let out = "";
+  let at = 0;
+  for (const change of [...mine, ...other].sort((a, b) => a.start - b.start)) {
+    out += lines.slice(at, change.start).join("") + change.lines.join("");
+    at = change.end;
+  }
+  return out + lines.slice(at).join("");
+}

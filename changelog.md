@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T132** `bug` Revert all ignores or drops newer typing: Revert all takes out only the outside edit and keeps what you typed on top of it, saved or not, and says so when the two touch the same lines.
 - **T131** `bug` Typing is lost when a note is deleted: when the open note is deleted or moved outside Monocle, unsaved typing is kept, leaving the note asks first, and Revert all writes the note back with it.
 - **T129** `bug` Keep all drops what you typed since: Keep all accepts the outside edit and leaves what you typed on top of it in the editor, and Changes says so.
 - **T130** `bug` Quitting right after typing may lose it: ⌘Q and Quit Monocle save what was typed before the app closes, and ask first if it cannot be saved.

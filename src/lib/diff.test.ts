@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffLines, diffStats, groupHunks, matchedPairs, mergeHunks, splitLines } from "./diff";
+import { diffLines, diffStats, groupHunks, matchedPairs, mergeHunks, mergeTexts, splitLines } from "./diff";
 import { timeAgo } from "./time";
 
 describe("diffLines", () => {
@@ -124,5 +124,69 @@ describe("the banded table", () => {
     const b = Array.from({ length: 7 }, (_, i) => `b${i}`);
     expect(matchedPairs(a, b)).toEqual([]);
     expect(matchedPairs(b, a)).toEqual([]);
+  });
+});
+
+describe("mergeTexts", () => {
+  const base = "one\ntwo\nthree\nfour\nfive\n";
+  const outside = base.replace("three", "THREE");
+
+  it.each([
+    ["typing below", base.replace("five", "FIVE"), "one\ntwo\nTHREE\nfour\nFIVE\n"],
+    ["typing above", base.replace("one", "ONE"), "ONE\ntwo\nTHREE\nfour\nfive\n"],
+    ["typing at the start", `new\n${base}`, `new\n${outside}`],
+    ["typing at the end", `${base}new\n`, `${outside}new\n`],
+    ["no typing", base, outside],
+  ])("keeps both sides: %s", (_, ours, merged) => {
+    expect(mergeTexts(base, ours, outside)).toBe(merged);
+    expect(mergeTexts(base, outside, ours)).toBe(merged);
+  });
+
+  it.each([
+    ["the same line", base.replace("three", "drei")],
+    ["the line above", base.replace("two", "TWO")],
+    ["the line below", base.replace("four", "FOUR")],
+    ["an insertion just above", base.replace("three", "new\nthree")],
+    ["an insertion just below", base.replace("four", "new\nfour")],
+    ["a deletion just below", base.replace("four\n", "")],
+  ])("refuses a change touching %s", (_, ours) => {
+    expect(mergeTexts(base, ours, outside)).toBeNull();
+    expect(mergeTexts(base, outside, ours)).toBeNull();
+  });
+
+  it("refuses two different insertions at one place", () => {
+    expect(mergeTexts("a\nb\n", "a\nx\nb\n", "a\ny\nb\n")).toBeNull();
+  });
+
+  it("takes a change both sides made once", () => {
+    const both = base.replace("one", "ONE");
+    expect(mergeTexts(base, both.replace("five", "FIVE"), both)).toBe("ONE\ntwo\nthree\nfour\nFIVE\n");
+    expect(mergeTexts(base, outside, outside)).toBe(outside);
+  });
+
+  it("keeps the final newline, or its absence, byte for byte", () => {
+    expect(mergeTexts("a\nb\nc", "A\nb\nc", "a\nb\nC")).toBe("A\nb\nC");
+    expect(mergeTexts("a\nb\nc\n", "A\nb\nc\n", "a\nb\nc")).toBe("A\nb\nc");
+    expect(mergeTexts("a\nb\nc", "A\nb\nc", "a\nb\nc\n")).toBe("A\nb\nc\n");
+    // The last line gaining its newline is a change to it.
+    expect(mergeTexts("a\nb", "a\nB", "a\nb\n")).toBeNull();
+  });
+
+  it("keeps CRLF byte for byte", () => {
+    expect(mergeTexts("a\r\nb\r\nc\r\n", "A\r\nb\r\nc\r\n", "a\r\nb\r\nC\r\n")).toBe(
+      "A\r\nb\r\nC\r\n",
+    );
+    expect(mergeTexts("a\r\nb\nc\r\n", "a\r\nb\nc\r\nd", "A\r\nb\nc\r\n")).toBe(
+      "A\r\nb\nc\r\nd",
+    );
+  });
+
+  it("handles empty texts", () => {
+    expect(mergeTexts("", "", "")).toBe("");
+    expect(mergeTexts("", "typed\n", "")).toBe("typed\n");
+    expect(mergeTexts("", "", "old\n")).toBe("old\n");
+    expect(mergeTexts("", "typed\n", "old\n")).toBeNull();
+    expect(mergeTexts("a\n", "a\n", "")).toBe("");
+    expect(mergeTexts("a\n", "", "a\n")).toBe("");
   });
 });
