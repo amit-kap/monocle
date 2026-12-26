@@ -1,10 +1,8 @@
 ## Inbox
 
-- **T129** `bug` **Keep all drops what you typed since**
+---
 
-  When an outside edit loads into the open note and you type on top of it, pressing Keep all in Changes puts the outside version back in the editor. What you typed is gone from view and stays only in the file. Keep all should accept the outside edit and leave the newer typing alone.
-
-  Done when: a test loads an outside edit, types and saves on top of it, presses Keep all, and the editor and the file both still hold the typing.
+## Open items
 
 - **T130** `bug` **Quitting right after typing may lose it**
 
@@ -12,9 +10,11 @@
 
   Done when: typing and pressing `⌘Q` within a second leaves the typing in the file, checked in the built app, and a failed save asks before the app quits.
 
----
+- **T129** `bug` **Keep all drops what you typed since**
 
-## Open items
+  When an outside edit loads into the open note and you type on top of it, pressing Keep all in Changes puts the outside version back in the editor. What you typed is gone from view and stays only in the file. Keep all should accept the outside edit and leave the newer typing alone.
+
+  Done when: a test loads an outside edit, types and saves on top of it, presses Keep all, and the editor and the file both still hold the typing.
 
 ---
 
