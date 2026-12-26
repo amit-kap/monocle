@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T126** `chore` **Run the Rust tests in every check**
-
-  The 47 Rust tests run only when someone starts them by hand: `Verify:` and the release workflow run the TypeScript tests only. Add `cargo test` to both, which makes each check about 6 to 9 seconds longer once it is built. Opening this item is Amit's yes to changing `Verify:`.
-
-  Done when: `Verify:` in `AGENTS.md` and `.github/workflows/release.yml` both run the Rust tests, and a Rust test broken on purpose makes `Verify:` fail.
-
 - **T125** `bug` **Agent edits right after a save are lost**
 
   If an agent changes a note within 1.5 seconds of Monocle saving it, the watcher takes the change for our own save and never reports it, and the next autosave writes over it. Recognise our own saves by the file we wrote, not by a time window, and check the file on disk before a save replaces it. When it changed outside, show the notice Monocle already uses for outside edits instead of saving over it.

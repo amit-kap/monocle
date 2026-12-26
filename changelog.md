@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T126** `chore` Run the Rust tests in every check: `Verify:` and the release workflow now also run the 47 Rust tests, so a broken one stops a change or a release.
 
 ## 1.3 (2026-12-23)
 - **T121** `feat` Full macOS menu for app features: File, Edit, Format, View, Window and Help hold every main action with its shortcut, greyed out or ticked as notes and views change, and Settings has a Shortcuts page.

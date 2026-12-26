@@ -2,7 +2,7 @@
 
 The develop process is in `../AGENTS.md`. Read it first.
 
-Verify: `npm test && npm run build`
+Verify: `npm test && npm run build && cargo test --locked --manifest-path src-tauri/Cargo.toml`
 
 ## Rules
 1. Markdown round-trip must stay byte-identical: open then save leaves the file unchanged. Every note in `demo/` is checked by `demoFolder.test.ts`.
