@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T127** `chore` Ask git less often and in parallel: checking many changed notes and opening a note ask git far less and much faster, and a git that does not answer is stopped after 30 seconds with a warning.
 - **T124** `ux` More space between tab path and name: a tab that shows its path has a clear gap between the path and the name, and accents and descenders in the path are no longer trimmed.
 - **T123** `ux` Keep all right panel sections visible: the Outline, Changes and Context headers are always in view, and each open section scrolls on its own.
 - **T125** `bug` Agent edits right after a save are lost: an outside edit is reported however soon it follows a save, and a save never writes over an edit you have not seen: it shows the outside-edit notice and keeps what you typed.

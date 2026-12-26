@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T127** `chore` **Ask git less often and in parallel**
-
-  When many notes change at once, Monocle starts one git process per note, so 200 notes take 1.16 seconds, and opening a note runs about nine git processes in a row. Ask git once per repository, run the questions that do not depend on each other at the same time, and put a time limit on each. If git stops part-way through a list, ask note by note, so the answers stay the same.
-
-  Done when: the Rust tests show the same answers as today, the number of git processes for changed notes depends on the repositories and not on the notes, a git that hangs is stopped with a warning, and 200 changed notes are checked in under 0.2 seconds on the same Mac.
-
 - **T128** `chore` **Read the folder tree in parallel**
 
   Monocle reads folders one at a time, so scanning a whole home folder takes about 0.5 seconds at launch and each time a note is added or removed at its top level. Read folders on four threads and look up a file's size only when it is a note. A scratch version took 0.13 seconds and gave an identical tree.

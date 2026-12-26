@@ -2285,16 +2285,19 @@ export const useStore = create<State>((set, get) => ({
     }
     let git: GitNote | null = null;
     let missing = false;
+    let problem = "";
     try {
       git = await fs.gitNote(path);
     } catch (error) {
-      // No git to ask: treat it as a plain note, and say so if it is in a repository.
+      // No git to ask, or no answer in time: treat it as a plain note and say so.
       missing = String(error).includes(GIT_MISSING);
+      if (!missing) problem = gitWarning("status", error);
     }
     // A newer ask or another note supersedes this answer.
     if (ask !== gitAsk || get().activePath !== path) return;
     const warning = get().gitWarning;
     if (missing) set({ git, gitWarning: { kind: "missing", text: MISSING_SENTENCE } });
+    else if (problem) set({ git, gitWarning: { kind: "action", text: problem } });
     else if (warning?.kind === "missing") set({ git, gitWarning: null });
     else set({ git });
     if (git) fetchSoon(git);

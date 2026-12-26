@@ -3,11 +3,13 @@
 //! a note's committed text, commit that one note, put it back to the last
 //! commit, and push. Decision 40 in `docs/decisions.md`.
 
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::sync::Mutex;
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -25,6 +27,16 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
 /// Local commands (add, commit, restore) must not hold the panel busy forever
 /// if a user's own hook or a slow disk stalls them.
 const LOCAL_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// A question about a repository that gets no answer for this long is stopped.
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long a finished git's output may stay open (something it started still
+/// holds the pipe) before what arrived is taken as the whole of it.
+const DRAIN_GRACE: Duration = Duration::from_secs(1);
+
+/// How many repositories are asked at the same time.
+const AT_ONCE: usize = 8;
 
 /// The error a note in a repository gets when this Mac has no git. The UI
 /// matches on it.
@@ -139,51 +151,66 @@ fn precomposed(name: &str) -> String {
 
 /// The remote a branch records in its own config (`branch.<name>.remote`),
 /// unless it points at the local repository itself.
-fn configured_remote(root: &Path, branch: &str) -> Option<String> {
-    run_ok(root, &["config", "--get", &format!("branch.{branch}.remote")])
-        .ok()
+fn configured_remote(root: &Path, branch: &str, limit: Duration) -> Result<Option<String>, String> {
+    let key = format!("branch.{branch}.remote");
+    Ok(answer(root, &["config", "--get", &key], limit)?
         .map(|s| s.trim().to_string())
-        .filter(|r| !r.is_empty() && r != ".")
+        .filter(|r| !r.is_empty() && r != "."))
 }
 
 /// The branch's upstream remote, when it has one.
-fn upstream_remote(root: &Path, branch: &str) -> Option<String> {
-    run_ok(root, &["rev-parse", "--abbrev-ref", "@{upstream}"])
-        .ok()
-        .and_then(|_| configured_remote(root, branch))
+fn upstream_remote(root: &Path, branch: &str, limit: Duration) -> Result<Option<String>, String> {
+    match answer(root, &["rev-parse", "--abbrev-ref", "@{upstream}"], limit)? {
+        Some(_) => configured_remote(root, branch, limit),
+        None => Ok(None),
+    }
+}
+
+fn remotes(root: &Path, limit: Duration) -> Result<Vec<String>, String> {
+    Ok(answer(root, &["remote"], limit)?
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_string)
+        .filter(|r| !r.is_empty())
+        .collect())
+}
+
+fn current_branch(root: &Path, limit: Duration) -> Result<Option<String>, String> {
+    Ok(answer(root, &["symbolic-ref", "--quiet", "--short", "HEAD"], limit)?
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty()))
 }
 
 /// The remote to use for a branch: its upstream when it has one, otherwise
 /// `origin` when present, otherwise the branch's configured remote, and only
 /// then the first listed remote.
-fn choose_remote(root: &Path, branch: Option<&str>) -> Option<String> {
-    let remotes: Vec<String> = run_ok(root, &["remote"])
-        .ok()?
-        .lines()
-        .map(str::to_string)
-        .filter(|r| !r.is_empty())
-        .collect();
+fn choose_remote(
+    root: &Path,
+    branch: Option<&str>,
+    remotes: Vec<String>,
+    limit: Duration,
+) -> Result<Option<String>, String> {
     if remotes.is_empty() {
-        return None;
+        return Ok(None);
     }
     if let Some(branch) = branch {
-        if let Some(upstream) = upstream_remote(root, branch) {
+        if let Some(upstream) = upstream_remote(root, branch, limit)? {
             if remotes.contains(&upstream) {
-                return Some(upstream);
+                return Ok(Some(upstream));
             }
         }
     }
     if remotes.iter().any(|r| r == "origin") {
-        return Some("origin".to_string());
+        return Ok(Some("origin".to_string()));
     }
     if let Some(branch) = branch {
-        if let Some(configured) = configured_remote(root, branch) {
+        if let Some(configured) = configured_remote(root, branch, limit)? {
             if remotes.contains(&configured) {
-                return Some(configured);
+                return Ok(Some(configured));
             }
         }
     }
-    remotes.into_iter().next()
+    Ok(remotes.into_iter().next())
 }
 
 /// The folder holding `.git` above `path`, if any. A `.git` file counts too:
@@ -200,6 +227,8 @@ pub fn repo_root(path: &Path) -> Option<PathBuf> {
 }
 
 fn git(root: &Path) -> Result<Command, String> {
+    #[cfg(test)]
+    tests::STARTED.lock().unwrap().push(root.to_path_buf());
     let program = find_git().ok_or(GIT_MISSING)?;
     let mut cmd = Command::new(program);
     let path = std::env::var("PATH").unwrap_or_default();
@@ -231,21 +260,148 @@ fn git(root: &Path) -> Result<Command, String> {
     Ok(cmd)
 }
 
-fn run(root: &Path, args: &[&str]) -> Result<Output, String> {
-    git(root)?
-        .args(args)
-        .output()
-        .map_err(|e| format!("Couldn't run git: {e}"))
+/// Ask git something, within `limit`. An error means there is no answer: git
+/// could not be run, or it was stopped.
+fn read(root: &Path, args: &[&str], limit: Duration) -> Result<Output, String> {
+    let mut cmd = git(root)?;
+    cmd.args(args);
+    run_limited(cmd, None, limit, "Reading git")
+}
+
+/// Git's stdout, or None when git answered with a failure.
+fn answer(root: &Path, args: &[&str], limit: Duration) -> Result<Option<String>, String> {
+    let out = read(root, args, limit)?;
+    Ok(out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned()))
 }
 
 /// Run and return stdout, or git's own message as the error.
 fn run_ok(root: &Path, args: &[&str]) -> Result<String, String> {
-    let out = run(root, args)?;
+    let out = read(root, args, READ_TIMEOUT)?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
         Err(message(&out))
     }
+}
+
+/// Run a command to its end or until `limit`, feeding it `input` and draining
+/// stdout and stderr meanwhile, so more than a pipe buffer in any direction
+/// cannot deadlock. Git gets a process group of its own: at the limit whatever
+/// it started (a helper, ssh) is stopped with it, and the child is reaped.
+fn run_limited(
+    mut cmd: Command,
+    input: Option<Vec<u8>>,
+    limit: Duration,
+    what: &str,
+) -> Result<Output, String> {
+    if input.is_some() {
+        cmd.stdin(Stdio::piped());
+    }
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    let start = Instant::now();
+    let mut child = cmd.spawn().map_err(|e| format!("Couldn't run git: {e}"))?;
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(&input);
+        });
+    }
+    let (done, finished) = mpsc::channel();
+    let stdout = drain(child.stdout.take().ok_or("Couldn't read git output")?, done.clone());
+    let stderr = drain(child.stderr.take().ok_or("Couldn't read git output")?, done);
+    let mut open = 2;
+    let status = loop {
+        // Both pipes closing wakes this at once; the short wait also catches a
+        // git that ended while something else still holds a pipe.
+        if open > 0 {
+            if finished.recv_timeout(Duration::from_millis(10).min(limit)).is_ok() {
+                open -= 1;
+                continue;
+            }
+        } else {
+            std::thread::sleep(Duration::from_micros(500));
+        }
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            break status;
+        }
+        if start.elapsed() > limit {
+            stop(&mut child);
+            return Err(format!("{what} took too long and was stopped"));
+        }
+    };
+    let grace = Instant::now();
+    while open > 0 && finished.recv_timeout(DRAIN_GRACE.saturating_sub(grace.elapsed())).is_ok() {
+        open -= 1;
+    }
+    let take = |buf: Arc<Mutex<Vec<u8>>>| std::mem::take(&mut *buf.lock().unwrap());
+    Ok(Output {
+        status,
+        stdout: take(stdout),
+        stderr: take(stderr),
+    })
+}
+
+/// Read a pipe on its own thread, telling `done` when it closes.
+fn drain(mut pipe: impl Read + Send + 'static, done: mpsc::Sender<()>) -> Arc<Mutex<Vec<u8>>> {
+    let buf = Arc::new(Mutex::new(Vec::new()));
+    let into = buf.clone();
+    std::thread::spawn(move || {
+        let mut chunk = [0; 8192];
+        loop {
+            match pipe.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => into.lock().unwrap().extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(_) => break,
+            }
+        }
+        let _ = done.send(());
+    });
+    buf
+}
+
+/// Kill a child and everything in its process group, then reap it.
+fn stop(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        extern "C" {
+            fn kill(pid: i32, signal: i32) -> i32;
+        }
+        const SIGKILL: i32 = 9;
+        // Safety: the child is not reaped yet, so its id still names its group.
+        unsafe { kill(-(child.id() as i32), SIGKILL) };
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// `ask` for every item, at most `AT_ONCE` at a time, answered in item order.
+fn side_by_side<T: Sync, R: Send>(items: &[T], ask: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = AtomicUsize::new(0);
+    let mut answers: Vec<(usize, R)> = std::thread::scope(|s| {
+        let workers: Vec<_> = (0..items.len().min(AT_ONCE))
+            .map(|_| {
+                s.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(i) else { break };
+                        mine.push((i, ask(item)));
+                    }
+                    mine
+                })
+            })
+            .collect();
+        workers.into_iter().flat_map(joined).collect()
+    });
+    answers.sort_by_key(|(i, _)| *i);
+    answers.into_iter().map(|(_, r)| r).collect()
+}
+
+/// A thread's answer; its panic carries on in the caller.
+fn joined<T>(thread: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    thread.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 fn message(out: &Output) -> String {
@@ -271,85 +427,171 @@ fn literal_pathspec(rel: &str) -> String {
 
 /// The repository a note belongs to, unless git ignores the note, in which
 /// case it is treated as any other note.
-fn tracked_root(path: &Path) -> Option<(PathBuf, String)> {
-    let root = repo_root(path)?;
-    let rel = relative(&root, path).ok()?;
+fn tracked_root(path: &Path, limit: Duration) -> Result<Option<(PathBuf, String)>, String> {
+    let Some(root) = repo_root(path) else {
+        return Ok(None);
+    };
+    let Ok(rel) = relative(&root, path) else {
+        return Ok(None);
+    };
+    Ok((!ignored(&root, &rel, limit)?).then_some((root, rel)))
+}
+
+/// Whether git leaves this path alone: it is ignored, or git failed on it.
+fn ignored(root: &Path, rel: &str, limit: Duration) -> Result<bool, String> {
     // Exit 0 means ignored; 1 means not; anything else means git failed.
     // check-ignore takes plain pathnames, not pathspecs, so it is already literal.
-    let ignored = run(&root, &["check-ignore", "-q", "--", &rel]).ok()?;
-    match ignored.status.code() {
-        Some(1) => Some((root, rel)),
-        _ => None,
-    }
+    let out = read(root, &["check-ignore", "-q", "--", rel], limit)?;
+    Ok(out.status.code() != Some(1))
 }
 
 /// What git knows about the note, or None when it is not in a repository.
 /// A note in a repository on a Mac without git is `GIT_MISSING`.
 pub fn note(path: &Path) -> Result<Option<GitNote>, String> {
+    note_within(path, READ_TIMEOUT)
+}
+
+fn note_within(path: &Path, limit: Duration) -> Result<Option<GitNote>, String> {
     if find_git().is_none() {
         return match repo_root(path) {
             Some(_) => Err(GIT_MISSING.into()),
             None => Ok(None),
         };
     }
-    let Some((root, rel)) = tracked_root(path) else {
+    let Some(found) = repo_root(path) else {
         return Ok(None);
     };
-    let root = fs::canonicalize(&root).unwrap_or(root);
+    let Ok(rel) = relative(&found, path) else {
+        return Ok(None);
+    };
+    let root = fs::canonicalize(&found).unwrap_or_else(|_| found.clone());
     let composed = precomposed(&rel);
-    let show = |path: &str| {
-        run(&root, &["show", &format!("HEAD:{path}")])
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-    };
-    let head = show(&composed).or_else(|| {
-        if composed == rel {
-            None
-        } else {
-            show(&rel)
-        }
-    });
-    let branch = run_ok(&root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
-    let chosen_remote = choose_remote(&root, branch.as_deref());
-    let remote = chosen_remote.is_some();
-    let host = chosen_remote
-        .and_then(|r| run_ok(&root, &["remote", "get-url", &r]).ok())
-        .and_then(|url| url_host(url.trim()));
-    let ahead = if !remote || branch.is_none() {
-        0
-    } else {
+    let show = |path: &str| answer(&root, &["show", &format!("HEAD:{path}")], limit);
+    let count = |args: &[&str]| answer(&root, args, limit);
+    // None of these questions waits for another's answer, so they run at once.
+    std::thread::scope(|s| {
+        let skip = s.spawn(|| ignored(&found, &rel, limit));
+        let head = s.spawn(|| match show(&composed)? {
+            None if composed != rel => show(&rel),
+            text => Ok(text),
+        });
         // With an upstream, what it lacks; without one, every commit no remote has.
-        run_ok(&root, &["rev-list", "--count", "@{upstream}..HEAD"])
-            .or_else(|_| run_ok(&root, &["rev-list", "--count", "HEAD", "--not", "--remotes"]))
-            .ok()
-            .and_then(|s| s.trim().parse().ok())
-            .unwrap_or(0)
-    };
-    let behind = run_ok(&root, &["rev-list", "--count", "HEAD..@{upstream}"])
-        .ok()
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(0);
-    Ok(Some(GitNote {
-        root: root.to_string_lossy().into_owned(),
-        head,
-        branch,
-        remote,
-        ahead,
-        behind,
-        host,
-    }))
+        let ahead = s.spawn(|| match count(&["rev-list", "--count", "@{upstream}..HEAD"])? {
+            None => count(&["rev-list", "--count", "HEAD", "--not", "--remotes"]),
+            n => Ok(n),
+        });
+        let behind = s.spawn(|| count(&["rev-list", "--count", "HEAD..@{upstream}"]));
+        let upstream = s.spawn(|| {
+            let (branch, remotes) = std::thread::scope(|s| {
+                let remotes = s.spawn(|| remotes(&root, limit));
+                (current_branch(&root, limit), joined(remotes))
+            });
+            let branch = branch?;
+            let chosen = choose_remote(&root, branch.as_deref(), remotes?, limit)?;
+            let remote = chosen.is_some();
+            let host = match chosen {
+                Some(r) => answer(&root, &["remote", "get-url", &r], limit)?
+                    .and_then(|url| url_host(url.trim())),
+                None => None,
+            };
+            Ok::<_, String>((branch, remote, host))
+        });
+        // An ignored note is a plain note, whatever the other answers were.
+        if joined(skip)? {
+            return Ok(None);
+        }
+        let number = |n: Option<String>| n.and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+        let (branch, remote, host) = joined(upstream)?;
+        let ahead = joined(ahead);
+        let ahead = if !remote || branch.is_none() { 0 } else { number(ahead?) };
+        Ok(Some(GitNote {
+            root: root.to_string_lossy().into_owned(),
+            head: joined(head)?,
+            branch,
+            remote,
+            ahead,
+            behind: number(joined(behind)?),
+            host,
+        }))
+    })
 }
 
 /// For each path, whether it is a note git tracks (in a repository, not ignored).
+/// A repository that does not answer in time counts as untracked: the answer is
+/// a yes or no, and a plain note keeps an outside edit up for review.
 pub fn in_repo(paths: &[String]) -> Vec<bool> {
-    paths
+    in_repo_within(paths, READ_TIMEOUT)
+}
+
+fn in_repo_within(paths: &[String], limit: Duration) -> Vec<bool> {
+    let mut repos: BTreeMap<PathBuf, Vec<(usize, String)>> = BTreeMap::new();
+    for (i, path) in paths.iter().enumerate() {
+        let path = Path::new(path);
+        let Some(root) = repo_root(path) else { continue };
+        match relative(&root, path) {
+            // The repository's own folder is not a note.
+            Ok(rel) if !rel.is_empty() => repos.entry(root).or_default().push((i, rel)),
+            _ => {}
+        }
+    }
+    let repos: Vec<_> = repos.into_iter().collect();
+    let mut out = vec![false; paths.len()];
+    for i in side_by_side(&repos, |(root, notes)| not_ignored(root, notes, limit))
+        .into_iter()
+        .flatten()
+    {
+        out[i] = true;
+    }
+    out
+}
+
+/// The indexes of one repository's notes that git does not ignore, asked with
+/// one `check-ignore` for all of them.
+fn not_ignored(root: &Path, notes: &[(usize, String)], limit: Duration) -> Vec<usize> {
+    // Git recomposes a name given as an argument, but not one read from stdin,
+    // so decomposed names are recomposed here when the repository wants that.
+    let mut compose = false;
+    if notes.iter().any(|(_, rel)| precomposed(rel) != *rel) {
+        let setting = ["config", "--type=bool", "--get", "core.precomposeunicode"];
+        let Ok(value) = answer(root, &setting, limit) else {
+            return Vec::new();
+        };
+        compose = value.is_some_and(|v| v.trim() == "true");
+    }
+    let sent: Vec<String> = notes
         .iter()
-        .map(|p| tracked_root(Path::new(p)).is_some())
-        .collect()
+        .map(|(_, rel)| if compose { precomposed(rel) } else { rel.clone() })
+        .collect();
+    let input: Vec<u8> = sent.iter().flat_map(|rel| rel.bytes().chain([0])).collect();
+    let Ok(mut cmd) = git(root) else {
+        return Vec::new();
+    };
+    cmd.args(["check-ignore", "--stdin", "-z"]);
+    let Ok(out) = run_limited(cmd, Some(input), limit, "Reading git") else {
+        return Vec::new();
+    };
+    // Exit 0: some are ignored and listed; 1: none is.
+    if matches!(out.status.code(), Some(0 | 1)) {
+        let listed = String::from_utf8_lossy(&out.stdout);
+        let listed: HashSet<&str> = listed.split('\0').collect();
+        return notes
+            .iter()
+            .zip(&sent)
+            .filter(|(_, rel)| !listed.contains(rel.as_str()))
+            .map(|((i, _), _)| *i)
+            .collect();
+    }
+    // Git stopped part-way (a path beyond a link, a repository it can't read):
+    // ask note by note, and give up on the repository once it stops answering.
+    let mut tracked = Vec::new();
+    for (i, rel) in notes {
+        match ignored(root, rel, limit) {
+            Ok(false) => tracked.push(*i),
+            Ok(true) => {}
+            Err(_) => break,
+        }
+    }
+    tracked
 }
 
 /// Every note with uncommitted changes (staged, unstaged or never committed)
@@ -358,6 +600,10 @@ pub fn in_repo(paths: &[String]) -> Vec<bool> {
 /// can't read never hides the answer of the others, and a leftover worktree
 /// whose repository is gone is skipped: there is nothing to ask.
 pub fn dirty(paths: &[String]) -> Dirty {
+    dirty_within(paths, READ_TIMEOUT)
+}
+
+fn dirty_within(paths: &[String], limit: Duration) -> Dirty {
     let mut roots: Vec<PathBuf> = paths
         .iter()
         .filter_map(|p| repo_root(Path::new(p)))
@@ -365,10 +611,9 @@ pub fn dirty(paths: &[String]) -> Dirty {
         .collect();
     roots.sort();
     roots.dedup();
-    let mut out = Dirty::default();
-    for root in roots {
-        let status = match run_ok(
-            &root,
+    let statuses = side_by_side(&roots, |root| {
+        let out = read(
+            root,
             &[
                 "status",
                 "--porcelain=v1",
@@ -378,16 +623,26 @@ pub fn dirty(paths: &[String]) -> Dirty {
                 ":(icase)*.md",
                 ":(icase)*.markdown",
             ],
-        ) {
-            Ok(status) => status,
+            limit,
+        )?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        } else {
+            Err(message(&out))
+        }
+    });
+    let mut out = Dirty::default();
+    for (root, status) in roots.iter().zip(statuses) {
+        match status {
+            Ok(status) => out.notes.extend(
+                parse_status(&status)
+                    .into_iter()
+                    .map(|rel| root.join(rel).to_string_lossy().into_owned()),
+            ),
             Err(error) => {
                 out.problem.get_or_insert(error);
-                continue;
             }
-        };
-        out.notes.extend(parse_status(&status).into_iter().map(|rel| {
-            root.join(rel).to_string_lossy().into_owned()
-        }));
+        }
     }
     out
 }
@@ -431,7 +686,7 @@ pub fn commit(path: &Path, message: &str) -> Result<(), String> {
     if message.is_empty() {
         return Err("Write a commit message first".into());
     }
-    let (root, rel) = tracked_root(path).ok_or("This note is not in a git repository")?;
+    let (root, rel) = tracked_root(path, READ_TIMEOUT)?.ok_or("This note is not in a git repository")?;
     let spec = literal_pathspec(&rel);
     run_timed(&root, &["add", "--", &spec], LOCAL_TIMEOUT, "Commit")?;
     run_timed(
@@ -445,7 +700,7 @@ pub fn commit(path: &Path, message: &str) -> Result<(), String> {
 
 /// Put the note back to its last commit, in the index and on disk.
 pub fn discard(path: &Path) -> Result<(), String> {
-    let (root, rel) = tracked_root(path).ok_or("This note is not in a git repository")?;
+    let (root, rel) = tracked_root(path, READ_TIMEOUT)?.ok_or("This note is not in a git repository")?;
     let spec = literal_pathspec(&rel);
     run_timed(
         &root,
@@ -460,16 +715,15 @@ pub fn discard(path: &Path) -> Result<(), String> {
 /// chosen remote (`origin` when present, otherwise its configured remote) and
 /// set to track it.
 pub fn push(path: &Path) -> Result<(), String> {
-    let (root, _) = tracked_root(path).ok_or("This note is not in a git repository")?;
-    let has_upstream = run_ok(&root, &["rev-parse", "--abbrev-ref", "@{upstream}"]).is_ok();
-    let branch = run_ok(&root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
+    let (root, _) = tracked_root(path, READ_TIMEOUT)?.ok_or("This note is not in a git repository")?;
+    let upstream = ["rev-parse", "--abbrev-ref", "@{upstream}"];
+    let has_upstream = answer(&root, &upstream, READ_TIMEOUT)?.is_some();
+    let branch = current_branch(&root, READ_TIMEOUT)?;
     let args: Vec<String> = if has_upstream {
         vec!["push".into()]
     } else {
-        let remote = choose_remote(&root, branch.as_deref())
+        let remotes = remotes(&root, READ_TIMEOUT)?;
+        let remote = choose_remote(&root, branch.as_deref(), remotes, READ_TIMEOUT)?
             .ok_or("This repository has no remote to push to")?;
         vec!["push".into(), "--set-upstream".into(), remote, "HEAD".into()]
     };
@@ -477,47 +731,12 @@ pub fn push(path: &Path) -> Result<(), String> {
     run_timed(&root, &args, PUSH_TIMEOUT, "Push")
 }
 
-/// Run git, draining stdout and stderr while it runs so a command with more
-/// output than a pipe buffer cannot deadlock. A killed child is waited for so
-/// it is reaped, and the call stops after `limit`.
+/// Run a git command that changes something, or talks to a remote, within
+/// `limit`; a failure is git's own message.
 fn run_timed(root: &Path, args: &[&str], limit: Duration, what: &str) -> Result<(), String> {
-    let mut child = git(root)?
-        .args(args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("Couldn't run git: {e}"))?;
-    let mut stdout = child.stdout.take().ok_or("Couldn't read git output")?;
-    let mut stderr = child.stderr.take().ok_or("Couldn't read git output")?;
-    let out_thread = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stdout.read_to_end(&mut buf);
-        buf
-    });
-    let err_thread = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stderr.read_to_end(&mut buf);
-        buf
-    });
-    let start = Instant::now();
-    let status = loop {
-        match child.try_wait().map_err(|e| e.to_string())? {
-            Some(status) => break status,
-            None if start.elapsed() > limit => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(format!("{what} took too long and was stopped"));
-            }
-            None => std::thread::sleep(Duration::from_millis(20)),
-        }
-    };
-    let stdout = out_thread.join().unwrap_or_default();
-    let stderr = err_thread.join().unwrap_or_default();
-    let out = Output {
-        status,
-        stdout,
-        stderr,
-    };
+    let mut cmd = git(root)?;
+    cmd.args(args);
+    let out = run_limited(cmd, None, limit, what)?;
     if out.status.success() {
         Ok(())
     } else {
@@ -528,7 +747,7 @@ fn run_timed(root: &Path, args: &[&str], limit: Duration, what: &str) -> Result<
 /// Bring the remote's commits for this branch up to date, so `behind` counts
 /// them. Nothing in the working folder changes.
 pub fn fetch(path: &Path) -> Result<(), String> {
-    let (root, _) = tracked_root(path).ok_or("This note is not in a git repository")?;
+    let (root, _) = tracked_root(path, READ_TIMEOUT)?.ok_or("This note is not in a git repository")?;
     run_timed(&root, &["fetch", "--quiet"], FETCH_TIMEOUT, "Fetch")
 }
 
@@ -538,9 +757,9 @@ pub fn fetch(path: &Path) -> Result<(), String> {
 /// on both sides ours are replayed on top; if they clash, everything is put
 /// back as it was and git's message says why.
 pub fn pull(path: &Path) -> Result<(), String> {
-    let (root, _) = tracked_root(path).ok_or("This note is not in a git repository")?;
-    run_ok(&root, &["rev-parse", "--abbrev-ref", "@{upstream}"])
-        .map_err(|_| "There is no tracking information for the current branch.".to_string())?;
+    let (root, _) = tracked_root(path, READ_TIMEOUT)?.ok_or("This note is not in a git repository")?;
+    answer(&root, &["rev-parse", "--abbrev-ref", "@{upstream}"], READ_TIMEOUT)?
+        .ok_or("There is no tracking information for the current branch.")?;
     let ahead: u32 = run_ok(&root, &["rev-list", "--count", "@{upstream}..HEAD"])?
         .trim()
         .parse()
@@ -552,7 +771,7 @@ pub fn pull(path: &Path) -> Result<(), String> {
     };
     let result = run_timed(&root, args, PUSH_TIMEOUT, "Pull");
     if result.is_err() && rebasing(&root) {
-        let _ = run(&root, &["rebase", "--abort"]);
+        let _ = run_timed(&root, &["rebase", "--abort"], LOCAL_TIMEOUT, "Pull");
     }
     result
 }
@@ -651,6 +870,10 @@ pub fn moves_head(path: &Path) -> Option<PathBuf> {
 mod tests {
     use super::*;
     use std::fs;
+
+    /// The folder of every git command built, so a test can count the ones
+    /// under its own scratch folder, from whichever thread started them.
+    pub(super) static STARTED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("monocle-git-{name}-{}", std::process::id()));
@@ -1156,5 +1379,392 @@ mod tests {
         assert_eq!(moves_head(Path::new("/p/repo/.git/objects/ab/cdef")), None);
         assert_eq!(moves_head(Path::new("/p/repo/.git/index")), None);
         assert_eq!(moves_head(Path::new("/p/repo/notes/a.md")), None);
+    }
+
+    fn started(under: &Path) -> usize {
+        STARTED.lock().unwrap().iter().filter(|d| d.starts_with(under)).count()
+    }
+
+    fn text(path: &Path) -> String {
+        path.to_string_lossy().into_owned()
+    }
+
+    /// The answers as they were given before the questions ran side by side:
+    /// one command after another, one note at a time.
+    mod one_by_one {
+        use super::super::*;
+
+        fn ok(root: &Path, args: &[&str]) -> Option<String> {
+            run_ok(root, args).ok()
+        }
+
+        fn tracked(path: &Path) -> Option<(PathBuf, String)> {
+            let root = repo_root(path)?;
+            let rel = relative(&root, path).ok()?;
+            let out = read(&root, &["check-ignore", "-q", "--", &rel], READ_TIMEOUT).ok()?;
+            (out.status.code() == Some(1)).then_some((root, rel))
+        }
+
+        fn choose(root: &Path, branch: Option<&str>) -> Option<String> {
+            let remotes: Vec<String> = ok(root, &["remote"])?.lines().map(str::to_string).collect();
+            let configured = |b: &str| {
+                ok(root, &["config", "--get", &format!("branch.{b}.remote")])
+                    .map(|s| s.trim().to_string())
+                    .filter(|r| r != "." && remotes.contains(r))
+            };
+            if let Some(b) = branch {
+                if ok(root, &["rev-parse", "--abbrev-ref", "@{upstream}"]).is_some() {
+                    if let Some(upstream) = configured(b) {
+                        return Some(upstream);
+                    }
+                }
+            }
+            if remotes.iter().any(|r| r == "origin") {
+                return Some("origin".into());
+            }
+            branch.and_then(configured).or_else(|| remotes.first().cloned())
+        }
+
+        pub fn note(path: &Path) -> Option<GitNote> {
+            let (root, rel) = tracked(path)?;
+            let root = fs::canonicalize(&root).unwrap_or(root);
+            let show = |p: &str| ok(&root, &["show", &format!("HEAD:{p}")]);
+            let head = show(&precomposed(&rel)).or_else(|| show(&rel));
+            let branch = ok(&root, &["symbolic-ref", "--quiet", "--short", "HEAD"])
+                .map(|s| s.trim().to_string());
+            let chosen = choose(&root, branch.as_deref());
+            let remote = chosen.is_some();
+            let host = chosen
+                .and_then(|r| ok(&root, &["remote", "get-url", &r]))
+                .and_then(|url| url_host(url.trim()));
+            let number = |s: Option<String>| s.and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+            let ahead = if !remote || branch.is_none() {
+                0
+            } else {
+                number(
+                    ok(&root, &["rev-list", "--count", "@{upstream}..HEAD"]).or_else(|| {
+                        ok(&root, &["rev-list", "--count", "HEAD", "--not", "--remotes"])
+                    }),
+                )
+            };
+            let behind = number(ok(&root, &["rev-list", "--count", "HEAD..@{upstream}"]));
+            Some(GitNote {
+                root: root.to_string_lossy().into_owned(),
+                head,
+                branch,
+                remote,
+                ahead,
+                behind,
+                host,
+            })
+        }
+
+        pub fn in_repo(paths: &[String]) -> Vec<bool> {
+            paths.iter().map(|p| tracked(Path::new(p)).is_some()).collect()
+        }
+
+        pub fn dirty(paths: &[String]) -> Dirty {
+            let mut roots: Vec<PathBuf> = paths
+                .iter()
+                .filter_map(|p| repo_root(Path::new(p)))
+                .filter(|r| !is_orphan(r))
+                .collect();
+            roots.sort();
+            roots.dedup();
+            let mut out = Dirty::default();
+            for root in roots {
+                let args = [
+                    "status",
+                    "--porcelain=v1",
+                    "-z",
+                    "--untracked-files=all",
+                    "--",
+                    ":(icase)*.md",
+                    ":(icase)*.markdown",
+                ];
+                match run_ok(&root, &args) {
+                    Ok(status) => out.notes.extend(
+                        parse_status(&status).iter().map(|r| super::text(&root.join(r))),
+                    ),
+                    Err(e) => {
+                        out.problem.get_or_insert(e);
+                    }
+                }
+            }
+            out
+        }
+    }
+
+    fn same_note(path: &Path) -> Option<GitNote> {
+        let old = one_by_one::note(path);
+        assert_eq!(note(path).as_ref().map(Option::as_ref), Ok(old.as_ref()), "{path:?}");
+        old
+    }
+
+    #[test]
+    fn a_note_gets_the_same_answer_as_asked_one_by_one() {
+        let remote = scratch("same-remote");
+        run_ok(&remote, &["init", "-q", "--bare", "-b", "main"]).unwrap();
+        let dir = repo("same-note");
+        let git = |args: &[&str]| run_ok(&dir, args).unwrap();
+        let a = dir.join("a.md");
+        fs::write(&a, "one\n").unwrap();
+
+        // No commits yet, no remote.
+        let found = same_note(&a).unwrap();
+        assert_eq!((found.head, found.branch.as_deref()), (None, Some("main")));
+        // No commits yet, with a remote.
+        git(&["remote", "add", "backup", &text(&remote)]);
+        assert_eq!(same_note(&a).unwrap().ahead, 0);
+        git(&["remote", "remove", "backup"]);
+        commit(&a, "Add a").unwrap();
+        assert!(!same_note(&a).unwrap().remote);
+
+        // A remote but no upstream: every commit no remote has.
+        git(&["remote", "add", "backup", &text(&remote)]);
+        assert_eq!(same_note(&a).unwrap().ahead, 1);
+        // Several remotes, then a branch with a remote but no upstream.
+        git(&["remote", "add", "alpha", "git@alpha.example:me/x.git"]);
+        assert_eq!(same_note(&a).unwrap().host.as_deref(), Some("alpha.example"));
+        git(&["config", "branch.main.remote", "backup"]);
+        assert_eq!(same_note(&a).unwrap().host, None);
+        git(&["remote", "add", "origin", "https://origin.example/me/x"]);
+        assert_eq!(same_note(&a).unwrap().host.as_deref(), Some("origin.example"));
+
+        // An upstream, then ahead of it.
+        git(&["push", "-q", "-u", "backup", "main"]);
+        assert_eq!(same_note(&a).unwrap().ahead, 0);
+        fs::write(&a, "two\n").unwrap();
+        commit(&a, "Edit a").unwrap();
+        assert_eq!(same_note(&a).unwrap().ahead, 1);
+        // The upstream branch is gone.
+        git(&["update-ref", "-d", "refs/remotes/backup/main"]);
+        same_note(&a);
+        // A local branch as upstream.
+        git(&["branch", "base", "HEAD~1"]);
+        git(&["branch", "--set-upstream-to=base"]);
+        assert_eq!(same_note(&a).unwrap().ahead, 1);
+
+        // Detached HEAD.
+        git(&["checkout", "-q", "--detach"]);
+        let found = same_note(&a).unwrap();
+        assert_eq!((found.branch, found.ahead), (None, 0));
+
+        // Ignored, and a tracked note that matches an ignore rule.
+        fs::write(dir.join(".gitignore"), "*.md\n").unwrap();
+        fs::write(dir.join("b.md"), "x\n").unwrap();
+        assert_eq!(same_note(&dir.join("b.md")), None);
+        assert!(same_note(&a).is_some());
+
+        // Names stored decomposed and composed.
+        fs::write(dir.join(".gitignore"), "").unwrap();
+        for name in ["cafe\u{301}.md", "na\u{ef}ve.md"] {
+            let path = dir.join(name);
+            fs::write(&path, "text\n").unwrap();
+            same_note(&path);
+            commit(&path, "Add it").unwrap();
+            assert_eq!(same_note(&path).unwrap().head.as_deref(), Some("text\n"));
+        }
+        clean_up(&[&remote, &dir]);
+    }
+
+    #[test]
+    fn many_notes_get_the_same_answers_as_asked_one_by_one() {
+        use std::os::unix::fs::symlink;
+        let names = [
+            "a.md", "-x.md", "--stdin.md", ":x.md", "x.md", "!bang.md", "#hash.md", "\"q\".md",
+            "[a].md", "a*.md", "why?.md", " lead.md", "trail .md", "two\nlines.md", "tab\t.md",
+            "back\\slash.md", "cafe\u{301}.md", "caf\u{e9} 2.md", "cafe\u{301} 2.md",
+            "u\u{308}ber.md", "drafts/a.md", "kept.md",
+        ];
+        let fill = |dir: &Path| {
+            fs::create_dir_all(dir.join("drafts")).unwrap();
+            for name in names {
+                fs::write(dir.join(name), "x\n").unwrap();
+            }
+            run_ok(dir, &["add", "-f", "kept.md"]).unwrap();
+            fs::write(
+                dir.join(".gitignore"),
+                "drafts/\nx.md\nkept.md\n\\!bang.md\ncaf\u{e9}*.md\nu\u{308}ber.md\n",
+            )
+            .unwrap();
+            names.map(|n| text(&dir.join(n))).to_vec()
+        };
+        let composing = repo("same-many");
+        let raw = repo("same-raw");
+        run_ok(&raw, &["config", "core.precomposeunicode", "false"]).unwrap();
+        let plain = scratch("same-plain");
+        fs::write(plain.join("a.md"), "x\n").unwrap();
+
+        let mut paths = fill(&composing);
+        paths.extend(fill(&raw));
+        // Outside a repository, a repeat, a note that is gone, the top folder.
+        paths.push(text(&plain.join("a.md")));
+        paths.push(text(&composing.join("a.md")));
+        paths.push(text(&composing.join("gone.md")));
+        paths.push(text(&composing));
+        let found = in_repo(&paths);
+        assert_eq!(found, one_by_one::in_repo(&paths));
+        assert!(found.contains(&true) && found.contains(&false));
+        for path in &paths[..names.len()] {
+            same_note(Path::new(path));
+        }
+
+        // A path beyond a link and a broken worktree stop git part-way.
+        let linked = repo("same-link");
+        fs::create_dir_all(linked.join("real")).unwrap();
+        fs::write(linked.join("real/a.md"), "x\n").unwrap();
+        fs::write(linked.join("b.md"), "x\n").unwrap();
+        symlink(linked.join("real"), linked.join("link")).unwrap();
+        let orphan = scratch("same-orphan");
+        fs::write(orphan.join(".git"), "gitdir: /nowhere/.git/worktrees/x\n").unwrap();
+        fs::write(orphan.join("a.md"), "x\n").unwrap();
+        paths.extend(
+            [linked.join("b.md"), linked.join("link/a.md"), linked.join("real/a.md")]
+                .iter()
+                .map(|p| text(p)),
+        );
+        paths.push(text(&orphan.join("a.md")));
+        let found = in_repo(&paths);
+        assert_eq!(found, one_by_one::in_repo(&paths));
+        assert_eq!(found[found.len() - 4..], [true, false, true, false]);
+        clean_up(&[&composing, &raw, &plain, &linked, &orphan]);
+    }
+
+    #[test]
+    fn repositories_get_the_same_dots_and_problem_as_asked_in_turn() {
+        let top = scratch("same-dirty");
+        let mut places = Vec::new();
+        for i in 0..AT_ONCE + 4 {
+            let dir = top.join(format!("r{i:02}"));
+            fs::create_dir_all(&dir).unwrap();
+            if i == 3 || i == 9 {
+                // Unreadable, each with its own message.
+                let bad = if i == 3 { "nonsense" } else { "gitdir: .git\n" };
+                fs::write(dir.join(".git"), bad).unwrap();
+            } else {
+                run_ok(&dir, &["init", "-q"]).unwrap();
+            }
+            fs::write(dir.join(format!("n{i}.md")), "x\n").unwrap();
+            places.push(text(&dir));
+        }
+        places.reverse();
+        let found = dirty(&places);
+        assert_eq!(found, one_by_one::dirty(&places));
+        assert_eq!(found.notes.len(), AT_ONCE + 2);
+        assert!(found.problem.is_some());
+        clean_up(&[&top]);
+    }
+
+    #[test]
+    fn changed_notes_start_one_git_per_repository() {
+        let top = scratch("count");
+        let dirs: Vec<PathBuf> = ["one", "two", "three"].iter().map(|n| top.join(n)).collect();
+        for dir in &dirs {
+            fs::create_dir_all(dir).unwrap();
+            run_ok(dir, &["init", "-q"]).unwrap();
+        }
+        let mut notes = Vec::new();
+        for i in 0..20 {
+            for dir in &dirs {
+                let path = dir.join(format!("{i}.md"));
+                fs::write(&path, "x\n").unwrap();
+                notes.push(text(&path));
+            }
+        }
+        let places: Vec<String> = dirs.iter().map(|d| text(d)).collect();
+        for count in [3, notes.len()] {
+            let before = started(&top);
+            assert_eq!(in_repo(&notes[..count]), vec![true; count]);
+            assert_eq!(started(&top) - before, dirs.len());
+        }
+        let before = started(&top);
+        assert_eq!(dirty(&places).notes.len(), notes.len());
+        assert_eq!(started(&top) - before, dirs.len());
+        clean_up(&[&top]);
+    }
+
+    #[test]
+    fn a_git_that_hangs_is_stopped_with_a_warning() {
+        let stuck = repo("hang-stuck");
+        let good = repo("hang-zgood");
+        let a = stuck.join("a.md");
+        let b = good.join("b.md");
+        fs::write(&a, "x\n").unwrap();
+        fs::write(&b, "x\n").unwrap();
+        // Git waits for ever to read a config that is a pipe nobody writes to.
+        let pipe = stuck.join("pipe");
+        assert!(Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        run_ok(&stuck, &["config", "include.path", &text(&pipe)]).unwrap();
+        let limit = Duration::from_secs(2);
+        let started_at = Instant::now();
+
+        let err = note_within(&a, limit).unwrap_err();
+        assert_eq!(err, "Reading git took too long and was stopped");
+        assert_eq!(in_repo_within(&[text(&a), text(&b)], limit), vec![false, true]);
+        let found = dirty_within(&[text(&stuck), text(&good)], limit);
+        assert_eq!(found.problem, Some(err));
+        assert_eq!(found.notes, vec![text(&b)]);
+        assert!(started_at.elapsed() < Duration::from_secs(20));
+        clean_up(&[&stuck, &good]);
+    }
+
+    #[test]
+    fn something_git_left_running_holds_nothing_up() {
+        let dir = repo("leftover");
+        run_ok(&dir, &["config", "alias.leave", "!sleep 20 & echo done"]).unwrap();
+        let started = Instant::now();
+        let out = read(&dir, &["leave"], Duration::from_secs(10)).unwrap();
+        assert_eq!(out.stdout, b"done\n");
+        assert!(started.elapsed() < Duration::from_secs(5));
+        clean_up(&[&dir]);
+    }
+
+    /// `cargo test --release changed_notes -- --ignored --nocapture`: how long
+    /// git takes over 200 changed notes in five repositories.
+    #[test]
+    #[ignore]
+    fn changed_notes() {
+        let top = scratch("bench");
+        let (mut places, mut notes) = (Vec::new(), Vec::new());
+        for r in 0..5 {
+            let dir = top.join(format!("r{r}"));
+            fs::create_dir_all(&dir).unwrap();
+            run_ok(&dir, &["init", "-q"]).unwrap();
+            for n in 0..40 {
+                let path = dir.join(format!("{n}.md"));
+                fs::write(&path, "one\n").unwrap();
+                notes.push(text(&path));
+            }
+            run_ok(&dir, &["add", "."]).unwrap();
+            let who = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
+            run_ok(&dir, &[&who[..], &["commit", "-q", "--no-gpg-sign", "-m", "init"]].concat())
+                .unwrap();
+            places.push(text(&dir));
+        }
+        for path in &notes {
+            fs::write(path, "two\n").unwrap();
+        }
+        for round in 0..3 {
+            let start = Instant::now();
+            assert_eq!(in_repo(&notes), vec![true; 200]);
+            assert_eq!(dirty(&places).notes.len(), 200);
+            let now = start.elapsed();
+            let start = Instant::now();
+            assert_eq!(one_by_one::in_repo(&notes), vec![true; 200]);
+            assert_eq!(one_by_one::dirty(&places).notes.len(), 200);
+            let before = start.elapsed();
+            let start = Instant::now();
+            note(Path::new(&notes[0])).unwrap().unwrap();
+            let open = start.elapsed();
+            let start = Instant::now();
+            one_by_one::note(Path::new(&notes[0])).unwrap();
+            println!(
+                "round {round}: 200 notes {now:?} (one by one {before:?}); \
+                 open a note {open:?} (one by one {:?})",
+                start.elapsed()
+            );
+        }
+        clean_up(&[&top]);
     }
 }

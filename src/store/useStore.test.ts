@@ -816,6 +816,16 @@ describe("notes git tracks", () => {
     expect(useStore.getState().gitWarning?.text).toContain("Git couldn't check changes");
   });
 
+  it("says so when git does not answer for the open note", async () => {
+    gitNote.mockRejectedValueOnce("Reading git took too long and was stopped");
+    await useStore.getState().refreshGit();
+    expect(useStore.getState().git).toBeNull();
+    expect(useStore.getState().gitWarning).toEqual({
+      kind: "action",
+      text: "Git couldn't check changes: Reading git took too long and was stopped.",
+    });
+  });
+
   it("matches git-change roots through a symlinked Place", async () => {
     useStore.setState({ git: { ...committed, root: "/real" } });
     gitNote.mockClear();
