@@ -1,5 +1,17 @@
 ## Inbox
 
+- **T129** `bug` **Keep all drops what you typed since**
+
+  When an outside edit loads into the open note and you type on top of it, pressing Keep all in Changes puts the outside version back in the editor. What you typed is gone from view and stays only in the file. Keep all should accept the outside edit and leave the newer typing alone.
+
+  Done when: a test loads an outside edit, types and saves on top of it, presses Keep all, and the editor and the file both still hold the typing.
+
+- **T130** `bug` **Quitting right after typing may lose it**
+
+  Autosave runs one second after the last key, and closing the window saves or asks first. `⌘Q` uses the system Quit item, which by the code reaches neither, so the last second of typing may be lost. This comes from reading the code and has not been tried in the app. Save before quitting, and ask when the save fails.
+
+  Done when: typing and pressing `⌘Q` within a second leaves the typing in the file, checked in the built app, and a failed save asks before the app quits.
+
 ---
 
 ## Open items
