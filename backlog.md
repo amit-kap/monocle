@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T123** `ux` **Keep all right panel sections visible**
-
-  The right panel is one long scrolling column, so a long Outline or Changes list pushes the other sections out of view. Keep the Outline, Changes and Context headers always in view, and scroll only the content inside an open section.
-
-  Done when: with long content in every section, all three headers stay visible at any window height the app allows, the panel itself never scrolls, open sections share the height left and each scrolls its own content, and `docs/prd.md` describes it.
-
 - **T124** `ux` **More space between tab path and name**
 
   With the path bar hidden, a tab shows its path in small text right above the note name, and the two lines sit too close together. Add more space between them.

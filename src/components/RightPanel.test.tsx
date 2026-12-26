@@ -125,6 +125,42 @@ describe("Context section, collapsed", () => {
   });
 });
 
+// jsdom has no layout, so these check which element scrolls, not heights.
+describe("section layout", () => {
+  const box = (id: string) => container.querySelector<HTMLElement>(`[data-right-section='${id}']`)!;
+  const body = (id: string) => container.querySelector<HTMLElement>(`#right-section-${id}`)!;
+
+  beforeEach(() => {
+    useStore.setState({ rightSections: { outline: true, changes: true, context: false } });
+    act(() => root.render(<RightPanel />));
+  });
+
+  it("scrolls each open section, not the panel, with the headers outside", () => {
+    const panel = box("outline").parentElement!;
+    expect(panel.className).toContain("overflow-hidden");
+    expect(container.querySelector("[class*='overflow-y-auto'] h2")).toBeNull();
+    const scrollers = [...container.querySelectorAll("[class*='overflow-y-auto']")];
+    expect(scrollers).toEqual(["outline", "changes", "context"].map(body));
+    expect(body("outline").tabIndex).toBe(0);
+  });
+
+  it("gives open sections a shared row and closed ones only a header", () => {
+    expect(box("outline").parentElement!.style.gridTemplateRows).toBe(
+      "minmax(33px, max-content) minmax(var(--changes-min, 33px), max-content) max-content",
+    );
+    expect(body("context").hidden).toBe(true);
+    expect(body("context").childElementCount).toBe(0);
+  });
+
+  it("shows an asked-for section from its top and leaves the others", () => {
+    body("outline").scrollTop = 40;
+    body("changes").scrollTop = 70;
+    act(() => useStore.getState().revealSection("changes"));
+    expect(body("changes").scrollTop).toBe(0);
+    expect(body("outline").scrollTop).toBe(40);
+  });
+});
+
 describe("remembered sections", () => {
   const store = (values: Record<string, string>) =>
     ({ getItem: (key: string) => values[key] ?? null }) as Storage;

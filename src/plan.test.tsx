@@ -551,28 +551,23 @@ describe("G1 shell", () => {
     }
   });
 
-  it("revealing a section opens the panel and scrolls to it without closing others", async () => {
+  it("revealing a section opens the panel and shows it from its top without closing others", async () => {
     await boot({
       rightOpen: false,
       rightSections: { outline: true, changes: false, context: true },
     });
-    const box = q("[data-right-section='changes']")!.parentElement!;
-    const rect = vi
-      .spyOn(Element.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: Element) {
-        const top = this.getAttribute("data-right-section") === "changes" ? 340 : 40;
-        return { top } as DOMRect;
-      });
+    const body = document.getElementById("right-section-changes")!;
+    body.scrollTop = 70;
     act(() => useStore.getState().revealSection("changes"));
     await tick();
-    rect.mockRestore();
     expect(useStore.getState().rightOpen).toBe(true);
     expect(useStore.getState().rightSections).toEqual({
       outline: true,
       changes: true,
       context: true,
     });
-    expect(box.scrollTop).toBe(300);
+    expect(body.hidden).toBe(false);
+    expect(body.scrollTop).toBe(0);
   });
 });
 

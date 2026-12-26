@@ -373,7 +373,7 @@ const HunkLines = memo(function HunkLines({ lines }: { lines: DiffLine[] }) {
   );
 });
 
-// Stays at the bottom of the panel while the hunks above it scroll past.
+// Stays at the bottom of the Changes section while the hunks above it scroll past.
 const FOOTER =
   "sticky bottom-0 flex gap-2 border-t border-[var(--border)] bg-[var(--bg-sidebar)] px-5 py-3";
 
@@ -765,18 +765,23 @@ export function RightPanel() {
     document.body.style.userSelect = "none";
   }
 
-  // Scroll the panel, and only the panel, to a section something asked for.
-  const scroller = useRef<HTMLDivElement>(null);
+  // A section something asked for is already in view, since every header is:
+  // show its content from the top.
+  const sectionsBox = useRef<HTMLDivElement>(null);
   const answered = useRef(request.n);
   useEffect(() => {
     if (answered.current === request.n) return;
     answered.current = request.n;
-    const box = scroller.current;
-    const section = box?.querySelector(`[data-right-section="${request.id}"]`);
-    if (box && section) {
-      box.scrollTop += section.getBoundingClientRect().top - box.getBoundingClientRect().top;
-    }
+    const body = sectionsBox.current?.querySelector(`#right-section-${request.id}`);
+    if (body) body.scrollTop = 0;
   }, [request]);
+
+  /** A section's grid row. 33px is the header and its border. */
+  function row(id: RightSection) {
+    if (!sections[id]) return "max-content";
+    const min = id === "changes" ? "var(--changes-min, 33px)" : "33px";
+    return `minmax(${min}, max-content)`;
+  }
 
   function content(id: RightSection) {
     if (!activePath) {
@@ -814,8 +819,18 @@ export function RightPanel() {
             </div>
           </div>
 
-          {/* Its own stacking context, so the sticky rows stay under the resize handle. */}
-          <div ref={scroller} className="isolate min-h-0 flex-1 scroll-pt-8 overflow-y-auto">
+          {/* The panel never scrolls. Every header stays put and the open
+              sections share the height left, each scrolling its own content.
+              Each is a grid row from its header up to its content's height:
+              the spare height is dealt out equally, so a short section stops
+              at its content and the long ones split the rest. (WebKit sizes
+              a flex item with `max-height: max-content` to its header only.)
+              With a commit box, Changes starts taller to keep room for it. */}
+          <div
+            ref={sectionsBox}
+            className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start overflow-hidden has-[[data-commit-message]]:[--changes-min:129px]"
+            style={{ gridTemplateRows: RIGHT_SECTIONS.map(row).join(" ") }}
+          >
             {RIGHT_SECTIONS.map((id) => {
               const expanded = sections[id];
               const Chevron = expanded ? ChevronDown : ChevronRight;
@@ -823,9 +838,9 @@ export function RightPanel() {
                 <div
                   key={id}
                   data-right-section={id}
-                  className="border-b border-[var(--border)]"
+                  className="flex min-h-0 flex-col border-b border-[var(--border)]"
                 >
-                  <h2 className="sticky top-0 z-10 bg-[var(--bg-sidebar)]">
+                  <h2 className="shrink-0">
                     <button
                       type="button"
                       id={`right-header-${id}`}
@@ -847,12 +862,15 @@ export function RightPanel() {
                       )}
                     </button>
                   </h2>
-                  {/* A collapsed section is not mounted, so it does no work. */}
+                  {/* A collapsed section is not mounted, so it does no work.
+                      Focusable so the arrow keys can scroll it. */}
                   <div
                     id={`right-section-${id}`}
                     role="region"
                     aria-labelledby={`right-header-${id}`}
                     hidden={!expanded}
+                    tabIndex={0}
+                    className="min-h-0 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]"
                   >
                     {expanded && content(id)}
                   </div>
