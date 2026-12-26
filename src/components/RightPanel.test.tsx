@@ -200,3 +200,36 @@ describe("remembered sections", () => {
     expect(readRightSections(blocked)).toEqual(first);
   });
 });
+
+describe("Changes section after an outside edit (T129)", () => {
+  const notice = { before: "# A\n", after: "# B\n", at: Date.now() };
+
+  function show(changes: object, diskText: string) {
+    useStore.setState({
+      changes: changes as never,
+      diskText,
+      git: null,
+      rightSections: { outline: false, changes: true, context: false },
+    });
+    act(() => root.render(<RightPanel />));
+  }
+
+  it("says typing since is kept, with no per-change buttons", () => {
+    show({ "/p/a.md": notice }, "# B\nmine\n");
+    expect(container.textContent).toContain(
+      "Keep all keeps the outside edit and what you typed since.",
+    );
+    expect(container.textContent).not.toContain("replaces them");
+    expect(container.querySelector("[data-keep-hunk]")).toBeNull();
+    expect(container.querySelector("[data-revert-hunk]")).toBeNull();
+  });
+
+  it("says unsaved edits are replaced when the editor never took the edit", () => {
+    show({ "/p/a.md": { ...notice, clash: true } }, "# A\n");
+    expect(container.textContent).toContain(
+      "Keep all loads the outside version and replaces them.",
+    );
+    expect(container.textContent).not.toContain("what you typed since");
+    expect(container.querySelector("[data-keep-hunk]")).toBeNull();
+  });
+});

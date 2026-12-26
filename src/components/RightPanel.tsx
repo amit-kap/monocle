@@ -435,8 +435,9 @@ function ChangesSection({ hunks }: { hunks: Hunk[] }) {
         </p>
         {!notice.gone && unsaved && (
           <p className="mt-1 text-[12px] leading-[18px] text-[var(--text-muted)]">
-            You have unsaved edits. Keep all loads the outside version and
-            replaces them. Revert all saves your edits over it.
+            {notice.clash
+              ? "You have unsaved edits. Keep all loads the outside version and replaces them. Revert all saves your edits over it."
+              : "Keep all keeps the outside edit and what you typed since."}
           </p>
         )}
       </div>

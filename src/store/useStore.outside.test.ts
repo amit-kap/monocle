@@ -11,6 +11,8 @@ const disk = vi.hoisted(() => ({
   tracked: false,
   /** Holds the next write until it is resolved. */
   gate: null as Promise<void> | null,
+  /** Called on each read, to act in the middle of one. */
+  onRead: null as ((path: string) => void) | null,
 }));
 
 vi.mock("@tauri-apps/api/path", () => ({
@@ -22,6 +24,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 vi.mock("@tauri-apps/plugin-fs", () => ({
   exists: vi.fn(async (path: string) => disk.files.has(path)),
   readTextFile: vi.fn(async (path: string) => {
+    disk.onRead?.(path);
     const text = disk.files.get(path);
     if (text === undefined) throw new Error("No such file");
     return text;
@@ -89,6 +92,7 @@ beforeEach(async () => {
   ]);
   disk.tracked = false;
   disk.gate = null;
+  disk.onRead = null;
   localStorage.clear();
   setAutosaveStopper(null);
   setBufferSerializer(() => buffer);
@@ -377,5 +381,65 @@ describe("undoing a reviewed edit when the file changed once more", () => {
     await get().discardGitHunk(0);
     expect(disk.writes).toEqual([]);
     expect(get()).toMatchObject({ activeContent: "newer\n", diskText: "newer\n", changes: {} });
+  });
+});
+
+describe("Keep all after an outside edit the editor took (T129)", () => {
+  const TYPED = `${THEIRS}mine\n`;
+
+  beforeEach(async () => {
+    disk.files.set(A, THEIRS);
+    await get().handleFsChange([A]);
+    expect(get().activeContent).toBe(THEIRS);
+    buffer = THEIRS;
+  });
+
+  it("leaves what was typed and saved since, in the editor and the file", async () => {
+    type(TYPED);
+    await autosave();
+    const { loadId, activeContent } = get();
+    await get().keepChange(A);
+    // The editor reloads only when loadId moves, so it still shows the buffer.
+    expect(get()).toMatchObject({ loadId, activeContent, status: "saved", changes: {} });
+    expect(get().diskText).toBe(TYPED);
+    expect(disk.files.get(A)).toBe(TYPED);
+    type(`${TYPED}more\n`);
+    await autosave();
+    expect(disk.files.get(A)).toBe(`${TYPED}more\n`);
+  });
+
+  it("leaves typing that is not saved yet", async () => {
+    type(TYPED);
+    await autosave();
+    type(`${TYPED}more\n`);
+    const { loadId } = get();
+    await get().keepChange(A);
+    expect(get()).toMatchObject({ loadId, status: "dirty", changes: {} });
+    await autosave();
+    expect(disk.files.get(A)).toBe(`${TYPED}more\n`);
+    expect(get().status).toBe("saved");
+  });
+});
+
+describe("Keep all after a reload that typing put off", () => {
+  it("loses neither the typing nor the outside edit, and the save asks", async () => {
+    buffer = OLD;
+    disk.files.set(A, THEIRS);
+    // Typing begins while the second note of the same report is being read.
+    disk.onRead = (path) => {
+      if (path === B) type(MINE);
+    };
+    const { loadId } = get();
+    await get().handleFsChange([A, B]);
+    disk.onRead = null;
+    expect(notice()).toMatchObject({ before: OLD, after: THEIRS });
+    expect(notice()?.clash).toBeUndefined();
+    expect(get()).toMatchObject({ loadId, status: "dirty", diskText: OLD });
+    await get().keepChange(A);
+    expect(get()).toMatchObject({ loadId, status: "dirty", changes: {} });
+    await autosave();
+    expectClash();
+    expect(notice()?.clash).toBe(true);
+    expect(get().loadId).toBe(loadId);
   });
 });

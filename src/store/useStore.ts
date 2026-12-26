@@ -2098,8 +2098,10 @@ export const useStore = create<State>((set, get) => ({
     if (held.length > 0) await rescanDirs(dirsToRescan(held));
   },
 
-  // Accept the outside edit. If the editor never took it (unsaved edits were
-  // in the way) this loads it, replacing those edits.
+  // Accept the outside edit. If the editor never took it because unsaved edits
+  // were in the way (`clash`) this loads it, replacing those edits. Otherwise
+  // the buffer stays: it holds the edit and what was typed since, or typing put
+  // the reload off and the next save finds the edit and asks.
   keepChange: async (path) => {
     while (saveInFlight) await saveInFlight;
     const notice = get().changes[path];
@@ -2123,7 +2125,7 @@ export const useStore = create<State>((set, get) => ({
       } else set({ changes: rest });
       return;
     }
-    if (path === get().activePath && !tookEdit(notice)) {
+    if (path === get().activePath && notice.clash) {
       lastSeen.set(path, notice.after);
       set({
         changes: rest,
