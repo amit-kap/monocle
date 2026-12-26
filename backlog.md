@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T124** `ux` **More space between tab path and name**
-
-  With the path bar hidden, a tab shows its path in small text right above the note name, and the two lines sit too close together. Add more space between them.
-
-  Done when: in a tab that shows its path, the gap between the path and the name is clearly larger than today, neither line is cut off, tabs with only a name look the same as now, and the tab sizes in `docs/prd.md` are updated.
-
 - **T127** `chore` **Ask git less often and in parallel**
 
   When many notes change at once, Monocle starts one git process per note, so 200 notes take 1.16 seconds, and opening a note runs about nine git processes in a row. Ask git once per repository, run the questions that do not depend on each other at the same time, and put a time limit on each. If git stops part-way through a list, ask note by note, so the answers stay the same.

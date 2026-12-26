@@ -58,7 +58,7 @@ function TabPath({ folders }: { folders: string[] }) {
     <span
       ref={line}
       data-tab-folder
-      className="relative block truncate text-[11px] font-normal leading-3 text-[var(--text-muted)]"
+      className="relative block truncate text-[11px] font-normal leading-[14px] text-[var(--text-muted)]"
     >
       <span data-cut={!fit.cut || undefined} className={fit.cut ? "" : "invisible absolute"}>
         …/
@@ -185,7 +185,7 @@ export function TabStrip() {
                 onAuxClick={(event) => {
                   if (event.button === 1 && closable) void closeTab(tab.id);
                 }}
-                className={`h-full min-w-0 flex-1 text-left ${folders.length > 0 ? "flex flex-col py-1" : "truncate"} ${closable ? "pl-4 pr-1" : "px-4"}`}
+                className={`h-full min-w-0 flex-1 text-left ${folders.length > 0 ? "flex flex-col gap-1 py-px" : "truncate"} ${closable ? "pl-4 pr-1" : "px-4"}`}
               >
                 {folders.length > 0 ? (
                   <>
