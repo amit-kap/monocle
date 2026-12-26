@@ -10,12 +10,6 @@
 
   Done when: typing and choosing Quit from the Dock within a second leaves the typing in the file, checked in the built app, and a failed save asks before the app quits.
 
-- **T134** `bug` **Quitting while renaming drops the new name**
-
-  A new title is applied when the title field loses focus or on Enter. Quitting or closing the window while still typing it probably leaves the old name. This comes from reading the code.
-
-  Done when: a test types a new title, quits without leaving the field, and the file has the new name.
-
 ---
 
 ## Needs input

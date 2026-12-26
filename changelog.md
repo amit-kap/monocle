@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T134** `bug` Quitting while renaming drops the new name: a title still being typed renames the note before Monocle quits or closes, and if the rename fails the window stays once with the reason.
 - **T132** `bug` Revert all ignores or drops newer typing: Revert all takes out only the outside edit and keeps what you typed on top of it, saved or not, and says so when the two touch the same lines.
 - **T131** `bug` Typing is lost when a note is deleted: when the open note is deleted or moved outside Monocle, unsaved typing is kept, leaving the note asks first, and Revert all writes the note back with it.
 - **T129** `bug` Keep all drops what you typed since: Keep all accepts the outside edit and leaves what you typed on top of it in the editor, and Changes says so.

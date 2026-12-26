@@ -288,6 +288,8 @@ type State = {
   renamingPath: string | null;
   /** The open note's title while it is being typed, so its tree row and breadcrumb follow along. */
   titleDraft: { path: string; name: string } | null;
+  /** Counts the note renames that failed, so the title field can go back. */
+  renameFails: number;
   /** The open note's text as it is now, for tokens, the outline and checks. */
   liveText: string;
   /** What the open note's file held when we last read or wrote it. */
@@ -845,8 +847,60 @@ async function confirmDiscard(): Promise<boolean> {
 /** The save currently writing, if any, so callers can wait for it. */
 let saveInFlight: Promise<void> | null = null;
 
+/**
+ * The rename running per path, so a blur and a closing window asking for the
+ * same one get one rename.
+ */
+const renaming = new Map<string, Promise<boolean>>();
+
+function oncePerPath(rename: (path: string, name: string) => Promise<boolean>) {
+  return (path: string, name: string): Promise<boolean> => {
+    let running = renaming.get(path);
+    if (!running) {
+      running = rename(path, name).finally(() => renaming.delete(path));
+      renaming.set(path, running);
+    }
+    return running;
+  };
+}
+
+/**
+ * Settle the text, then apply a title still being typed: the window may go
+ * before its field loses focus. A rename that fails holds the window once; the
+ * title goes back, so the next try has nothing pending.
+ */
+async function withPendingTitle(
+  settleText: () => Promise<boolean>,
+  beforeShow?: () => Promise<void>,
+): Promise<boolean> {
+  const fails = useStore.getState().renameFails;
+  for (;;) {
+    if (!(await settleText())) return false;
+    const { titleDraft, editCount, renameNote } = useStore.getState();
+    if (titleDraft) {
+      // A timer left by discarded text must not write to the old name.
+      stopPendingAutosave();
+      await renameNote(titleDraft.path, titleDraft.name);
+    }
+    if (useStore.getState().renameFails !== fails) {
+      try {
+        await beforeShow?.();
+      } catch {
+        // The window stays either way.
+      }
+      return false;
+    }
+    // Typed during the rename: settle that too.
+    if (!titleDraft || useStore.getState().editCount === editCount) return true;
+  }
+}
+
 /** The same before the window closes, once a save that is writing has landed. */
-export async function settleToClose(): Promise<boolean> {
+export function settleToClose(): Promise<boolean> {
+  return withPendingTitle(settleTextToClose);
+}
+
+async function settleTextToClose(): Promise<boolean> {
   while (saveInFlight) await saveInFlight;
   return !hasUnsaved(useStore.getState().status) || confirmDiscard();
 }
@@ -856,7 +910,11 @@ export async function settleToClose(): Promise<boolean> {
  * written without asking. It asks only when they cannot be written.
  * `beforeAsk` runs first then, to bring the window on screen.
  */
-export async function settleToQuit(beforeAsk?: () => Promise<void>): Promise<boolean> {
+export function settleToQuit(beforeAsk?: () => Promise<void>): Promise<boolean> {
+  return withPendingTitle(() => settleTextToQuit(beforeAsk), beforeAsk);
+}
+
+async function settleTextToQuit(beforeAsk?: () => Promise<void>): Promise<boolean> {
   for (;;) {
     while (saveInFlight) await saveInFlight;
     const { status, activePath } = useStore.getState();
@@ -1161,6 +1219,7 @@ export const useStore = create<State>((set, get) => ({
   settingsSection: "files",
   renamingPath: null,
   titleDraft: null,
+  renameFails: 0,
   liveText: "",
   diskText: "",
   changes: {},
@@ -1764,10 +1823,10 @@ export const useStore = create<State>((set, get) => ({
 
   setTitleDraft: (titleDraft) => set({ titleDraft }),
 
-  renameNote: async (path, name) => {
+  renameNote: oncePerPath(async (path, name) => {
     const problem = renameProblem(name, get().showHidden);
     if (problem) {
-      set({ error: problem, renamingPath: null, titleDraft: null });
+      set({ error: problem, renamingPath: null, titleDraft: null, renameFails: get().renameFails + 1 });
       return false;
     }
     try {
@@ -1799,10 +1858,10 @@ export const useStore = create<State>((set, get) => ({
       await get().refreshDirs([parentDir(path)]);
       return true;
     } catch (error) {
-      set({ error: String(error), renamingPath: null, titleDraft: null });
+      set({ error: String(error), renamingPath: null, titleDraft: null, renameFails: get().renameFails + 1 });
       return false;
     }
-  },
+  }),
 
   renameEntry: async (path, name) => {
     const problem = renameProblem(name, get().showHidden);

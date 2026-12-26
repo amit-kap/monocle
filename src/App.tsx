@@ -246,9 +246,10 @@ function App() {
       .onCloseRequested(async (event) => {
         flushFolds();
         // Second pass, after the user picked save or discard: let it close.
-        if (answered || isSaved(useStore.getState().status)) return;
-        // Hold the window open before awaiting the prompt; the callback returns
-        // to Rust long before the user answers.
+        const { status, titleDraft } = useStore.getState();
+        if (answered || (isSaved(status) && !titleDraft)) return;
+        // Hold the window open before awaiting a rename or the prompt; the
+        // callback returns to Rust long before the user answers.
         event.preventDefault();
         if (!(await settleToClose())) return;
         answered = true;

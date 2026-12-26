@@ -145,6 +145,7 @@ export function EditorPane() {
   const baseName = activePath ? stripExt(fileName(activePath)) : "";
   const [title, setTitle] = useState(baseName);
   const setTitleDraft = useStore((s) => s.setTitleDraft);
+  const renameFails = useStore((s) => s.renameFails);
 
   // The tree row and the breadcrumb follow the title as it is typed.
   useEffect(() => {
@@ -155,7 +156,7 @@ export function EditorPane() {
 
   useEffect(() => {
     setTitle(baseName);
-  }, [activePath, baseName]);
+  }, [activePath, baseName, renameFails]);
 
   useEffect(() => {
     const el = titleRef.current;
