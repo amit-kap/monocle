@@ -1,5 +1,9 @@
 ## Inbox
 
+---
+
+## Open items
+
 - **T131** `bug` **Typing is lost when a note is deleted**
 
   When the open note is deleted or moved outside Monocle while it holds unsaved typing, the note is marked as having nothing to save. Closing the window or quitting then drops the typing without asking, and Revert all writes back only the last saved text. This comes from reading the code.
@@ -23,10 +27,6 @@
   A new title is applied when the title field loses focus or on Enter. Quitting or closing the window while still typing it probably leaves the old name. This comes from reading the code.
 
   Done when: a test types a new title, quits without leaving the field, and the file has the new name.
-
----
-
-## Open items
 
 ---
 
