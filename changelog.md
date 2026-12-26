@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T125** `bug` Agent edits right after a save are lost: an outside edit is reported however soon it follows a save, and a save never writes over an edit you have not seen: it shows the outside-edit notice and keeps what you typed.
 - **T126** `chore` Run the Rust tests in every check: `Verify:` and the release workflow now also run the 47 Rust tests, so a broken one stops a change or a release.
 
 ## 1.3 (2026-12-23)

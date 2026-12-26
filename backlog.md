@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T125** `bug` **Agent edits right after a save are lost**
-
-  If an agent changes a note within 1.5 seconds of Monocle saving it, the watcher takes the change for our own save and never reports it, and the next autosave writes over it. Recognise our own saves by the file we wrote, not by a time window, and check the file on disk before a save replaces it. When it changed outside, show the notice Monocle already uses for outside edits instead of saving over it.
-
-  Done when: an outside edit made 0.1, 0.5 and 1 second after our save is reported, our own saves are not, a save never overwrites an outside edit that was not shown, each of these has a test, and `docs/prd.md` says so.
-
 - **T123** `ux` **Keep all right panel sections visible**
 
   The right panel is one long scrolling column, so a long Outline or Changes list pushes the other sections out of view. Keep the Outline, Changes and Context headers always in view, and scroll only the content inside an open section.

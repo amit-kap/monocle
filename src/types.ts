@@ -37,6 +37,11 @@ export type ChangeNotice = {
   at: number;
   /** The file was deleted or moved away outside the app. */
   gone?: boolean;
+  /**
+   * The edit met unsaved edits: the editor does not show `after`, and nothing
+   * is saved over it until the user picks a version.
+   */
+  clash?: boolean;
 };
 
 /** What git knows about the open note, when it lives in a repository. */

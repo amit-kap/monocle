@@ -60,6 +60,22 @@ describe("the plan's file rules", () => {
     expect(invokeMock).toHaveBeenCalledWith("write_file_atomic", { path: "/notes/a.md", contents: "text\n" });
   });
 
+  it("sends the text a write expects to replace, for that write only", async () => {
+    const { ifStillHolds, writeNote } = await import("./fs");
+    invokeMock.mockResolvedValueOnce("theirs\n");
+    expect(await ifStillHolds("old\n", () => writeNote("/notes/a.md", "mine\n"))).toBe("theirs\n");
+    expect(invokeMock).toHaveBeenLastCalledWith("write_file_atomic", {
+      path: "/notes/a.md",
+      contents: "mine\n",
+      expected: "old\n",
+    });
+    await writeNote("/notes/a.md", "mine\n");
+    expect(invokeMock).toHaveBeenLastCalledWith("write_file_atomic", {
+      path: "/notes/a.md",
+      contents: "mine\n",
+    });
+  });
+
   it("names new files untitled.md, then untitled 2.md", async () => {
     const { createNoteFile } = await import("./fs");
     const pluginFs = await import("@tauri-apps/plugin-fs");

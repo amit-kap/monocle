@@ -54,7 +54,12 @@ const handlers: Record<string, (args: Args) => unknown> = {
   set_places: () => null,
   set_window_title: () => null,
   scan_tree: (a) => scan(a.root as string),
-  write_file_atomic: (a) => void files.set(a.path as string, a.contents as string),
+  write_file_atomic: (a) => {
+    const found = files.get(a.path as string)?.replace(/^\uFEFF/, "");
+    if (a.expected !== undefined && found !== undefined && found !== a.expected) return found;
+    files.set(a.path as string, a.contents as string);
+    return null;
+  },
   create_dir: (a) => void dirs.add(a.path as string),
   trash_path: (a) => {
     const p = a.path as string;

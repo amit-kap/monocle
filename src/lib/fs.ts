@@ -127,9 +127,29 @@ export function readNote(path: string): Promise<string> {
   return readTextFile(path);
 }
 
-/** Writes through a temporary file and a rename, so a crash can't half-write. */
-export function writeNote(path: string, content: string): Promise<void> {
-  return invoke("write_file_atomic", { path, contents: content });
+// What the file must still hold for the write being started, set by `ifStillHolds`.
+let expected: string | undefined;
+
+/**
+ * Start a `writeNote` that replaces the file only while it still holds `text`.
+ * The check is made natively, right before the file is replaced.
+ */
+export function ifStillHolds<T>(text: string, write: () => T): T {
+  expected = text;
+  try {
+    return write();
+  } finally {
+    expected = undefined;
+  }
+}
+
+/**
+ * Writes through a temporary file and a rename, so a crash can't half-write.
+ * Inside `ifStillHolds` it may write nothing, and then resolves to the text
+ * found in the file instead.
+ */
+export function writeNote(path: string, content: string): Promise<string | null | void> {
+  return invoke("write_file_atomic", { path, contents: content, expected });
 }
 
 async function uniqueNotePath(folder: string, base: string, ext = ".md"): Promise<string> {

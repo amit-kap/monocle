@@ -15,15 +15,10 @@ import { RightPanel } from "./components/RightPanel";
 import { StatusBar } from "./components/StatusBar";
 import { BusyStatus } from "./components/Spinner";
 import { followMenuState, runMenuItem } from "./lib/appMenu";
-import { bufferMarkdown } from "./lib/editorBuffer";
 import { flushFolds } from "./lib/folds";
-import { openNextInNewTab, useStore } from "./store/useStore";
+import { isSaved, openNextInNewTab, settleToClose, useStore } from "./store/useStore";
 import { modalOpen } from "./lib/modalFocus";
-import {
-  DISMISS,
-  askUnsavedChanges,
-  useModalPrompt,
-} from "./store/useModalPrompt";
+import { useModalPrompt } from "./store/useModalPrompt";
 
 function App() {
   const init = useStore((s) => s.init);
@@ -246,22 +241,11 @@ function App() {
       .onCloseRequested(async (event) => {
         flushFolds();
         // Second pass, after the user picked save or discard: let it close.
-        if (answered) return;
-        const { status, activePath, save } = useStore.getState();
-        if (status !== "dirty") return;
+        if (answered || isSaved(useStore.getState().status)) return;
         // Hold the window open before awaiting the prompt; the callback returns
         // to Rust long before the user answers.
         event.preventDefault();
-        const choice = await askUnsavedChanges(
-          activePath?.split(/[\\/]/).pop() ?? null,
-        );
-        if (choice === DISMISS) return;
-        if (choice === "save") {
-          const markdown = bufferMarkdown();
-          if (markdown === null) return;
-          await save(markdown);
-          if (useStore.getState().status === "error") return;
-        }
+        if (!(await settleToClose())) return;
         answered = true;
         await appWindow.destroy();
       })

@@ -651,6 +651,105 @@ function repoFolders(nodes: TreeNode[], out: string[] = []): string[] {
 // a note that is not open can still be shown as a diff.
 const lastSeen = new Map<string, string>();
 
+// A save that landed while typing went on leaves `diskText` as it was until the
+// next one: this is the text it wrote, for the same buffer over that `diskText`.
+let landedSince: { loadId: number; diskText: string; text: string } | null = null;
+
+/** What we take the open note's file to hold. */
+function believed(): string {
+  const { loadId, diskText } = useStore.getState();
+  return landedSince?.loadId === loadId && landedSince.diskText === diskText
+    ? landedSince.text
+    : diskText;
+}
+
+/** Whether the editor shows this outside edit to the open note. */
+function tookEdit(notice: ChangeNotice): boolean {
+  return !notice.clash && useStore.getState().diskText === notice.after;
+}
+
+/** Whether the file holds everything typed: nothing waits, is being written or was refused. */
+export function isSaved(status: SaveStatus): boolean {
+  return status === "idle" || status === "saved";
+}
+
+/** Edits that no save is writing: typed since, or refused by the last save. */
+function hasUnsaved(status: SaveStatus): boolean {
+  return status === "dirty" || status === "error";
+}
+
+/** Whether the save just made went through. When an outside edit stopped it, say so. */
+function saveLanded(): boolean {
+  const { status, activePath, changes } = useStore.getState();
+  if (status !== "error") return true;
+  if (activePath && changes[activePath]?.clash) {
+    useStore.setState({
+      error: "This note changed outside Monocle. Choose which version to keep in Changes.",
+    });
+  }
+  return false;
+}
+
+/**
+ * What `path` holds now. For the open note, a save that lands during the read
+ * would make our own text look like an outside edit, so it is read again.
+ */
+async function readSettled(path: string): Promise<string> {
+  for (;;) {
+    const active = () => path === useStore.getState().activePath;
+    while (active() && saveInFlight) await saveInFlight;
+    const before = believed();
+    const text = await fs.readNote(path);
+    if (!active() || (!saveInFlight && believed() === before)) return text;
+  }
+}
+
+/**
+ * A write found `text` in the file where we expected something else, and wrote
+ * nothing: show that outside edit. Unsaved edits stay in the editor and the
+ * notice offers the choice; otherwise the editor takes the new text. `tracked`
+ * notes show it in git's changes instead, unless there is a choice to make.
+ */
+function showOutsideEdit(path: string, text: string, tracked = false): void {
+  const state = useStore.getState();
+  const active = path === state.activePath;
+  const unsaved = active && !isSaved(state.status);
+  const seen = active ? believed() : (lastSeen.get(path) ?? null);
+  const earlier = state.changes[path];
+  const before = earlier ? earlier.before : seen;
+  const changes = { ...state.changes };
+  if (unsaved) {
+    if (!earlier?.clash || earlier.after !== text) {
+      changes[path] = clashNotice(before, seen, text);
+    }
+    useStore.setState({ changes });
+    return;
+  }
+  if (tracked || before === null || before === text) delete changes[path];
+  else changes[path] = { before, after: text, at: Date.now() };
+  lastSeen.set(path, text);
+  useStore.setState({
+    changes,
+    ...(active
+      ? {
+          activeContent: text,
+          diskText: text,
+          liveText: text,
+          loadId: state.loadId + 1,
+          status: "idle" as const,
+        }
+      : {}),
+  });
+}
+
+/**
+ * An outside edit that met unsaved edits. It keeps the first "before", unless
+ * the edit put that very text back: then what it changed is what we last saw.
+ */
+function clashNotice(before: string | null, seen: string | null, after: string): ChangeNotice {
+  return { before: before === after ? seen : before, after, at: Date.now(), clash: true };
+}
+
 /**
  * Settle unsaved edits before replacing or closing the open note. Returns
  * whether the caller may proceed. Choosing "save" saves the editor's buffer, and
@@ -665,27 +764,44 @@ async function confirmDiscard(): Promise<boolean> {
   // No editor mounted means nothing can write the buffer: keep the note.
   if (markdown === null) return false;
   await state.save(markdown);
-  return useStore.getState().status !== "error";
+  return saveLanded();
 }
 
-/**
- * Write the open note's pending edits before its tab hands the view over, so
- * switching tabs never asks. Returns false when they could not be written.
- */
 /** The save currently writing, if any, so callers can wait for it. */
 let saveInFlight: Promise<void> | null = null;
 
+/** The same before the window closes, once a save that is writing has landed. */
+export async function settleToClose(): Promise<boolean> {
+  while (saveInFlight) await saveInFlight;
+  return !hasUnsaved(useStore.getState().status) || confirmDiscard();
+}
+
+/** Write the open note's pending edits. Returns false when they could not be written. */
 async function settleEdits(): Promise<boolean> {
   // A save already writing must land before anything reads or replaces the
   // file (Commit, Pull, a note switch).
   while (saveInFlight) await saveInFlight;
   const state = useStore.getState();
-  if (state.status !== "dirty") return true;
+  if (!hasUnsaved(state.status)) return true;
   const markdown = bufferMarkdown();
   if (markdown === null) return confirmDiscard();
   await state.save(markdown);
   while (saveInFlight) await saveInFlight;
-  return useStore.getState().status !== "error";
+  return saveLanded();
+}
+
+/**
+ * Settle the open note's edits before its tab hands the view over. It never
+ * asks, except about edits a save has already failed to write: those can only
+ * be left by discarding them.
+ */
+async function leaveTab(): Promise<boolean> {
+  const failed = useStore.getState().status === "error" && bufferMarkdown() !== null;
+  if (await settleEdits()) return true;
+  if (!failed || !(await confirmDiscard())) return false;
+  // Discarded: opening the next note must not ask again.
+  if (useStore.getState().status === "error") useStore.setState({ status: "idle", error: null });
+  return true;
 }
 
 /** Load what `tab` shows into the view. The tab must already be selected. */
@@ -959,7 +1075,7 @@ export const useStore = create<State>((set, get) => ({
   })(),
 
   newTab: async (view = {}) => {
-    if (!(await settleEdits())) return;
+    if (!(await leaveTab())) return;
     const { folderPage, activePath, places } = get();
     const here = activePath ? parentDir(activePath) : null;
     const tab = makeTab(
@@ -974,7 +1090,7 @@ export const useStore = create<State>((set, get) => ({
   selectTab: async (id) => {
     const tab = get().tabs.find((t) => t.id === id);
     if (!tab || id === get().activeTab) return;
-    if (!(await settleEdits())) return;
+    if (!(await leaveTab())) return;
     set({ activeTab: id });
     await showTab(tab);
   },
@@ -1002,7 +1118,7 @@ export const useStore = create<State>((set, get) => ({
       set({ tabs: rest });
       return true;
     }
-    if (!(await settleEdits())) return true;
+    if (!(await leaveTab())) return true;
     // The neighbour on the right takes over, or on the left at the end.
     const next = rest[Math.min(index, rest.length - 1)];
     set({ tabs: rest, activeTab: next.id });
@@ -1388,10 +1504,12 @@ export const useStore = create<State>((set, get) => ({
       await get().newTab({ path });
       return;
     }
-    if (get().status === "dirty" && !(await confirmDiscard())) return;
+    while (saveInFlight) await saveInFlight;
+    if (hasUnsaved(get().status) && !(await confirmDiscard())) return;
     const ask = ++openAsk;
     // Edits counted from here on were made while the note was being read.
     const editsBefore = get().editCount;
+    const statusBefore = get().status;
     set({ openingPath: path });
     try {
       await allowOutside(path);
@@ -1401,14 +1519,15 @@ export const useStore = create<State>((set, get) => ({
       // save already writing lands first; edits made since are settled again.
       while (saveInFlight) await saveInFlight;
       if (ask !== openAsk) return;
-      if (get().editCount !== editsBefore) {
+      const refused = get().status === "error" && statusBefore !== "error";
+      if (get().editCount !== editsBefore || refused) {
         // Reopening the open note: what was typed is newer than what was read.
         const same = get().activePath === path;
         // A tab switch saves without asking; the selected tab already says so.
         const switching = get().tabs.some((t) => t.id === get().activeTab && t.path === path);
         const settled =
           !same &&
-          (get().status !== "dirty" || (await (switching ? settleEdits() : confirmDiscard())));
+          (!hasUnsaved(get().status) || (await (switching ? leaveTab() : confirmDiscard())));
         if (!settled) {
           if (ask === openAsk) set({ openingPath: null });
           return;
@@ -1416,13 +1535,15 @@ export const useStore = create<State>((set, get) => ({
       }
       if (ask !== openAsk) return;
       lastSeen.set(path, content);
-      const { changes } = get();
-      // A change we never saw the "before" of has nothing to review.
-      const rest = { ...changes };
-      if (rest[path] && rest[path].before === null) delete rest[path];
+      const rest = { ...get().changes };
+      const notice = rest[path];
+      // The editor shows what is on disk now, so that is what is reviewed. A
+      // change we never saw the "before" of has nothing to review.
+      if (notice && (notice.before === null || notice.before === content)) delete rest[path];
+      else if (notice) rest[path] = { before: notice.before, after: content, at: notice.at };
       set({
         activePath: path,
-        activeContent: rest[path] ? rest[path].after : content,
+        activeContent: content,
         diskText: content,
         liveText: content,
         loadId: get().loadId + 1,
@@ -1444,7 +1565,8 @@ export const useStore = create<State>((set, get) => ({
       await get().newTab({ folder: path });
       return;
     }
-    if (get().status === "dirty" && !(await confirmDiscard())) return;
+    while (saveInFlight) await saveInFlight;
+    if (hasUnsaved(get().status) && !(await confirmDiscard())) return;
     // Opening a folder is the newest open: a slow note read must not replace it.
     openAsk++;
     set({
@@ -1484,7 +1606,8 @@ export const useStore = create<State>((set, get) => ({
   createNote: async (dir) => {
     const { places, selectedDir, folderPage, activePath } = get();
     if (places.length === 0) return;
-    if (get().status === "dirty" && !(await confirmDiscard())) return;
+    while (saveInFlight) await saveInFlight;
+    if (hasUnsaved(get().status) && !(await confirmDiscard())) return;
     // Inside the selected folder, or next to the open file, or in the first
     // Place.
     const next = dir ?? folderPage ?? selectedDir ?? (activePath ? parentDir(activePath) : null);
@@ -1639,7 +1762,7 @@ export const useStore = create<State>((set, get) => ({
     if (activePath && isWithin(activePath, path)) {
       stopPendingAutosave();
       while (saveInFlight) await saveInFlight;
-      if (get().status === "dirty" && !(await confirmDiscard())) return;
+      if (hasUnsaved(get().status) && !(await confirmDiscard())) return;
     }
     const node = findNode(tree, path);
     const count = node ? countFiles(node) : 0;
@@ -1703,12 +1826,23 @@ export const useStore = create<State>((set, get) => ({
     set((state) => ({ editorFocusRequest: state.editorFocusRequest + 1 })),
 
   // A note that was not edited is never rewritten: when the text equals what
-  // is on disk there is nothing to write.
+  // is on disk there is nothing to write. A file that changed outside is never
+  // written over: the save stops, the text stays in the editor, and the notice
+  // asks which version to keep. Trying again changes nothing until it is answered.
   save: async (markdown) => {
-    const { activePath, diskText, editCount } = get();
+    const { loadId } = get();
+    if (saveInFlight) {
+      // One write at a time: the next one must know what the last one left.
+      while (saveInFlight) await saveInFlight;
+      if (get().loadId !== loadId) return;
+      markdown = bufferMarkdown() ?? markdown;
+    }
+    const { activePath, editCount } = get();
     if (!activePath) return;
-    if (markdown === diskText) {
-      set({ status: "idle" });
+    const onDisk = believed();
+    if (markdown === onDisk) {
+      landedSince = null;
+      set({ status: "idle", diskText: onDisk });
       return;
     }
     if (get().changes[activePath]?.gone) {
@@ -1721,8 +1855,22 @@ export const useStore = create<State>((set, get) => ({
     set({ status: "saving" });
     const write = (async () => {
       try {
-        await fs.writeNote(activePath, markdown);
+        const found = await fs.ifStillHolds(onDisk, () => fs.writeNote(activePath, markdown));
+        const same = get().activePath === activePath && get().loadId === loadId;
+        if (typeof found === "string") {
+          if (!same) return;
+          showOutsideEdit(activePath, found);
+          // Typing went on during the write: its own autosave follows.
+          if (get().editCount === editCount) set({ status: "error" });
+          return;
+        }
         wrote(activePath, markdown);
+        // The file held what we expected after all: the outside edit was undone.
+        if (get().changes[activePath]?.clash) {
+          const rest = { ...get().changes };
+          delete rest[activePath];
+          set({ changes: rest });
+        }
         // Apply the result only to the same note at the same edit: typing
         // during the write leaves it dirty, and a note switch keeps its own
         // diskText and status.
@@ -1731,7 +1879,10 @@ export const useStore = create<State>((set, get) => ({
         }));
         const state = get();
         if (state.activePath === activePath && state.editCount === editCount) {
+          landedSince = null;
           set({ status: "saved", error: null, diskText: markdown });
+        } else if (same) {
+          landedSince = { loadId, diskText: state.diskText, text: markdown };
         }
         // Our own saves never reach the watcher, so the tree's dot is asked here.
         if (get().git) void get().refreshGitDirty();
@@ -1816,7 +1967,7 @@ export const useStore = create<State>((set, get) => ({
     for (const path of notes) {
       let text: string;
       try {
-        text = await fs.readNote(path);
+        text = await readSettled(path);
       } catch {
         const state = get();
         if (path === state.activePath) {
@@ -1842,25 +1993,36 @@ export const useStore = create<State>((set, get) => ({
       applySize(path, utf8Length(text));
       const state = get();
       if (path === state.activePath) {
-        if (text === state.diskText) continue;
-        const busy = state.status === "dirty" || state.status === "saving";
+        const seen = believed();
+        const earlier = state.changes[path];
+        if (text === seen) {
+          // The edit that met unsaved ones was undone: nothing is left to choose.
+          if (earlier?.clash) cleared.add(path);
+          continue;
+        }
+        const busy = !isSaved(state.status);
         // Git shows a tracked note's changes. A notice is left only when the
         // outside edit meets unsaved edits, so the user picks which wins.
         if (tracked.has(path) && !busy) {
+          if (earlier?.clash) cleared.add(path);
           reload = { path, text };
           continue;
         }
         // A change still under review keeps its first "before": edits stack
         // into one change from the original text.
-        const earlier = state.changes[path];
-        const before = earlier ? earlier.before : state.diskText;
+        const before = earlier ? earlier.before : seen;
+        // With unsaved edits the buffer stays, and the notice offers the choice.
+        // A save may have found this edit, and shown it, before the watcher did.
+        if (busy) {
+          if (!earlier?.clash || earlier.after !== text) {
+            notices[path] = clashNotice(before, seen, text);
+          }
+          continue;
+        }
+        // Untouched in the editor: show the new text.
         if (before === text) cleared.add(path);
         else notices[path] = { before, after: text, at: Date.now() };
-        // Untouched in the editor: show the new text. With unsaved edits the
-        // buffer stays, and the notice offers the choice.
-        if (state.status !== "dirty" && state.status !== "saving") {
-          reload = { path, text };
-        }
+        reload = { path, text };
       } else {
         const seen = lastSeen.get(path) ?? null;
         if (seen === text) continue;
@@ -1881,7 +2043,9 @@ export const useStore = create<State>((set, get) => ({
         return { changes };
       });
     }
-    if (reload) {
+    // Unless another note opened or typing began while the others were read:
+    // then the next save finds the edit and asks.
+    if (reload && reload.path === get().activePath && isSaved(get().status)) {
       lastSeen.set(reload.path, reload.text);
       set({
         activeContent: reload.text,
@@ -1889,6 +2053,12 @@ export const useStore = create<State>((set, get) => ({
         liveText: reload.text,
         loadId: get().loadId + 1,
       });
+    }
+    // The edit that stopped a save is gone, so what was typed can be saved.
+    const { activePath, status } = get();
+    if (activePath && cleared.has(activePath) && status === "error") {
+      const buffer = bufferMarkdown();
+      if (buffer !== null) await get().save(buffer);
     }
   },
 
@@ -1906,6 +2076,7 @@ export const useStore = create<State>((set, get) => ({
   // Accept the outside edit. If the editor never took it (unsaved edits were
   // in the way) this loads it, replacing those edits.
   keepChange: async (path) => {
+    while (saveInFlight) await saveInFlight;
     const notice = get().changes[path];
     if (!notice) return;
     const rest = { ...get().changes };
@@ -1927,7 +2098,7 @@ export const useStore = create<State>((set, get) => ({
       } else set({ changes: rest });
       return;
     }
-    if (path === get().activePath && get().diskText !== notice.after) {
+    if (path === get().activePath && !tookEdit(notice)) {
       lastSeen.set(path, notice.after);
       set({
         changes: rest,
@@ -1936,6 +2107,7 @@ export const useStore = create<State>((set, get) => ({
         liveText: notice.after,
         loadId: get().loadId + 1,
         status: "idle",
+        error: null,
       });
       return;
     }
@@ -1944,7 +2116,10 @@ export const useStore = create<State>((set, get) => ({
 
   // Undo the outside edit: put the earlier text back on disk. If the editor
   // still holds unsaved edits, they are saved over the outside edit instead.
+  // Each write expects the text the user was shown; if the file changed once
+  // more, nothing is written and the newer edit is shown.
   revertChange: async (path) => {
+    while (saveInFlight) await saveInFlight;
     const notice = get().changes[path];
     if (!notice) return;
     const rest = { ...get().changes };
@@ -1953,7 +2128,11 @@ export const useStore = create<State>((set, get) => ({
     try {
       if (notice.gone) {
         const text = notice.before ?? "";
-        await fs.writeNote(path, text);
+        const found = await fs.ifStillHolds(text, () => fs.writeNote(path, text));
+        if (typeof found === "string") {
+          showOutsideEdit(path, found);
+          return;
+        }
         wrote(path, text);
         // The row went with the file, and our own write is not reported.
         void rescanDirs([parentDir(path)]);
@@ -1970,8 +2149,10 @@ export const useStore = create<State>((set, get) => ({
         } else set({ changes: rest });
         return;
       }
-      if (path === state.activePath && state.diskText !== notice.after) {
-        set({ changes: rest });
+      if (path === state.activePath && !tookEdit(notice)) {
+        // The user saw this outside version and chose their own over it.
+        if (notice.clash) landedSince = null;
+        set({ changes: rest, ...(notice.clash ? { diskText: notice.after, error: null } : {}) });
         const buffer = bufferMarkdown();
         if (buffer !== null) await state.save(buffer);
         return;
@@ -1980,8 +2161,13 @@ export const useStore = create<State>((set, get) => ({
         set({ changes: rest });
         return;
       }
-      await fs.writeNote(path, notice.before);
-      wrote(path, notice.before);
+      const { before, after } = notice;
+      const found = await fs.ifStillHolds(after, () => fs.writeNote(path, before));
+      if (typeof found === "string") {
+        showOutsideEdit(path, found);
+        return;
+      }
+      wrote(path, before);
       set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, [path]) }));
       if (path === state.activePath) {
         set({
@@ -2006,7 +2192,7 @@ export const useStore = create<State>((set, get) => ({
     const state = get();
     const notice = state.changes[path];
     if (!notice || notice.before === null || notice.gone) return;
-    if (path === state.activePath && state.diskText !== notice.after) return;
+    if (path === state.activePath && !tookEdit(notice)) return;
     const before = mergeHunks(notice.before, notice.after, (i) =>
       i === index ? "after" : "before",
     );
@@ -2017,15 +2203,20 @@ export const useStore = create<State>((set, get) => ({
   },
 
   revertHunk: async (path, index) => {
+    while (saveInFlight) await saveInFlight;
     const state = get();
     const notice = state.changes[path];
     if (!notice || notice.before === null || notice.gone) return;
-    if (path === state.activePath && state.diskText !== notice.after) return;
+    if (path === state.activePath && !tookEdit(notice)) return;
     const after = mergeHunks(notice.before, notice.after, (i) =>
       i === index ? "before" : "after",
     );
     try {
-      await fs.writeNote(path, after);
+      const found = await fs.ifStillHolds(notice.after, () => fs.writeNote(path, after));
+      if (typeof found === "string") {
+        showOutsideEdit(path, found);
+        return;
+      }
       wrote(path, after);
       set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, [path]) }));
       const rest = { ...get().changes };
@@ -2197,10 +2388,15 @@ export const useStore = create<State>((set, get) => ({
   discardGitHunk: async (index) => {
     const { activePath, git, diskText, status } = get();
     if (!activePath || !git || git.head === null || get().gitBusy) return;
-    if (status === "dirty" || status === "saving") return;
+    if (!isSaved(status)) return;
     const text = mergeHunks(git.head, diskText, (i) => (i === index ? "before" : "after"));
     try {
-      await fs.writeNote(activePath, text);
+      const found = await fs.ifStillHolds(diskText, () => fs.writeNote(activePath, text));
+      if (typeof found === "string") {
+        // Git's changes show the newer text; the user picks a hunk again.
+        showOutsideEdit(activePath, found, true);
+        return;
+      }
       wrote(activePath, text);
       void get().refreshGitDirty();
       set((state) => ({
@@ -2269,7 +2465,12 @@ export const useStore = create<State>((set, get) => ({
       }
       if (text !== null) {
         wrote(activePath, text);
-        set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, [activePath]) }));
+        const rest = { ...get().changes };
+        if (rest[activePath]?.clash) delete rest[activePath];
+        set((state) => ({
+          changes: rest,
+          fileRevs: bumpFileRevs(state.fileRevs, [activePath]),
+        }));
         if (get().activePath === activePath && text !== get().diskText) {
           set({
             activeContent: text,

@@ -1,0 +1,381 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * Saves against a disk another program also writes to (T125). Only Tauri is
+ * mocked: `write_file_atomic` answers as the Rust command does, so the path
+ * from the store to the native check is the real one.
+ */
+const disk = vi.hoisted(() => ({
+  files: new Map<string, string>(),
+  writes: [] as [string, string][],
+  tracked: false,
+  /** Holds the next write until it is resolved. */
+  gate: null as Promise<void> | null,
+}));
+
+vi.mock("@tauri-apps/api/path", () => ({
+  dirname: vi.fn(),
+  homeDir: vi.fn(async () => "/home/me"),
+  normalize: vi.fn(async (p: string) => p),
+}));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-fs", () => ({
+  exists: vi.fn(async (path: string) => disk.files.has(path)),
+  readTextFile: vi.fn(async (path: string) => {
+    const text = disk.files.get(path);
+    if (text === undefined) throw new Error("No such file");
+    return text;
+  }),
+  rename: vi.fn(),
+  stat: vi.fn(async () => ({ size: 0 })),
+}));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async (cmd: string, args: Record<string, unknown>) => {
+    if (cmd === "write_file_atomic") {
+      const { path, contents, expected } = args as {
+        path: string;
+        contents: string;
+        expected?: string;
+      };
+      const gate = disk.gate;
+      disk.gate = null;
+      if (gate) await gate;
+      const found = disk.files.get(path);
+      if (expected !== undefined && found !== undefined && found !== expected) return found;
+      disk.files.set(path, contents);
+      disk.writes.push([path, contents]);
+      return null;
+    }
+    if (cmd === "scan_tree") return [];
+    if (cmd === "git_in_repo") return (args.paths as string[]).map(() => disk.tracked);
+    if (cmd === "git_dirty") return { notes: [], problem: null };
+    return null;
+  }),
+}));
+
+const { useStore, settleToClose } = await import("./useStore");
+const { DISMISS, answerModal, useModalPrompt } = await import("./useModalPrompt");
+const { setAutosaveStopper, setBufferSerializer } = await import("../lib/editorBuffer");
+
+const A = "/notes/A.md";
+const B = "/notes/B.md";
+const OLD = "one\ntwo\n";
+const THEIRS = "one\nTWO\n";
+const MINE = "one\ntwo\nmine\n";
+const get = () => useStore.getState();
+const notice = () => get().changes[A];
+
+/** The editor: what it holds, and the save its autosave timer makes. */
+let buffer = "";
+function type(text: string): void {
+  buffer = text;
+  get().markDirty();
+}
+const autosave = () => get().save(buffer);
+
+function hold(): () => void {
+  let release = () => {};
+  disk.gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return release;
+}
+const prompted = () => vi.waitFor(() => expect(useModalPrompt.getState().pending).not.toBeNull());
+
+beforeEach(async () => {
+  disk.files = new Map([
+    [A, OLD],
+    [B, "b\n"],
+  ]);
+  disk.tracked = false;
+  disk.gate = null;
+  localStorage.clear();
+  setAutosaveStopper(null);
+  setBufferSerializer(() => buffer);
+  useModalPrompt.setState({ pending: null });
+  useStore.setState({
+    places: ["/notes"],
+    tree: [],
+    notes: [],
+    changes: {},
+    git: null,
+    gitBusy: null,
+    error: null,
+    status: "idle",
+    activePath: null,
+    folderPage: null,
+    tabs: [{ id: 1, path: null, folder: null }],
+    activeTab: 1,
+  });
+  await get().openNote(A);
+  disk.writes = [];
+});
+
+/** Our text is safe in the editor, theirs on disk, and the notice is up. */
+function expectClash(theirs = THEIRS): void {
+  expect(disk.files.get(A)).toBe(theirs);
+  expect(disk.writes).toEqual([]);
+  expect(notice()).toMatchObject({ before: OLD, after: theirs });
+  expect(get().status).toBe("error");
+  expect(get().activePath).toBe(A);
+}
+
+describe("a save that meets an outside edit nobody saw yet", () => {
+  beforeEach(async () => {
+    type(MINE);
+    disk.files.set(A, THEIRS);
+  });
+
+  it("writes nothing, shows the notice and keeps the typed text", async () => {
+    const { loadId } = get();
+    await autosave();
+    expectClash();
+    expect(get().loadId).toBe(loadId);
+  });
+
+  it("stays so through more saves, more typing and the watcher's own report", async () => {
+    const { loadId } = get();
+    await autosave();
+    const first = notice();
+    await autosave();
+    await get().handleFsChange([A]);
+    expect(notice()).toBe(first);
+    type(`${MINE}more\n`);
+    await autosave();
+    expectClash();
+    expect(notice()).toBe(first);
+    expect(get().loadId).toBe(loadId);
+  });
+
+  it("is not written over when the watcher reports it before the autosave", async () => {
+    await get().handleFsChange([A]);
+    expect(get().status).toBe("dirty");
+    await autosave();
+    expectClash();
+  });
+
+  it("Keep all loads the outside version, and later saves work", async () => {
+    await autosave();
+    await get().keepChange(A);
+    expect(get()).toMatchObject({ activeContent: THEIRS, status: "idle", changes: {} });
+    expect(disk.writes).toEqual([]);
+    type(`${THEIRS}more\n`);
+    await autosave();
+    expect(disk.files.get(A)).toBe(`${THEIRS}more\n`);
+    expect(get().status).toBe("saved");
+  });
+
+  it("Revert all saves the typed text over it, and later saves work", async () => {
+    const { loadId } = get();
+    await autosave();
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(MINE);
+    expect(get()).toMatchObject({ status: "saved", loadId, changes: {} });
+    // The report of the edit we replaced comes late.
+    await get().handleFsChange([A]);
+    expect(get().changes).toEqual({});
+    type(`${MINE}more\n`);
+    await autosave();
+    expect(disk.files.get(A)).toBe(`${MINE}more\n`);
+  });
+
+  it("Revert all also works when typing was undone back to the old text", async () => {
+    await autosave();
+    type(OLD);
+    await autosave();
+    expect(notice()).toBeDefined();
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(OLD);
+    expect(get().changes).toEqual({});
+  });
+
+  it("Revert all shows a newer outside edit instead of writing over it", async () => {
+    await autosave();
+    disk.files.set(A, "newer\n");
+    await get().revertChange(A);
+    expect(disk.writes).toEqual([]);
+    expect(disk.files.get(A)).toBe("newer\n");
+    expect(notice()?.after).toBe("newer\n");
+    expect(get().status).toBe("error");
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(MINE);
+  });
+
+  it("saves the typed text once the outside edit is undone", async () => {
+    await autosave();
+    disk.files.set(A, OLD);
+    await get().handleFsChange([A]);
+    expect(disk.files.get(A)).toBe(MINE);
+    expect(get()).toMatchObject({ status: "saved", changes: {} });
+  });
+
+  it("asks the same way in a note git tracks", async () => {
+    disk.tracked = true;
+    await autosave();
+    expectClash();
+    await get().handleFsChange([A]);
+    expectClash();
+  });
+
+  it("asks the same way in a note outside every Place, which nothing watches", async () => {
+    useStore.setState({ places: ["/elsewhere"] });
+    await autosave();
+    expectClash();
+  });
+
+  it("holds the note when its tab is left, and lets go only when told to discard", async () => {
+    await get().newTab({ path: B });
+    expectClash();
+    expect(get().tabs).toHaveLength(1);
+    expect(get().error).toContain("changed outside Monocle");
+    // It could not be saved before, so now it asks.
+    const leaving = get().newTab({ path: B });
+    await prompted();
+    answerModal(DISMISS);
+    await leaving;
+    expectClash();
+    const again = get().newTab({ path: B });
+    await prompted();
+    answerModal("discard");
+    await again;
+    expect(get().activePath).toBe(B);
+    expect(useModalPrompt.getState().pending).toBeNull();
+    expect(disk.writes).toEqual([]);
+    // Coming back shows the outside version, still to review.
+    await get().selectTab(1);
+    expect(get()).toMatchObject({ activePath: A, activeContent: THEIRS, diskText: THEIRS });
+    expect(notice()).toMatchObject({ before: OLD, after: THEIRS });
+  });
+
+  it("holds the note when another one or a folder is opened in its place", async () => {
+    await autosave();
+    for (const leave of [() => get().openNote(B), () => get().openFolder("/notes")]) {
+      const leaving = leave();
+      await prompted();
+      answerModal("save");
+      await leaving;
+      expectClash();
+    }
+  });
+
+  it("holds the note when the save was still running as another one was opened", async () => {
+    const release = hold();
+    const saving = autosave();
+    const opening = get().openNote(B);
+    release();
+    await saving;
+    await prompted();
+    answerModal(DISMISS);
+    await opening;
+    expectClash();
+  });
+
+  it("keeps the window open until the edits are saved or discarded", async () => {
+    const release = hold();
+    const saving = autosave();
+    const closing = settleToClose();
+    release();
+    await saving;
+    await prompted();
+    answerModal("save");
+    expect(await closing).toBe(false);
+    expectClash();
+    const discarding = settleToClose();
+    await prompted();
+    answerModal("discard");
+    expect(await discarding).toBe(true);
+    await get().revertChange(A);
+    expect(await settleToClose()).toBe(true);
+  });
+});
+
+describe("our own saves", () => {
+  it("are not taken for outside edits when typing goes on during them", async () => {
+    type("1\n");
+    const release = hold();
+    const saving = autosave();
+    type("12\n");
+    // A report that comes during the write waits for it.
+    const reported = get().handleFsChange([A]);
+    // A second save during the first waits for it too, and takes what is typed by then.
+    const second = autosave();
+    type("123\n");
+    release();
+    await Promise.all([saving, second, reported]);
+    expect(disk.writes).toEqual([
+      [A, "1\n"],
+      [A, "123\n"],
+    ]);
+    expect(get()).toMatchObject({ status: "saved", changes: {}, diskText: "123\n" });
+  });
+
+  it("know what they wrote while typing went on", async () => {
+    type("1\n");
+    const release = hold();
+    const saving = autosave();
+    type("12\n");
+    release();
+    await saving;
+    // Undone to the first text: the file holds another one, so it is written.
+    type(OLD);
+    await autosave();
+    expect(disk.files.get(A)).toBe(OLD);
+    type("1\n");
+    await autosave();
+    expect(get()).toMatchObject({ status: "saved", changes: {} });
+    expect(disk.files.get(A)).toBe("1\n");
+  });
+
+  it("write a missing note again, as before", async () => {
+    type(MINE);
+    disk.files.delete(A);
+    await autosave();
+    expect(disk.files.get(A)).toBe(MINE);
+    expect(get().status).toBe("saved");
+  });
+});
+
+describe("undoing a reviewed edit when the file changed once more", () => {
+  beforeEach(async () => {
+    disk.files.set(A, THEIRS);
+    await get().handleFsChange([A]);
+    expect(get().activeContent).toBe(THEIRS);
+    disk.files.set(A, "newer\n");
+  });
+
+  it("Revert all and one hunk's Revert show the newer edit", async () => {
+    await get().revertHunk(A, 0);
+    expect(disk.files.get(A)).toBe("newer\n");
+    expect(get().activeContent).toBe("newer\n");
+    expect(notice()).toMatchObject({ before: OLD, after: "newer\n" });
+    disk.files.set(A, "newest\n");
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe("newest\n");
+    expect(notice()).toMatchObject({ before: OLD, after: "newest\n" });
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(OLD);
+    expect(get().changes).toEqual({});
+  });
+
+  it("a deleted note that came back is not written over", async () => {
+    disk.files.delete(A);
+    await get().handleFsChange([A]);
+    expect(notice()?.gone).toBe(true);
+    disk.files.set(A, "back\n");
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe("back\n");
+    expect(get().activeContent).toBe("back\n");
+    expect(notice()?.gone).toBeUndefined();
+  });
+
+  it("discarding one hunk of a tracked note loads the newer text, with no notice", async () => {
+    disk.tracked = true;
+    useStore.setState({
+      changes: {},
+      git: { path: A, root: "/notes", head: OLD, branch: "main", remote: false, ahead: 0, behind: 0, host: null },
+    });
+    await get().discardGitHunk(0);
+    expect(disk.writes).toEqual([]);
+    expect(get()).toMatchObject({ activeContent: "newer\n", diskText: "newer\n", changes: {} });
+  });
+});

@@ -413,7 +413,7 @@ function ChangesSection({ hunks }: { hunks: Hunk[] }) {
       </Block>
     );
   }
-  const unsaved = diskText !== notice.after;
+  const unsaved = notice.clash || diskText !== notice.after;
 
   function toggle(index: number) {
     setCollapsed((prev) => {
