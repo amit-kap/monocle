@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T133** `bug` **Dock Quit and logging out skip the save**
-
-  T130 made `⌘Q` and Quit Monocle save first. Quit from the Dock icon, logging out and shutting down still go straight to macOS, so the last second of typing may be lost. The fix needs a small piece of new Rust, which rule 8 leaves to Amit; opening this item is the yes.
-
-  Done when: typing and choosing Quit from the Dock within a second leaves the typing in the file, checked in the built app, and a failed save asks before the app quits.
-
 ---
 
 ## Needs input

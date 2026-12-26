@@ -200,16 +200,19 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     Ok(menu)
 }
 
+/// Whether the frontend hears `MENU_EVENT` yet.
+pub fn heard<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.try_state::<Items<R>>()
+        .is_some_and(|items| items.heard.load(Ordering::SeqCst))
+}
+
 pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     let id = event.id().as_ref();
     if id == "quit" {
         // The frontend saves, then closes the window. Its first state comes as
         // it mounts, before a note is read: until then there is nothing typed
         // to save and no one to hear the event.
-        let heard = app
-            .try_state::<Items<R>>()
-            .is_some_and(|items| items.heard.load(Ordering::SeqCst));
-        if heard {
+        if heard(app) {
             let _ = app.emit(MENU_EVENT, id);
         } else {
             app.exit(0);

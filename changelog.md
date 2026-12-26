@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T133** `bug` Dock Quit and logging out skip the save: Quit from the Dock, logging out, restarting and shutting down now save first like ⌘Q, and ask if the save fails.
 - **T134** `bug` Quitting while renaming drops the new name: a title still being typed renames the note before Monocle quits or closes, and if the rename fails the window stays once with the reason.
 - **T132** `bug` Revert all ignores or drops newer typing: Revert all takes out only the outside edit and keeps what you typed on top of it, saved or not, and says so when the two touch the same lines.
 - **T131** `bug` Typing is lost when a note is deleted: when the open note is deleted or moved outside Monocle, unsaved typing is kept, leaving the note asks first, and Revert all writes the note back with it.

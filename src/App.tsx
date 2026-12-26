@@ -16,7 +16,7 @@ import { StatusBar } from "./components/StatusBar";
 import { BusyStatus } from "./components/Spinner";
 import { followMenuState, runMenuItem } from "./lib/appMenu";
 import { flushFolds } from "./lib/folds";
-import { quitApp } from "./lib/quit";
+import { answerTerminate, quitApp } from "./lib/quit";
 import { isSaved, openNextInNewTab, settleToClose, useStore } from "./store/useStore";
 import { modalOpen } from "./lib/modalFocus";
 import { useModalPrompt } from "./store/useModalPrompt";
@@ -41,6 +41,7 @@ function App() {
     listen<string>("menu", (event) => {
       // Quit works with a dialog or Settings open, unlike the other items.
       if (event.payload === "quit") void quitApp();
+      else if (event.payload === "terminate") void answerTerminate();
       else runMenuItem(event.payload);
     })
       .then((fn) => {

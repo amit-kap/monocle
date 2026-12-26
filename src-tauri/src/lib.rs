@@ -975,6 +975,7 @@ fn file_paths(urls: Vec<tauri::Url>) -> Vec<String> {
 
 mod git;
 mod menu;
+mod terminate;
 mod traffic_lights;
 mod tree;
 
@@ -1012,6 +1013,7 @@ pub fn run() {
         .setup(|app| {
             app.set_menu(menu::build(app.handle())?)?;
             menu::follow_state(app.handle());
+            terminate::install(app.handle());
             if let Some(window) = app.get_webview_window("main") {
                 traffic_lights::place(&window.as_ref().window());
             }
@@ -1029,6 +1031,9 @@ pub fn run() {
                     | WindowEvent::ScaleFactorChanged { .. }
             ) {
                 traffic_lights::place(window);
+            }
+            if matches!(event, WindowEvent::Destroyed) {
+                terminate::window_gone(window.app_handle());
             }
         })
         .build(tauri::generate_context!())

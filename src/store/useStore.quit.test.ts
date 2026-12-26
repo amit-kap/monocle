@@ -16,7 +16,16 @@ const win = vi.hoisted(() => ({
   unminimize: vi.fn(async () => {}),
 }));
 
+/** What macOS was told, in order. */
+const told = vi.hoisted(() => [] as string[]);
+
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win }));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async () => () => {}),
+  emit: vi.fn(async (name: string, state: string) => {
+    if (name === "terminate-state") told.push(state);
+  }),
+}));
 vi.mock("@tauri-apps/api/path", () => ({
   dirname: vi.fn(),
   homeDir: vi.fn(async () => "/home/me"),
@@ -59,7 +68,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 const { useStore } = await import("./useStore");
-const { quitApp } = await import("../lib/quit");
+const { answerTerminate, quitApp } = await import("../lib/quit");
 const { DISMISS, answerModal, useModalPrompt } = await import("./useModalPrompt");
 const { setAutosaveStopper, setBufferSerializer } = await import("../lib/editorBuffer");
 
@@ -87,6 +96,7 @@ beforeEach(async () => {
   disk.files = new Map([[A, OLD]]);
   disk.gate = null;
   disk.full = false;
+  told.length = 0;
   win.destroy.mockClear();
   win.unminimize.mockReset();
   localStorage.clear();
@@ -224,5 +234,81 @@ describe("quitting", () => {
     await quitApp();
     expect(disk.files.get(A)).toBe(MINE);
     expect(win.destroy).toHaveBeenCalledTimes(1);
+  });
+});
+
+// T133: Quit from the Dock, log out, restart and shut down.
+describe("a quit that macOS started", () => {
+  it("goes on at once when nothing is unsaved", async () => {
+    await answerTerminate();
+    expect(told).toEqual(["heard", "go"]);
+    expect(disk.writes).toEqual([]);
+    // macOS ends the app, not the window: that would break off a log out.
+    expect(win.destroy).not.toHaveBeenCalled();
+  });
+
+  it("goes on only once what was typed is written", async () => {
+    type(MINE);
+    const release = hold();
+    const quitting = answerTerminate();
+    await Promise.resolve();
+    expect(told).toEqual(["heard"]);
+    release();
+    await quitting;
+    expect(told).toEqual(["heard", "go"]);
+    expect(disk.files.get(A)).toBe(MINE);
+    expect(win.destroy).not.toHaveBeenCalled();
+  });
+
+  it("asks when the save fails, stays when dismissed, and can quit later", async () => {
+    disk.full = true;
+    type(MINE);
+    const quitting = answerTerminate();
+    await prompted();
+    expect(told).toEqual(["heard", "ask"]);
+    answerModal(DISMISS);
+    await quitting;
+    expect(told).toEqual(["heard", "ask", "stay"]);
+
+    disk.full = false;
+    await quitApp();
+    expect(told).toEqual(["heard", "ask", "stay"]);
+    expect(disk.files.get(A)).toBe(MINE);
+    expect(win.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes on when the edits are discarded", async () => {
+    disk.full = true;
+    type(MINE);
+    const quitting = answerTerminate();
+    await prompted();
+    answerModal("discard");
+    await quitting;
+    expect(told).toEqual(["heard", "ask", "go"]);
+    expect(disk.files.get(A)).toBe(OLD);
+  });
+
+  it("shares the question of a ⌘Q that is already asking", async () => {
+    disk.full = true;
+    type(MINE);
+    const first = quitApp();
+    await prompted();
+    const prompt = useModalPrompt.getState().pending;
+    await answerTerminate();
+    expect(useModalPrompt.getState().pending).toBe(prompt);
+    expect(told).toEqual(["heard", "ask"]);
+    answerModal("discard");
+    await first;
+    expect(told).toEqual(["heard", "ask", "go"]);
+    expect(win.destroy).not.toHaveBeenCalled();
+  });
+
+  it("answers even when settling throws", async () => {
+    type(MINE);
+    setBufferSerializer(() => {
+      throw new Error("broken");
+    });
+    await expect(answerTerminate()).rejects.toThrow("broken");
+    expect(told).toEqual(["heard", "stay"]);
   });
 });

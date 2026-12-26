@@ -81,7 +81,9 @@ vi.mock("@tauri-apps/api/window", () => ({
 const listenHandlers = vi.hoisted(
   () => new Map<string, (event: { payload: unknown }) => void>(),
 );
+const emit = vi.hoisted(() => vi.fn(async (_name: string, _payload?: unknown) => {}));
 vi.mock("@tauri-apps/api/event", () => ({
+  emit,
   listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
     listenHandlers.set(name, handler);
     return () => listenHandlers.delete(name);
@@ -294,5 +296,17 @@ describe("the Quit item", () => {
       await new Promise((r) => setTimeout(r, 30));
     });
     expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers a quit that macOS started, with Settings open too", async () => {
+    destroy.mockClear();
+    act(() => useStore.getState().openSettings());
+    await act(async () => {
+      listenHandlers.get("menu")!({ payload: "terminate" });
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    const told = emit.mock.calls.filter(([name]) => name === "terminate-state");
+    expect(told.map(([, state]) => state)).toEqual(["heard", "go"]);
+    expect(destroy).not.toHaveBeenCalled();
   });
 });
