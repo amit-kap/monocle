@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T131** `bug` **Typing is lost when a note is deleted**
-
-  When the open note is deleted or moved outside Monocle while it holds unsaved typing, the note is marked as having nothing to save. Closing the window or quitting then drops the typing without asking, and Revert all writes back only the last saved text. This comes from reading the code.
-
-  Done when: a test types into a note, deletes its file outside, and the typing is still offered on Revert all, on closing the window and on quitting.
-
 - **T132** `bug` **Revert all ignores or drops newer typing**
 
   This is about an outside edit that has loaded into the open note, with typing on top of it. If the typing was saved, Revert all only closes the notice and the outside edit stays. If it was not saved yet, Revert all puts the old text back and the typing is lost. The per-change buttons also show in that second case, though they should be hidden while there are unsaved edits.

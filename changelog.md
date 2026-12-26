@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T131** `bug` Typing is lost when a note is deleted: when the open note is deleted or moved outside Monocle, unsaved typing is kept, leaving the note asks first, and Revert all writes the note back with it.
 - **T129** `bug` Keep all drops what you typed since: Keep all accepts the outside edit and leaves what you typed on top of it in the editor, and Changes says so.
 - **T130** `bug` Quitting right after typing may lose it: ⌘Q and Quit Monocle save what was typed before the app closes, and ask first if it cannot be saved.
 - **T128** `chore` Read the folder tree in parallel: folders are read on four threads and only notes have their size looked up, so scanning a large folder is several times faster and the tree is the same.

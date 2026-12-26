@@ -699,8 +699,14 @@ async function readSettled(path: string): Promise<string> {
     const active = () => path === useStore.getState().activePath;
     while (active() && saveInFlight) await saveInFlight;
     const before = believed();
-    const text = await fs.readNote(path);
-    if (!active() || (!saveInFlight && believed() === before)) return text;
+    const settled = () => !active() || (!saveInFlight && believed() === before);
+    try {
+      const text = await fs.readNote(path);
+      if (settled()) return text;
+    } catch (error) {
+      // A save that started during the read may have written the file again.
+      if (settled()) throw error;
+    }
   }
 }
 
@@ -1873,7 +1879,8 @@ export const useStore = create<State>((set, get) => ({
     if (get().changes[activePath]?.gone) {
       set({
         status: "error",
-        error: "This note was deleted or moved outside Monocle. It was not saved there.",
+        error:
+          "This note was deleted or moved outside Monocle. Choose Revert all in Changes to save it.",
       });
       return;
     }
@@ -2002,15 +2009,13 @@ export const useStore = create<State>((set, get) => ({
           lastSeen.delete(path);
           const rest = { ...state.changes };
           rest[path] = {
-            before: state.diskText,
+            before: believed(),
             after: "",
             at: Date.now(),
             gone: true,
           };
-          set({
-            changes: rest,
-            status: state.status === "dirty" || state.status === "saving" ? "idle" : state.status,
-          });
+          // Typing the file never got stays unsaved, so leaving the note asks.
+          set({ changes: rest, status: isSaved(state.status) ? state.status : "error" });
         }
         continue;
       }
@@ -2021,15 +2026,16 @@ export const useStore = create<State>((set, get) => ({
         const seen = believed();
         const earlier = state.changes[path];
         if (text === seen) {
-          // The edit that met unsaved ones was undone: nothing is left to choose.
-          if (earlier?.clash) cleared.add(path);
+          // The edit that met unsaved ones was undone, or the deleted note came
+          // back as it was: nothing is left to choose.
+          if (earlier?.clash || earlier?.gone) cleared.add(path);
           continue;
         }
         const busy = !isSaved(state.status);
         // Git shows a tracked note's changes. A notice is left only when the
         // outside edit meets unsaved edits, so the user picks which wins.
         if (tracked.has(path) && !busy) {
-          if (earlier?.clash) cleared.add(path);
+          if (earlier?.clash || earlier?.gone) cleared.add(path);
           reload = { path, text };
           continue;
         }
@@ -2119,6 +2125,7 @@ export const useStore = create<State>((set, get) => ({
           liveText: "",
           loadId: get().loadId + 1,
           status: "idle",
+          error: null,
           folderPage: placeOf(get().places, parent) ? parent : null,
           selectedDir: null,
         });
@@ -2155,6 +2162,20 @@ export const useStore = create<State>((set, get) => ({
     try {
       if (notice.gone) {
         const text = notice.before ?? "";
+        const { editCount } = state;
+        const buffer = path === state.activePath ? bufferMarkdown() : null;
+        // What was typed and never saved is what gets written back. The save
+        // checks a file that reappeared, and leaves the editor as it is.
+        if (buffer !== null && !isSaved(state.status) && buffer !== believed()) {
+          set({ changes: rest, error: null });
+          await get().save(buffer);
+          // The write failed: the choice stays.
+          if (get().status === "error" && !get().changes[path]) {
+            set({ changes: { ...get().changes, [path]: notice } });
+          }
+          void rescanDirs([parentDir(path)]);
+          return;
+        }
         const found = await fs.ifStillHolds(text, () => fs.writeNote(path, text));
         if (typeof found === "string") {
           showOutsideEdit(path, found);
@@ -2164,7 +2185,12 @@ export const useStore = create<State>((set, get) => ({
         // The row went with the file, and our own write is not reported.
         void rescanDirs([parentDir(path)]);
         set((s) => ({ fileRevs: bumpFileRevs(s.fileRevs, [path]) }));
-        if (path === state.activePath) {
+        if (path === state.activePath && get().editCount !== editCount) {
+          // Typed during the write: no reload, and that is saved next.
+          set({ changes: rest, error: null });
+          const typed = bufferMarkdown();
+          if (typed !== null) await get().save(typed);
+        } else if (path === state.activePath) {
           set({
             changes: rest,
             activeContent: text,
@@ -2172,6 +2198,7 @@ export const useStore = create<State>((set, get) => ({
             liveText: text,
             loadId: get().loadId + 1,
             status: "idle",
+            error: null,
           });
         } else set({ changes: rest });
         return;

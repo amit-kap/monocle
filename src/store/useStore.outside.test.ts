@@ -56,7 +56,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   }),
 }));
 
-const { useStore, settleToClose } = await import("./useStore");
+const { useStore, settleToClose, settleToQuit } = await import("./useStore");
 const { DISMISS, answerModal, useModalPrompt } = await import("./useModalPrompt");
 const { setAutosaveStopper, setBufferSerializer } = await import("../lib/editorBuffer");
 
@@ -441,5 +441,205 @@ describe("Keep all after a reload that typing put off", () => {
     expectClash();
     expect(notice()?.clash).toBe(true);
     expect(get().loadId).toBe(loadId);
+  });
+});
+
+describe("a note deleted outside while it holds unsaved typing (T131)", () => {
+  const remove = async () => {
+    disk.files.delete(A);
+    await get().handleFsChange([A]);
+  };
+
+  beforeEach(async () => {
+    type(MINE);
+    await remove();
+  });
+
+  it("stays unsaved, and autosave does not bring the file back", async () => {
+    expect(notice()).toMatchObject({ gone: true, before: OLD });
+    expect(get().status).toBe("error");
+    await autosave();
+    type(`${MINE}more\n`);
+    await autosave();
+    await get().handleFsChange([A]);
+    expect(disk.files.has(A)).toBe(false);
+    expect(disk.writes).toEqual([]);
+    expect(get().status).toBe("error");
+    expect(get().error).toContain("Revert all");
+  });
+
+  it("Revert all writes back what was typed, without reloading the editor", async () => {
+    const { loadId } = get();
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(MINE);
+    expect(get()).toMatchObject({ status: "saved", diskText: MINE, loadId, changes: {}, error: null });
+    type(`${MINE}more\n`);
+    await autosave();
+    expect(disk.files.get(A)).toBe(`${MINE}more\n`);
+  });
+
+  it("Revert all keeps typing made while it writes", async () => {
+    const { loadId } = get();
+    const release = hold();
+    const reverting = get().revertChange(A);
+    await Promise.resolve();
+    type(`${MINE}more\n`);
+    release();
+    await reverting;
+    expect(disk.files.get(A)).toBe(MINE);
+    expect(get()).toMatchObject({ status: "dirty", loadId, changes: {} });
+    await autosave();
+    expect(disk.files.get(A)).toBe(`${MINE}more\n`);
+    expect(get().status).toBe("saved");
+  });
+
+  it("Revert all writes typing that was undone back to the old text", async () => {
+    type(OLD);
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(OLD);
+    expect(get()).toMatchObject({ status: "idle", changes: {} });
+  });
+
+  it("Revert all shows a file that came back instead of writing over it", async () => {
+    disk.files.set(A, "back\n");
+    await get().revertChange(A);
+    expect(disk.writes).toEqual([]);
+    expect(disk.files.get(A)).toBe("back\n");
+    expect(notice()).toMatchObject({ before: OLD, after: "back\n", clash: true });
+    expect(get().status).toBe("error");
+  });
+
+  it("Revert all that fails keeps the choice and the typing", async () => {
+    const gone = notice();
+    const { invoke } = await import("@tauri-apps/api/core");
+    vi.mocked(invoke).mockImplementationOnce(async () => {
+      throw new Error("No such folder");
+    });
+    await get().revertChange(A);
+    expect(notice()).toBe(gone);
+    expect(get().status).toBe("error");
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(MINE);
+  });
+
+  it.each([
+    ["closing the window", settleToClose],
+    ["quitting", settleToQuit],
+  ])("asks before %s, and Save keeps the typing", async (_, settle) => {
+    const saving = settle();
+    await prompted();
+    answerModal("save");
+    expect(await saving).toBe(false);
+    expect(get().error).toContain("Revert all");
+    const discarding = settle();
+    await prompted();
+    answerModal("discard");
+    expect(await discarding).toBe(true);
+    expect(disk.writes).toEqual([]);
+  });
+
+  it("asks before its tab is left or another note opens", async () => {
+    for (const leave of [() => get().newTab({ path: B }), () => get().openNote(B)]) {
+      const leaving = leave();
+      await prompted();
+      answerModal(DISMISS);
+      await leaving;
+      expect(get()).toMatchObject({ activePath: A, status: "error" });
+    }
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(MINE);
+  });
+
+  it("Keep all closes the note", async () => {
+    await get().keepChange(A);
+    expect(get()).toMatchObject({ activePath: null, status: "idle", changes: {} });
+    expect(disk.writes).toEqual([]);
+  });
+
+  it("saves the typing when the file comes back unchanged", async () => {
+    const { loadId } = get();
+    disk.files.set(A, OLD);
+    await get().handleFsChange([A]);
+    expect(get()).toMatchObject({ status: "saved", loadId, changes: {} });
+    expect(disk.files.get(A)).toBe(MINE);
+  });
+
+  it.each([false, true])("asks which to keep when it comes back changed (tracked: %s)", async (tracked) => {
+    disk.tracked = tracked;
+    const { loadId } = get();
+    disk.files.set(A, THEIRS);
+    await get().handleFsChange([A]);
+    expectClash();
+    expect(notice()?.clash).toBe(true);
+    expect(notice()?.gone).toBeUndefined();
+    expect(get().loadId).toBe(loadId);
+  });
+});
+
+describe("a note deleted outside, other timings (T131)", () => {
+  it("asks when typing starts only after the deletion, before any autosave", async () => {
+    buffer = OLD;
+    disk.files.delete(A);
+    await get().handleFsChange([A]);
+    expect(get().status).toBe("idle");
+    type(MINE);
+    const closing = settleToQuit();
+    await prompted();
+    answerModal(DISMISS);
+    expect(await closing).toBe(false);
+    expect(disk.writes).toEqual([]);
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(MINE);
+  });
+
+  it("Revert all with nothing typed keeps typing made while it writes", async () => {
+    buffer = OLD;
+    disk.files.delete(A);
+    await get().handleFsChange([A]);
+    const { loadId } = get();
+    const release = hold();
+    const reverting = get().revertChange(A);
+    await Promise.resolve();
+    type(MINE);
+    release();
+    await reverting;
+    expect(get().loadId).toBe(loadId);
+    expect(disk.files.get(A)).toBe(MINE);
+    expect(get()).toMatchObject({ status: "saved", changes: {} });
+  });
+
+  it("shows the last saved text when the save landed with typing on top", async () => {
+    type("1\n");
+    const release = hold();
+    const saving = autosave();
+    type("12\n");
+    release();
+    await saving;
+    disk.files.delete(A);
+    await get().handleFsChange([A]);
+    expect(notice()).toMatchObject({ gone: true, before: "1\n" });
+    expect(get().status).toBe("error");
+  });
+
+  it("is not left marked deleted when a save starts during the report", async () => {
+    type(MINE);
+    disk.files.delete(A);
+    let saving: Promise<void> | null = null;
+    disk.onRead = () => {
+      disk.onRead = null;
+      saving = autosave();
+    };
+    await get().handleFsChange([A]);
+    await saving;
+    expect(disk.files.get(A)).toBe(MINE);
+    expect(get()).toMatchObject({ status: "saved", changes: {} });
+  });
+
+  it("clears the notice when an untouched note comes back unchanged", async () => {
+    disk.files.delete(A);
+    await get().handleFsChange([A]);
+    disk.files.set(A, OLD);
+    await get().handleFsChange([A]);
+    expect(get()).toMatchObject({ status: "idle", changes: {} });
   });
 });

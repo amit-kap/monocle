@@ -6,7 +6,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useStore } from "../store/useStore";
+import { isSaved, useStore } from "../store/useStore";
 import { RIGHT_SECTIONS, type RightSection } from "../types";
 import { RIGHT_PANEL, clampWidth, fitPaneWidths } from "../lib/layout";
 import { useWindowWidth } from "../lib/useWindowWidth";
@@ -388,6 +388,7 @@ function ChangesSection({ hunks }: { hunks: Hunk[] }) {
     s.activePath ? s.changes[s.activePath] : undefined,
   );
   const diskText = useStore((s) => s.diskText);
+  const typed = useStore((s) => !isSaved(s.status));
   const keepChange = useStore((s) => s.keepChange);
   const revertChange = useStore((s) => s.revertChange);
   const keepHunk = useStore((s) => s.keepHunk);
@@ -433,6 +434,12 @@ function ChangesSection({ hunks }: { hunks: Hunk[] }) {
             ? `This note was deleted or moved outside the app ${timeAgo(notice.at)}.`
             : `Edited outside the app ${timeAgo(notice.at)}.`}
         </p>
+        {notice.gone && typed && (
+          <p className="mt-1 text-[12px] leading-[18px] text-[var(--text-muted)]">
+            Revert all writes the note back with what you typed. Keep all closes it and drops that
+            typing.
+          </p>
+        )}
         {!notice.gone && unsaved && (
           <p className="mt-1 text-[12px] leading-[18px] text-[var(--text-muted)]">
             {notice.clash

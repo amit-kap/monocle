@@ -2471,6 +2471,34 @@ describe("T8 git changes", () => {
     expect(fsMock.writes).toEqual([]);
   });
 
+  it("Revert all on a deleted note writes what was typed in the editor (T131)", async () => {
+    const fs = await import("./lib/fs");
+    await boot();
+    await openClaude();
+    openSection("changes");
+    const ed = (q(".tiptap") as unknown as {
+      editor: { commands: { insertContent: (text: string) => boolean } };
+    }).editor;
+    act(() => {
+      ed.commands.insertContent("Unsaved ");
+    });
+    const path = `${ROOT}/CLAUDE.md`;
+    vi.mocked(fs.readNote).mockRejectedValueOnce(new Error("No such file or directory"));
+    await act(async () => {
+      await useStore.getState().handleFsChange([path]);
+    });
+    await tick(30);
+    expect(document.body.textContent).toContain("Keep all closes it and drops that typing.");
+    await act(async () => {
+      q<HTMLButtonElement>("[data-revert-change]")!.click();
+    });
+    await tick(30);
+    expect(fsMock.writes).toHaveLength(1);
+    expect(JSON.stringify(fsMock.writes[0])).toContain("Unsaved ");
+    expect(useStore.getState().changes[path]).toBeUndefined();
+    expect(q(".tiptap")!.textContent).toContain("Unsaved ");
+  });
+
   it("a half-typed commit message does not carry over to another note", async () => {
     await boot();
     await openClaude();
