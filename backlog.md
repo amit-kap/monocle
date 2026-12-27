@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T139** `bug` **Tab of a deleted folder opens empty**
-
-  When a folder is deleted outside Monocle while its note is open in another tab, switching to that tab probably shows an empty page for the missing folder instead of saying the note is gone. This comes from reading the code.
-
-  Done when: switching to such a tab says that the note was deleted or moved.
-
 ---
 
 ## Needs input

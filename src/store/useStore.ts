@@ -32,6 +32,7 @@ import {
 } from "../lib/layout";
 import { getStoredTint, storeTint, type Tint } from "../lib/tint";
 import {
+  baseName,
   countFiles,
   dirsToRescan,
   findNode,
@@ -1094,6 +1095,30 @@ async function leaveTab(): Promise<boolean> {
   return true;
 }
 
+/** `dir` and the folders above it that sit in a Place, nearest first. */
+function foldersUp(places: string[], dir: string): string[] {
+  const out: string[] = [];
+  for (let at = dir; placeOf(places, at); at = parentDir(at)) {
+    out.push(at);
+    if (at === parentDir(at)) break;
+  }
+  return out;
+}
+
+/**
+ * The folder to show for a tab: `dir`, or the nearest one above it, or else a
+ * Place. One that `listed` holds is taken as there; the rest are asked of the
+ * disk.
+ */
+async function folderThere(dir: string | null, listed: TreeNode[]): Promise<string | null> {
+  const { places } = useStore.getState();
+  for (const folder of [...(dir ? foldersUp(places, dir) : []), ...places]) {
+    const node = findNode(listed, folder);
+    if ((node && !node.missing) || (await fs.pathExists(folder))) return folder;
+  }
+  return null;
+}
+
 /** Load what `tab` shows into the view. The tab must already be selected. */
 async function showTab(tab: Tab): Promise<void> {
   const { getState } = useStore;
@@ -1120,13 +1145,25 @@ async function showTab(tab: Tab): Promise<void> {
       }
     }
   }
-  // The note is gone (or the tab never had one): its folder, or the first Place.
-  const { places } = getState();
-  const parent = tab.path ? parentDir(tab.path) : null;
-  const folder =
-    tab.folder ?? (parent && placeOf(places, parent) ? parent : null) ?? places[0] ?? null;
+  // The note is gone (or the tab never had one): its folder, or the nearest one
+  // still there. A note that is there but can't be read keeps its own error.
+  const latest = openAsk;
+  const gone = tab.path !== null && !(await fs.pathExists(tab.path));
+  // A gone note's folder may have gone too before the tree heard of it.
+  const folder = tab.path
+    ? await folderThere(parentDir(tab.path), [])
+    : await folderThere(tab.folder, getState().tree);
+  if (openAsk !== latest) return;
+  // Said last: it replaces the failed read's own error.
+  const say = () => {
+    if (!gone) return;
+    const name = baseName(tab.path!).replace(/\.(md|markdown)$/i, "");
+    useStore.setState({ error: `"${name}" was deleted or moved outside Monocle.` });
+  };
   if (folder) {
     await getState().openFolder(folder);
+    // Not when unsaved edits kept the view, or a newer open won.
+    if (getState().folderPage === folder) say();
     return;
   }
   openAsk++;
@@ -1140,6 +1177,7 @@ async function showTab(tab: Tab): Promise<void> {
     status: "idle",
     folderPage: null,
   }));
+  say();
 }
 
 // Arming the watch one ask at a time, so an older set of Places never lands
@@ -2364,10 +2402,9 @@ export const useStore = create<State>((set, get) => ({
       if (path === get().activePath) {
         // Its folder may have gone with it: the nearest one still there.
         const { places, tree } = get();
-        let parent = parentDir(path);
-        while (placeOf(places, parent) && !places.includes(parent) && !findNode(tree, parent)) {
-          parent = parentDir(parent);
-        }
+        const parent = foldersUp(places, parentDir(path)).find(
+          (dir) => places.includes(dir) || findNode(tree, dir),
+        );
         set({
           changes: rest,
           activePath: null,
@@ -2377,7 +2414,7 @@ export const useStore = create<State>((set, get) => ({
           loadId: get().loadId + 1,
           status: "idle",
           error: null,
-          folderPage: placeOf(places, parent) ? parent : null,
+          folderPage: parent ?? null,
           selectedDir: null,
         });
       } else set({ changes: rest });

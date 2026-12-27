@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T139** `bug` Tab of a deleted folder opens empty: switching to a tab whose note is gone says it was deleted or moved, and shows the nearest folder still there.
 - **T138** `bug` Renaming while adding an image drops it: an image still being saved when its note or folder is renamed now appears in the renamed note.
 - **T137** `bug` Deleting a note's folder may show no notice: deleting or moving a folder above the open note shows the same notice as deleting the note, and Revert all makes the folder again.
 - **T136** `bug` Renaming mid-save may restore the old file: a rename and a save now wait for each other, so one file is left, with the new name and the newest text.

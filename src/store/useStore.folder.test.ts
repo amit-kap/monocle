@@ -91,6 +91,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   }),
 }));
 
+const { readTextFile } = await import("@tauri-apps/plugin-fs");
 const { useStore, settleToQuit } = await import("./useStore");
 const { DISMISS, answerModal, useModalPrompt } = await import("./useModalPrompt");
 const { setAutosaveStopper, setBufferSerializer } = await import("../lib/editorBuffer");
@@ -320,5 +321,127 @@ describe("folder changes that are not a deletion (T137)", () => {
     stop();
     expect(seen).toEqual([]);
     expect(get()).toMatchObject({ activePath: null, changes: {}, status: "idle", error: null });
+  });
+});
+
+describe("a tab whose note is gone (T139)", () => {
+  const GONE = '"B" was deleted or moved outside Monocle.';
+
+  /** A second tab on `path`, left in the background with A showing. */
+  async function background(path: string): Promise<number> {
+    await get().newTab({ path });
+    const id = get().activeTab;
+    await get().selectTab(1);
+    return id;
+  }
+
+  it.each([
+    ["only the note went", B, DIR],
+    ["its folder went", DIR, TOP],
+    ["a folder further up went", TOP, PLACE],
+  ])("shows the nearest folder still there and says so: %s", async (_, away, shown) => {
+    disk.files.set(`${PLACE}/C.md`, OLD);
+    const id = await background(B);
+    if (away === B) {
+      disk.files.delete(B);
+      await get().handleFsChange([B]);
+    } else await moveAway(away);
+    await get().selectTab(id);
+    expect(get()).toMatchObject({ activePath: null, folderPage: shown, error: GONE });
+    expect(get().openingPath).toBeNull();
+    expect(get().tabs[1]).toMatchObject({ path: null, folder: shown });
+  });
+
+  it("says it when the watcher has not caught up, without a raw error left", async () => {
+    const id = await background(B);
+    remove(DIR);
+    expect(get().notes.map((n) => n.path)).toContain(B);
+    await get().selectTab(id);
+    expect(get()).toMatchObject({ activePath: null, folderPage: TOP, error: GONE });
+  });
+
+  it("says it once: the tab is then a folder tab", async () => {
+    const id = await background(B);
+    await moveAway(DIR);
+    await get().selectTab(id);
+    get().setError(null);
+    await get().selectTab(1);
+    get().setError(null);
+    await get().selectTab(id);
+    expect(get()).toMatchObject({ folderPage: TOP, error: null });
+  });
+
+  it("shows no page when the only Place went", async () => {
+    const id = await background(B);
+    await moveAway(PLACE);
+    await get().selectTab(id);
+    expect(get()).toMatchObject({ activePath: null, folderPage: null, error: GONE });
+    expect(get().openingPath).toBeNull();
+  });
+
+  it("shows another Place when the note's Place went", async () => {
+    const other = "/home/other";
+    disk.dirs.add(other);
+    useStore.setState({ places: [PLACE, other] });
+    const id = await background(B);
+    await moveAway(PLACE);
+    await get().selectTab(id);
+    expect(get()).toMatchObject({ folderPage: other, error: GONE });
+  });
+
+  it("says it when closing a tab brings up a gone note", async () => {
+    await get().newTab({ path: B });
+    await get().newTab({ path: D });
+    remove(DIR);
+    await get().closeTab();
+    expect(get()).toMatchObject({ folderPage: TOP, error: GONE });
+  });
+
+  it("says it at launch for a restored tab", async () => {
+    remove(DIR);
+    localStorage.setItem("monocle:places", JSON.stringify([PLACE]));
+    useStore.setState({ activePath: null });
+    localStorage.setItem(
+      "monocle:tabs",
+      JSON.stringify({ tabs: [{ path: B, folder: null }], active: 0 }),
+    );
+    await get().init();
+    expect(get()).toMatchObject({ activePath: null, folderPage: TOP, error: GONE });
+  });
+
+  it("shows no page for a folder tab whose folder went, and names no note", async () => {
+    await get().newTab({ folder: DIR });
+    const id = get().activeTab;
+    await get().selectTab(1);
+    await moveAway(TOP);
+    get().setError(null);
+    await get().selectTab(id);
+    expect(get()).toMatchObject({ activePath: null, folderPage: PLACE, error: null });
+  });
+
+  it("says nothing for a note renamed or trashed in Monocle", async () => {
+    const id = await background(B);
+    await get().renameEntry(B, "E");
+    await get().selectTab(id);
+    expect(get()).toMatchObject({ activePath: `${DIR}/E.md`, error: null });
+    await get().selectTab(1);
+    await get().trashEntry(`${DIR}/E.md`);
+    await get().selectTab(id);
+    expect(get()).toMatchObject({ activePath: null, folderPage: DIR, error: null });
+  });
+
+  it("keeps the read's own error for a note that is still there", async () => {
+    const id = await background(B);
+    vi.mocked(readTextFile).mockRejectedValueOnce(new Error("Permission denied"));
+    await get().selectTab(id);
+    expect(get()).toMatchObject({ folderPage: DIR, error: "Error: Permission denied" });
+  });
+
+  it("opens a note outside every Place as before", async () => {
+    const out = "/elsewhere/O.md";
+    disk.files.set(out, OLD);
+    const id = await background(out);
+    await get().selectTab(id);
+    expect(get()).toMatchObject({ activePath: out, error: null });
   });
 });
