@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T135** `bug` **Quitting drops a sidebar rename or property edit**
-
-  T134 covers only the title above the note. A name typed in the sidebar and a value typed in the properties block are also applied only on Enter or when the field loses focus, so quitting or closing the window while typing probably drops them. This comes from reading the code.
-
-  Done when: a test types a sidebar name and a property value, quits without leaving the field, and the file has both.
-
 - **T136** `bug` **Renaming mid-save may restore the old file**
 
   Renaming a note does not wait for a save that is already being written. That save may then create the file again under the old name. This comes from reading the code.

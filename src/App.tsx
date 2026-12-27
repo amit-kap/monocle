@@ -17,7 +17,7 @@ import { BusyStatus } from "./components/Spinner";
 import { followMenuState, runMenuItem } from "./lib/appMenu";
 import { flushFolds } from "./lib/folds";
 import { answerTerminate, quitApp } from "./lib/quit";
-import { isSaved, openNextInNewTab, settleToClose, useStore } from "./store/useStore";
+import { hasPendingEntry, isSaved, openNextInNewTab, settleToClose, useStore } from "./store/useStore";
 import { modalOpen } from "./lib/modalFocus";
 import { useModalPrompt } from "./store/useModalPrompt";
 
@@ -247,8 +247,8 @@ function App() {
       .onCloseRequested(async (event) => {
         flushFolds();
         // Second pass, after the user picked save or discard: let it close.
-        const { status, titleDraft } = useStore.getState();
-        if (answered || (isSaved(status) && !titleDraft)) return;
+        const { status } = useStore.getState();
+        if (answered || (isSaved(status) && !hasPendingEntry())) return;
         // Hold the window open before awaiting a rename or the prompt; the
         // callback returns to Rust long before the user answers.
         event.preventDefault();

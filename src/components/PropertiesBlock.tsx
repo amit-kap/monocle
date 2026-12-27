@@ -56,6 +56,7 @@ export function PropertiesBlock({
             ) : (
               <input
                 data-prop-input
+                data-apply="text"
                 aria-label={prop.key}
                 defaultValue={prop.value}
                 autoFocus={editing === prop.line}

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T135** `bug` Quitting drops a sidebar rename or property edit: a name still being typed in the sidebar and a property value still being typed are applied before Monocle quits or closes.
 - **T133** `bug` Dock Quit and logging out skip the save: Quit from the Dock, logging out, restarting and shutting down now save first like ⌘Q, and ask if the save fails.
 - **T134** `bug` Quitting while renaming drops the new name: a title still being typed renames the note before Monocle quits or closes, and if the rename fails the window stays once with the reason.
 - **T132** `bug` Revert all ignores or drops newer typing: Revert all takes out only the outside edit and keeps what you typed on top of it, saved or not, and says so when the two touch the same lines.

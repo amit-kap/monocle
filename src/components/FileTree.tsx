@@ -111,6 +111,7 @@ function RenameInput({
       ref={ref}
       defaultValue={initial}
       aria-label="Name"
+      data-apply="name"
       onClick={(event) => event.stopPropagation()}
       onBlur={(event) => finish(true, event.currentTarget.value)}
       onKeyDown={(event) => {

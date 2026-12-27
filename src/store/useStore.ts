@@ -11,6 +11,7 @@ import {
   type ViewMode,
 } from "../types";
 import * as fs from "../lib/fs";
+import { applyPendingField, hasPendingField } from "../lib/pendingFields";
 import { bufferMarkdown, stopPendingAutosave } from "../lib/editorBuffer";
 import { mergeHunks, mergeTexts } from "../lib/diff";
 import { GIT_MISSING, MISSING_SENTENCE, gitWarning, type GitAction } from "../lib/gitWarning";
@@ -864,23 +865,81 @@ function oncePerPath(rename: (path: string, name: string) => Promise<boolean>) {
   };
 }
 
+/** A folder's rename, tracked like a note's so a closing window can wait. */
+const renameFolder = oncePerPath(async (path, name) => {
+  try {
+    const to = await fs.renameDirectory(path, name);
+    if (to === path) {
+      useStore.setState({ renamingPath: null });
+      return true;
+    }
+    moveFolds(path, to);
+    rebaseLastSeen(path, to);
+    const state = useStore.getState();
+    const expanded = new Set([...state.expanded].map((p) => rebase(p, path, to)!));
+    storeExpanded(expanded);
+    const collapsedPlaces = new Set(
+      [...state.collapsedPlaces].map((p) => rebase(p, path, to)!),
+    );
+    storeList(COLLAPSED_KEY, collapsedPlaces);
+    // A renamed folder that is itself a Place keeps its row.
+    const places = state.places.map((p) => rebase(p, path, to)!);
+    if (places.some((p, i) => p !== state.places[i])) {
+      storeList(PLACES_KEY, places);
+      void allowPlaces(places);
+      void startWatching(places);
+    }
+    useStore.setState({
+      places,
+      collapsedPlaces,
+      expanded,
+      favorites: rebaseFavorites(state.favorites, path, to),
+      recents: rebaseRecents(state.recents, path, to),
+      activePath: rebase(state.activePath, path, to),
+      folderPage: rebase(state.folderPage, path, to),
+      tabs: rebaseTabs(state.tabs, path, to),
+      selectedDir: rebase(state.selectedDir, path, to),
+      changes: rebaseRecord(state.changes, path, to),
+      fileRevs: rebaseRecord(state.fileRevs, path, to),
+      renamingPath: null,
+    });
+    await useStore.getState().refreshDirs([parentDir(path)]);
+    return true;
+  } catch (error) {
+    const { renameFails } = useStore.getState();
+    useStore.setState({ error: String(error), renamingPath: null, renameFails: renameFails + 1 });
+    return false;
+  }
+});
+
+/** Whether something typed or renamed outside the editor has not landed yet. */
+export function hasPendingEntry(): boolean {
+  return useStore.getState().titleDraft !== null || renaming.size > 0 || hasPendingField();
+}
+
 /**
- * Settle the text, then apply a title still being typed: the window may go
- * before its field loses focus. A rename that fails holds the window once; the
- * title goes back, so the next try has nothing pending.
+ * Apply what a field still holds, since the window may go before it loses focus:
+ * a property value before the text is settled, a title or sidebar name after. A
+ * rename that fails holds the window once; the name goes back, so the next try
+ * has nothing pending.
  */
-async function withPendingTitle(
+async function withPendingFields(
   settleText: () => Promise<boolean>,
   beforeShow?: () => Promise<void>,
 ): Promise<boolean> {
   const fails = useStore.getState().renameFails;
   for (;;) {
+    applyPendingField("text");
     if (!(await settleText())) return false;
     const { titleDraft, editCount, renameNote } = useStore.getState();
-    if (titleDraft) {
+    const named = hasPendingEntry();
+    if (named) {
       // A timer left by discarded text must not write to the old name.
       stopPendingAutosave();
-      await renameNote(titleDraft.path, titleDraft.name);
+      applyPendingField("name");
+      if (titleDraft) await renameNote(titleDraft.path, titleDraft.name);
+      // One started by a field that was left earlier.
+      await Promise.all(renaming.values());
     }
     if (useStore.getState().renameFails !== fails) {
       try {
@@ -891,13 +950,13 @@ async function withPendingTitle(
       return false;
     }
     // Typed during the rename: settle that too.
-    if (!titleDraft || useStore.getState().editCount === editCount) return true;
+    if (!named || useStore.getState().editCount === editCount) return true;
   }
 }
 
 /** The same before the window closes, once a save that is writing has landed. */
 export function settleToClose(): Promise<boolean> {
-  return withPendingTitle(settleTextToClose);
+  return withPendingFields(settleTextToClose);
 }
 
 async function settleTextToClose(): Promise<boolean> {
@@ -911,7 +970,7 @@ async function settleTextToClose(): Promise<boolean> {
  * `beforeAsk` runs first then, to bring the window on screen.
  */
 export function settleToQuit(beforeAsk?: () => Promise<void>): Promise<boolean> {
-  return withPendingTitle(() => settleTextToQuit(beforeAsk), beforeAsk);
+  return withPendingFields(() => settleTextToQuit(beforeAsk), beforeAsk);
 }
 
 async function settleTextToQuit(beforeAsk?: () => Promise<void>): Promise<boolean> {
@@ -1866,7 +1925,7 @@ export const useStore = create<State>((set, get) => ({
   renameEntry: async (path, name) => {
     const problem = renameProblem(name, get().showHidden);
     if (problem) {
-      set({ error: problem, renamingPath: null });
+      set({ error: problem, renamingPath: null, renameFails: get().renameFails + 1 });
       return;
     }
     const node = findNode(get().tree, path);
@@ -1874,46 +1933,7 @@ export const useStore = create<State>((set, get) => ({
       await get().renameNote(path, name);
       return;
     }
-    try {
-      const to = await fs.renameDirectory(path, name);
-      if (to === path) {
-        set({ renamingPath: null });
-        return;
-      }
-      moveFolds(path, to);
-      rebaseLastSeen(path, to);
-      const state = get();
-      const expanded = new Set([...state.expanded].map((p) => rebase(p, path, to)!));
-      storeExpanded(expanded);
-      const collapsedPlaces = new Set(
-        [...state.collapsedPlaces].map((p) => rebase(p, path, to)!),
-      );
-      storeList(COLLAPSED_KEY, collapsedPlaces);
-      // A renamed folder that is itself a Place keeps its row.
-      const places = state.places.map((p) => rebase(p, path, to)!);
-      if (places.some((p, i) => p !== state.places[i])) {
-        storeList(PLACES_KEY, places);
-        void allowPlaces(places);
-        void startWatching(places);
-      }
-      set({
-        places,
-        collapsedPlaces,
-        expanded,
-        favorites: rebaseFavorites(state.favorites, path, to),
-        recents: rebaseRecents(state.recents, path, to),
-        activePath: rebase(state.activePath, path, to),
-        folderPage: rebase(state.folderPage, path, to),
-        tabs: rebaseTabs(state.tabs, path, to),
-        selectedDir: rebase(state.selectedDir, path, to),
-        changes: rebaseRecord(state.changes, path, to),
-        fileRevs: rebaseRecord(state.fileRevs, path, to),
-        renamingPath: null,
-      });
-      await get().refreshDirs([parentDir(path)]);
-    } catch (error) {
-      set({ error: String(error), renamingPath: null });
-    }
+    await renameFolder(path, name);
   },
 
   // Everything goes to the system Trash, so nothing is lost for good.
