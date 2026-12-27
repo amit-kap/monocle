@@ -294,16 +294,18 @@ export function EditorPane() {
   }
 
   async function insertImage(file: File, options: { at?: number } = {}) {
+    // Keyed on loadId, not the path: the image belongs to the note it was
+    // dropped or pasted into, and follows it through a rename.
     const { activePath, loadId } = useStore.getState();
     if (!editor || !activePath) return;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const src = await saveAsset(activePath, bytes, imageExtension(file));
-      // The note may have changed while the file was being written: the image
-      // belongs to the note it was dropped or pasted into, not whichever is
-      // open now.
-      const now = useStore.getState();
-      if (now.activePath !== activePath || now.loadId !== loadId) return;
+      // The path as it is now: saving beside an old one would make a renamed
+      // folder again.
+      const note = useStore.getState();
+      if (!note.activePath || note.loadId !== loadId) return;
+      const src = await saveAsset(note.activePath, bytes, imageExtension(file));
+      if (useStore.getState().loadId !== loadId) return;
       const attrs = { src, alt: altFromName(file.name) };
       if (options.at !== undefined) {
         const pos = Math.max(0, Math.min(options.at, editor.state.doc.content.size));
