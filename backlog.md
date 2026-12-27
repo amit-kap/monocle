@@ -1,5 +1,9 @@
 ## Inbox
 
+---
+
+## Open items
+
 - **T138** `bug` **Renaming while adding an image drops it**
 
   A pasted or dropped image is first saved beside the note, then put in the text. If the note is renamed in between, the image is saved but never appears in the note, and nothing says so. This comes from reading the code.
@@ -11,10 +15,6 @@
   When a folder is deleted outside Monocle while its note is open in another tab, switching to that tab probably shows an empty page for the missing folder instead of saying the note is gone. This comes from reading the code.
 
   Done when: switching to such a tab says that the note was deleted or moved.
-
----
-
-## Open items
 
 ---
 
