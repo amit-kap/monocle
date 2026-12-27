@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T136** `bug` **Renaming mid-save may restore the old file**
-
-  Renaming a note does not wait for a save that is already being written. That save may then create the file again under the old name. This comes from reading the code.
-
-  Done when: a test renames a note while its save is being written, and one file is left, with the new name and the newest text.
-
 - **T137** `bug` **Deleting a note's folder may show no notice**
 
   When the folder that holds the open note is deleted or moved outside Monocle, the watcher may report only the folder. The open note may then get no deleted notice. This comes from reading the code.

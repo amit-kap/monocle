@@ -695,14 +695,16 @@ function saveLanded(): boolean {
 
 /**
  * What `path` holds now. For the open note, a save that lands during the read
- * would make our own text look like an outside edit, so it is read again.
+ * would make our own text look like an outside edit, so it is read again. So is
+ * a read during a rename, which would find the old name gone.
  */
 async function readSettled(path: string): Promise<string> {
   for (;;) {
     const active = () => path === useStore.getState().activePath;
-    while (active() && saveInFlight) await saveInFlight;
+    const busy = () => renameInFlight ?? (active() ? saveInFlight : null);
+    while (busy()) await busy();
     const before = believed();
-    const settled = () => !active() || (!saveInFlight && believed() === before);
+    const settled = () => !busy() && (!active() || believed() === before);
     try {
       const text = await fs.readNote(path);
       if (settled()) return text;
@@ -848,6 +850,30 @@ async function confirmDiscard(): Promise<boolean> {
 /** The save currently writing, if any, so callers can wait for it. */
 let saveInFlight: Promise<void> | null = null;
 
+/** The rename of a note or folder now running, if any. */
+let renameInFlight: Promise<void> | null = null;
+
+/** Whatever is writing or moving a file now. A save and a rename each wait for it. */
+const fileBusy = () => saveInFlight ?? renameInFlight;
+
+/**
+ * Wait for a save that is writing, then hold the next ones until the returned
+ * function is called: a save that used the old path after the rename would make
+ * the old file again. Call it once the store has the new path; again is harmless.
+ */
+async function holdSaves(): Promise<() => void> {
+  while (fileBusy()) await fileBusy();
+  let done = () => {};
+  const held = new Promise<void>((resolve) => {
+    done = resolve;
+  });
+  renameInFlight = held;
+  return () => {
+    if (renameInFlight === held) renameInFlight = null;
+    done();
+  };
+}
+
 /**
  * The rename running per path, so a blur and a closing window asking for the
  * same one get one rename.
@@ -867,6 +893,7 @@ function oncePerPath(rename: (path: string, name: string) => Promise<boolean>) {
 
 /** A folder's rename, tracked like a note's so a closing window can wait. */
 const renameFolder = oncePerPath(async (path, name) => {
+  const letSavesGo = await holdSaves();
   try {
     const to = await fs.renameDirectory(path, name);
     if (to === path) {
@@ -903,12 +930,15 @@ const renameFolder = oncePerPath(async (path, name) => {
       fileRevs: rebaseRecord(state.fileRevs, path, to),
       renamingPath: null,
     });
+    letSavesGo();
     await useStore.getState().refreshDirs([parentDir(path)]);
     return true;
   } catch (error) {
     const { renameFails } = useStore.getState();
     useStore.setState({ error: String(error), renamingPath: null, renameFails: renameFails + 1 });
     return false;
+  } finally {
+    letSavesGo();
   }
 });
 
@@ -1888,6 +1918,7 @@ export const useStore = create<State>((set, get) => ({
       set({ error: problem, renamingPath: null, titleDraft: null, renameFails: get().renameFails + 1 });
       return false;
     }
+    const letSavesGo = await holdSaves();
     try {
       const newPath = await fs.renameNoteFile(path, name);
       moveFolds(path, newPath);
@@ -1913,12 +1944,15 @@ export const useStore = create<State>((set, get) => ({
         renamingPath: state.renamingPath === path ? null : state.renamingPath,
         titleDraft: null,
       });
+      letSavesGo();
       // Then re-read the folder for its order and anything else that moved.
       await get().refreshDirs([parentDir(path)]);
       return true;
     } catch (error) {
       set({ error: String(error), renamingPath: null, titleDraft: null, renameFails: get().renameFails + 1 });
       return false;
+    } finally {
+      letSavesGo();
     }
   }),
 
@@ -2016,9 +2050,10 @@ export const useStore = create<State>((set, get) => ({
   // asks which version to keep. Trying again changes nothing until it is answered.
   save: async (markdown) => {
     const { loadId } = get();
-    if (saveInFlight) {
-      // One write at a time: the next one must know what the last one left.
-      while (saveInFlight) await saveInFlight;
+    if (fileBusy()) {
+      // One write at a time: the next one must know what the last one left, and
+      // the name a rename gave the file.
+      while (fileBusy()) await fileBusy();
       if (get().loadId !== loadId) return;
       markdown = bufferMarkdown() ?? markdown;
     }
@@ -2314,7 +2349,7 @@ export const useStore = create<State>((set, get) => ({
   // Each write expects the text the user was shown; if the file changed once
   // more, nothing is written and the newer edit is shown.
   revertChange: async (path) => {
-    while (saveInFlight) await saveInFlight;
+    while (fileBusy()) await fileBusy();
     const notice = get().changes[path];
     if (!notice) return;
     const rest = { ...get().changes };
@@ -2435,7 +2470,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   revertHunk: async (path, index) => {
-    while (saveInFlight) await saveInFlight;
+    while (fileBusy()) await fileBusy();
     const state = get();
     const notice = state.changes[path];
     if (!notice || notice.before === null || notice.gone) return;
