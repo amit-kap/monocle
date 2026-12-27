@@ -1,5 +1,9 @@
 ## Inbox
 
+---
+
+## Open items
+
 - **T135** `bug` **Quitting drops a sidebar rename or property edit**
 
   T134 covers only the title above the note. A name typed in the sidebar and a value typed in the properties block are also applied only on Enter or when the field loses focus, so quitting or closing the window while typing probably drops them. This comes from reading the code.
@@ -17,10 +21,6 @@
   When the folder that holds the open note is deleted or moved outside Monocle, the watcher may report only the folder. The open note may then get no deleted notice. This comes from reading the code.
 
   Done when: deleting that folder in Finder shows the same notice as deleting the note, and unsaved typing is kept.
-
----
-
-## Open items
 
 ---
 
