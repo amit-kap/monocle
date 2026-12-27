@@ -1,5 +1,11 @@
 ## Inbox
 
+- **T140** `bug` **Open folder page stays after its deletion**
+
+  When a folder is deleted or moved outside Monocle while its page is open, the page stays and says "Nothing here yet", with a New file button for a folder that is gone. Seen in the built app.
+
+  Done when: deleting a folder whose page is open says that it was deleted or moved, and shows the nearest folder still there.
+
 ---
 
 ## Open items
