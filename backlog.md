@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T137** `bug` **Deleting a note's folder may show no notice**
-
-  When the folder that holds the open note is deleted or moved outside Monocle, the watcher may report only the folder. The open note may then get no deleted notice. This comes from reading the code.
-
-  Done when: deleting that folder in Finder shows the same notice as deleting the note, and unsaved typing is kept.
-
 ---
 
 ## Needs input

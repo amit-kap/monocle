@@ -681,6 +681,49 @@ function hasUnsaved(status: SaveStatus): boolean {
   return status === "dirty" || status === "error";
 }
 
+/**
+ * The open note when one of these paths is a folder above it. A folder moved
+ * away, or put back, is reported alone, without the notes in it.
+ */
+function openNoteUnder(paths: string[]): string | null {
+  const { activePath } = useStore.getState();
+  return paths.some((p) => p !== activePath && isWithin(activePath, p)) ? activePath : null;
+}
+
+// What Monocle is moving to the Trash now. The watcher may report it before the
+// command answers, and that is not a deletion made outside.
+const trashing = new Set<string>();
+
+/**
+ * Revert all could not write a deleted note back. If the note's folder went
+ * with it, make it again and retry; the Place itself is never made again.
+ */
+async function writeBackFailed(path: string, error: string): Promise<void> {
+  const { getState, setState } = useStore;
+  const parent = parentDir(path);
+  if (await fs.pathExists(parent)) return setState({ error });
+  const place = placeOf(getState().places, path);
+  if (!place || !(await fs.pathExists(place))) {
+    const name = noteLabel(place ?? parent);
+    return setState({
+      error: `The folder "${name}" is missing, so this note can't be written back. Put the folder back, then choose Revert all.`,
+    });
+  }
+  let made = false;
+  try {
+    for (const dir of trailTo(place, parent)) {
+      if (await fs.pathExists(dir)) continue;
+      await fs.makeDirectory(dir);
+      made = true;
+    }
+  } catch (failed) {
+    return setState({ error: String(failed) });
+  }
+  if (!made) return setState({ error });
+  // Unless the note came back meanwhile: its own notice then asks.
+  if (getState().changes[path]?.gone) await getState().revertChange(path);
+}
+
 /** Whether the save just made went through. When an outside edit stopped it, say so. */
 function saveLanded(): boolean {
   const { status, activePath, changes } = useStore.getState();
@@ -1997,6 +2040,7 @@ export const useStore = create<State>((set, get) => ({
       });
       if (choice !== "trash") return;
     }
+    trashing.add(path);
     try {
       await fs.trashPath(path);
       dropFolds(path);
@@ -2035,6 +2079,8 @@ export const useStore = create<State>((set, get) => ({
       }
     } catch (error) {
       set({ error: String(error) });
+    } finally {
+      trashing.delete(path);
     }
   },
 
@@ -2133,7 +2179,9 @@ export const useStore = create<State>((set, get) => ({
 
   // The watcher reports paths that changed under the root. Our own writes are
   // filtered out before they get here.
-  handleFsChange: async (paths) => {
+  handleFsChange: async (reported) => {
+    const open = openNoteUnder(reported);
+    const paths = open && !reported.includes(open) ? [...reported, open] : reported;
     // Rescan only the folders holding what changed, and only where the tree
     // shows: dotfile churn in a home folder must not trigger a scan.
     const { places, showHidden } = get();
@@ -2191,7 +2239,8 @@ export const useStore = create<State>((set, get) => ({
         text = await readSettled(path);
       } catch {
         const state = get();
-        if (path === state.activePath) {
+        const ours = [...trashing].some((p) => isWithin(path, p));
+        if (path === state.activePath && !ours) {
           // Deleted or moved outside: stop autosave, show the notice, and do
           // not recreate the old path on the next save.
           stopPendingAutosave();
@@ -2297,6 +2346,8 @@ export const useStore = create<State>((set, get) => ({
       return place !== null && isShown(place, p, showHidden) && findNode(tree, p) !== null;
     });
     if (held.length > 0) await rescanDirs(dirsToRescan(held));
+    const open = openNoteUnder(paths);
+    if (open) await get().handleFsChange([open]);
   },
 
   // Accept the outside edit. If the editor never took it because unsaved edits
@@ -2311,7 +2362,12 @@ export const useStore = create<State>((set, get) => ({
     delete rest[path];
     if (notice.gone) {
       if (path === get().activePath) {
-        const parent = parentDir(path);
+        // Its folder may have gone with it: the nearest one still there.
+        const { places, tree } = get();
+        let parent = parentDir(path);
+        while (placeOf(places, parent) && !places.includes(parent) && !findNode(tree, parent)) {
+          parent = parentDir(parent);
+        }
         set({
           changes: rest,
           activePath: null,
@@ -2321,7 +2377,7 @@ export const useStore = create<State>((set, get) => ({
           loadId: get().loadId + 1,
           status: "idle",
           error: null,
-          folderPage: placeOf(get().places, parent) ? parent : null,
+          folderPage: placeOf(places, parent) ? parent : null,
           selectedDir: null,
         });
       } else set({ changes: rest });
@@ -2368,11 +2424,18 @@ export const useStore = create<State>((set, get) => ({
           // The write failed: the choice stays.
           if (get().status === "error" && !get().changes[path]) {
             set({ changes: { ...get().changes, [path]: notice } });
+            await writeBackFailed(path, get().error ?? "");
           }
           void rescanDirs([parentDir(path)]);
           return;
         }
-        const found = await fs.ifStillHolds(text, () => fs.writeNote(path, text));
+        let found: string | null | void;
+        try {
+          found = await fs.ifStillHolds(text, () => fs.writeNote(path, text));
+        } catch (error) {
+          await writeBackFailed(path, String(error));
+          return;
+        }
         if (typeof found === "string") {
           showOutsideEdit(path, found);
           return;

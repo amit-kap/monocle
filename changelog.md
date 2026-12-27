@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T137** `bug` Deleting a note's folder may show no notice: deleting or moving a folder above the open note shows the same notice as deleting the note, and Revert all makes the folder again.
 - **T136** `bug` Renaming mid-save may restore the old file: a rename and a save now wait for each other, so one file is left, with the new name and the newest text.
 - **T135** `bug` Quitting drops a sidebar rename or property edit: a name still being typed in the sidebar and a property value still being typed are applied before Monocle quits or closes.
 - **T133** `bug` Dock Quit and logging out skip the save: Quit from the Dock, logging out, restarting and shutting down now save first like ⌘Q, and ask if the save fails.

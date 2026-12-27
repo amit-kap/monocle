@@ -1583,6 +1583,52 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A folder moved away (Finder's delete is a move to the Trash) is reported
+    /// alone, without the notes in it, from any level and for the Place itself.
+    /// The UI finds the open note under it by that path.
+    #[test]
+    fn the_real_watcher_reports_a_moved_folder_by_its_own_path() {
+        use tauri::Listener;
+        let app = scoped_app();
+        let dir = scratch("real-moved").canonicalize().unwrap();
+        // Made under another name, so the watcher has no older events for it.
+        fs::create_dir_all(dir.join("made/top/mid")).unwrap();
+        fs::create_dir(dir.join("made/old.bak")).unwrap();
+        fs::write(dir.join("made/top/mid/note.md"), "x").unwrap();
+        fs::write(dir.join("made/old.bak/note.md"), "x").unwrap();
+        fs::create_dir(dir.join("out")).unwrap();
+        let place = dir.join("place");
+        fs::rename(dir.join("made"), &place).unwrap();
+        std::thread::sleep(Duration::from_millis(1500));
+        let (tx, rx) = mpsc::channel::<Vec<String>>();
+        for name in ["fs-change", "fs-gone"] {
+            let tx = tx.clone();
+            app.listen(name, move |event| {
+                let _ = tx.send(serde_json::from_str(event.payload()).unwrap());
+            });
+        }
+        let slot = Arc::new(Mutex::new(None));
+        let roots = vec![place.to_string_lossy().to_string()];
+        arm_watch(app.handle(), roots, &slot, SelfWrites::default().0).unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        for (moved, to) in [("top", "out/top"), ("old.bak", "out/old.bak"), ("", "out/place")] {
+            // `join("")` would leave a slash at the end.
+            let from = if moved.is_empty() { place.clone() } else { place.join(moved) };
+            fs::rename(&from, dir.join(to)).unwrap();
+            let want = from.to_string_lossy().to_string();
+            let end = Instant::now() + Duration::from_secs(20);
+            let mut told = false;
+            while !told && Instant::now() < end {
+                if let Ok(paths) = rx.recv_timeout(Duration::from_millis(200)) {
+                    told = paths.contains(&want);
+                }
+            }
+            assert!(told, "{want} moved away is reported");
+        }
+        drop(slot);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// The real watcher again: an outside edit is reported however soon it
     /// follows our save, and our own saves never are.
     #[test]

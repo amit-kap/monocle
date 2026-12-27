@@ -181,6 +181,11 @@ export async function createDirectory(parent: string): Promise<string> {
   return candidate;
 }
 
+/** Makes this one folder; the one above it must exist. */
+export function makeDirectory(path: string): Promise<void> {
+  return invoke("create_dir", { path });
+}
+
 /** Whether two paths name the same entry, including a case-only rename. */
 async function sameEntry(path: string, target: string): Promise<boolean> {
   if (path.toLowerCase() !== target.toLowerCase()) return false;
