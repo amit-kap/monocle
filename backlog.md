@@ -1,11 +1,5 @@
 ## Inbox
 
-- **T140** `bug` **Open folder page stays after its deletion**
-
-  When a folder is deleted or moved outside Monocle while its page is open, the page stays and says "Nothing here yet", with a New file button for a folder that is gone. Seen in the built app.
-
-  Done when: deleting a folder whose page is open says that it was deleted or moved, and shows the nearest folder still there.
-
 ---
 
 ## Open items
@@ -47,5 +41,11 @@
   (was P6) Parked by Amit 2026-12-08: needs a new Rust command for the Spotlight query (AGENTS rule 8).
 
   Done when: the add-place dialog suggests folders found through Spotlight.
+
+- **T140** `bug` **Open folder page stays after its deletion**
+
+  Parked by Amit 2026-12-27: no text is lost. When a folder is deleted or moved outside Monocle while its page is open, the page stays and says "Nothing here yet", with a New file button for a folder that is gone. Seen in the built app.
+
+  Done when: deleting a folder whose page is open says that it was deleted or moved, and shows the nearest folder still there.
 
 ---
