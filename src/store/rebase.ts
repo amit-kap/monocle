@@ -9,6 +9,22 @@ export function rebaseTabs(tabs: Tab[], from: string, to: string): Tab[] {
   return tabs.map((t) => ({ ...t, path: rebase(t.path, from, to), folder: rebase(t.folder, from, to) }));
 }
 
+/**
+ * The tabs with each note in one of them: the active tab keeps its note, then
+ * the first tab does. The same array when nothing repeats.
+ */
+export function oneTabPerNote(tabs: Tab[], activeTab: number): Tab[] {
+  const active = tabs.find((t) => t.id === activeTab);
+  const seen = new Set<string>();
+  const kept = tabs.filter((t) => {
+    if (t === active || !t.path) return true;
+    if (t.path === active?.path || seen.has(t.path)) return false;
+    seen.add(t.path);
+    return true;
+  });
+  return kept.length === tabs.length ? tabs : kept;
+}
+
 /** Mark these paths as changed for the Context section's per-file cache. */
 export function bumpFileRevs(revs: Record<string, number>, paths: string[]): Record<string, number> {
   let next: Record<string, number> | null = null;

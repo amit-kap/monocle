@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/path", () => ({
   dirname: vi.fn(),
@@ -260,6 +260,81 @@ describe("tabs", () => {
     await get().selectTabAt(0);
     saved = JSON.parse(localStorage.getItem("monocle:tabs")!);
     expect(saved.active).toBe(0);
+  });
+});
+
+describe("a note shows in one tab at most (T153)", () => {
+  let off = () => {};
+  beforeEach(() => {
+    resetStore();
+    // Two tabs handing over to each other would never end: fail instead.
+    let switches = 0;
+    off = useStore.subscribe((state, prev) => {
+      if (state.activeTab !== prev.activeTab && ++switches > 20) throw new Error("tabs loop");
+    });
+  });
+  afterEach(() => {
+    off();
+    vi.mocked(fs.renameNoteFile).mockImplementation(async () => "/notes/Renamed.md");
+  });
+  const paths = () => get().tabs.map((t) => t.path);
+
+  it("a note renamed to the name of a deleted one takes over its tab", async () => {
+    await get().openNote(A);
+    await get().newTab({ path: B });
+    await get().newTab({ path: C });
+    const [gone, renamed, other] = get().tabs.map((t) => t.id);
+    await get().selectTab(renamed);
+    vi.mocked(fs.renameNoteFile).mockResolvedValue(A);
+    await get().renameNote(B, "A");
+    expect(get().tabs.map((t) => t.id)).toEqual([renamed, other]);
+    expect(paths()).toEqual([A, C]);
+    expect(get().activeTab).toBe(renamed);
+    await get().selectTab(other);
+    await get().selectTab(gone);
+    expect(get().activeTab).toBe(other);
+    await get().selectTab(renamed);
+    expect(get().activePath).toBe(A);
+    // What reopens on launch has one tab for it too.
+    const stored = JSON.parse(localStorage.getItem("monocle:tabs")!);
+    expect(stored.tabs.map((t: { path: string }) => t.path)).toEqual([A, C]);
+  });
+
+  it("the same rename in a tab that is not selected leaves one tab, the shown one", async () => {
+    await get().openNote(A);
+    await get().newTab({ path: B });
+    await get().newTab({ path: C });
+    vi.mocked(fs.renameNoteFile).mockResolvedValue(A);
+    await get().renameNote(B, "A");
+    expect(paths()).toEqual([A, C]);
+    await get().selectTabAt(0);
+    expect(get().activePath).toBe(A);
+  });
+
+  it("two quick ⌘-clicks while a save is writing open one tab", async () => {
+    await get().openNote(A);
+    setBufferSerializer(() => "typed");
+    get().markDirty();
+    let release = () => {};
+    writeNote.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
+    const saving = get().save("typed");
+    openNextInNewTab();
+    const one = get().openNote(B);
+    openNextInNewTab();
+    const two = get().openNote(B);
+    release();
+    await Promise.all([saving, one, two]);
+    expect(paths()).toEqual([A, B]);
+    expect(get().activePath).toBe(B);
+    await get().selectTabAt(0);
+    await get().selectTabAt(1);
+    expect(get().activePath).toBe(B);
+  });
+
+  it("tabs may still share a folder page", async () => {
+    await get().openFolder("/notes");
+    await get().newTab({ folder: "/notes" });
+    expect(get().tabs).toHaveLength(2);
   });
 });
 

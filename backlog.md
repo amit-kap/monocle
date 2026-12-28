@@ -28,12 +28,6 @@
 
 ## Open items
 
-- **T153** `bug` `high` **One note in two tabs hangs Monocle**
-
-  (from the T145 run) When two tabs hold the same note, choosing the other one makes them hand over to each other without end. It happens when a note is deleted outside and another is renamed to its name, and on two quick ⌘-clicks on a note while a save is writing. Made to happen twice in a test of the store; not tried in the built app. It was so before T145.
-
-  Done when: both cases end with the note open in one tab, and choosing a tab never repeats.
-
 ---
 
 ## Needs input

@@ -41,6 +41,7 @@ import {
   storeList,
   readExpanded,
 } from "./persisted";
+import { oneTabPerNote } from "./rebase";
 import { savingActions } from "./saving";
 import { outsideEditActions } from "./outsideEdits";
 import { allowPlaces, allowOutside, quietTreeNow, treeActions } from "./treeScan";
@@ -296,6 +297,16 @@ useStore.subscribe((state, prev) => {
   if (state.tabs !== prev.tabs || state.activeTab !== prev.activeTab) {
     storeTabs(state.tabs, state.activeTab);
   }
+});
+
+// Two tabs on one note would hand over to each other without end, so whatever
+// put it in a second one (a rename to the name of a deleted note, an open that
+// waited for a save) drops the other. After `storeTabs`, so this is stored last.
+useStore.subscribe((state, prev) => {
+  if (state.tabs === prev.tabs) return;
+  const { tabs, activeTab } = useStore.getState();
+  const kept = oneTabPerNote(tabs, activeTab);
+  if (kept !== tabs) useStore.setState({ tabs: kept });
 });
 
 // The tree is rescanned whenever files change on disk (an agent's edit among

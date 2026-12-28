@@ -125,6 +125,9 @@ export function tabActions(
   return {
     newTab: async (view = {}) => {
       if (!(await leaveTab())) return;
+      // Another click opened it while this one waited for a save.
+      const shown = view.path ? get().tabs.find((t) => t.path === view.path) : undefined;
+      if (shown) return get().selectTab(shown.id);
       const { folderPage, activePath, places } = get();
       const here = activePath ? parentDir(activePath) : null;
       const tab = makeTab(
@@ -137,9 +140,12 @@ export function tabActions(
     },
 
     selectTab: async (id) => {
-      const tab = get().tabs.find((t) => t.id === id);
-      if (!tab || id === get().activeTab) return;
+      const find = () => get().tabs.find((t) => t.id === id);
+      if (!find() || id === get().activeTab) return;
       if (!(await leaveTab())) return;
+      // It may have closed, or its note been renamed, during the save.
+      const tab = find();
+      if (!tab) return;
       set({ activeTab: id });
       await showTab(tab);
     },

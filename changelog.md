@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T153** `bug` One note never ends up in two tabs, which could hang Monocle: a second quick ⌘-click goes to the tab the first one opened, and a rename to the name of a deleted note closes the old tab.
 - **T152** `bug` Typing during a pull is kept: it stays in the note, and if the pull changed or deleted that note too, Changes asks which version to keep.
 - **T148** `chore` Delete the merged branches: 24 branches that were fully in `main` are gone, 12 local and 12 on GitHub, where six of the 18 listed had been deleted before; `main` and `glaze-pilot` stay.
 - **T145** `chore` Split the store into smaller files: tabs, tree scans, saving, outside edits and git have their own files, note text is loaded by one function, and 6,000 random editing sessions ran the same on the old and the new store.
