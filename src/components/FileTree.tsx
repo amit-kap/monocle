@@ -4,6 +4,7 @@ import { useStore } from "../store/useStore";
 import { formatTokens, tokensFromBytes } from "../lib/tokens";
 import { isEmptyDir, isHiddenDir, rowLabel } from "../lib/treeView";
 import { rowKey as makeRowKey } from "../lib/treeNav";
+import { noteExt } from "../lib/noteName";
 import {
   ChevronDown,
   ChevronRight,
@@ -202,7 +203,7 @@ function Row({
   const draft = useStore((s) =>
     !isDir && s.titleDraft?.path === node.path ? s.titleDraft.name : null,
   );
-  const fileName = draft ? draft + (/\.(md|markdown)$/i.exec(node.name)?.[0] ?? ".md") : node.name;
+  const fileName = draft ? draft + (noteExt(node.name) ?? ".md") : node.name;
 
   return (
     <div

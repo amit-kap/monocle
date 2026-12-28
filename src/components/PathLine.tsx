@@ -1,9 +1,8 @@
 import { Fragment } from "react";
 import { useStore } from "../store/useStore";
 import { baseName, crumbTrail, parentDir, placeOf } from "../lib/treeView";
+import { isNote, stripNoteExt } from "../lib/noteName";
 import { FolderPlusIcon, XIcon } from "./icons";
-
-const NOTE_EXTENSION = /\.(md|markdown)$/i;
 
 /** The folders above an item, and the folder to offer adding when outside every Place. */
 function useTrail(path: string) {
@@ -12,7 +11,7 @@ function useTrail(path: string) {
   return {
     inside: trail.inside,
     folders: trail.parts.slice(0, -1),
-    outsideDir: !trail.inside && NOTE_EXTENSION.test(path) ? parentDir(path) : null,
+    outsideDir: !trail.inside && isNote(path) ? parentDir(path) : null,
   };
 }
 
@@ -93,7 +92,7 @@ function Bar({ path, isFolder }: { path: string; isFolder: boolean }) {
     ? baseName(path)
     : titleDraft?.path === path
       ? titleDraft.name
-      : baseName(path).replace(NOTE_EXTENSION, "");
+      : stripNoteExt(baseName(path));
 
   return (
     <div

@@ -11,6 +11,7 @@ import {
   type ViewMode,
 } from "../types";
 import * as fs from "../lib/fs";
+import { isNote, stripNoteExt } from "../lib/noteName";
 import { applyPendingField, hasPendingField } from "../lib/pendingFields";
 import { bufferMarkdown, stopPendingAutosave } from "../lib/editorBuffer";
 import { mergeHunks, mergeTexts } from "../lib/diff";
@@ -1157,7 +1158,7 @@ async function showTab(tab: Tab): Promise<void> {
   // Said last: it replaces the failed read's own error.
   const say = () => {
     if (!gone) return;
-    const name = baseName(tab.path!).replace(/\.(md|markdown)$/i, "");
+    const name = stripNoteExt(baseName(tab.path!));
     useStore.setState({ error: `"${name}" was deleted or moved outside Monocle.` });
   };
   if (folder) {
@@ -2228,7 +2229,7 @@ export const useStore = create<State>((set, get) => ({
       return place !== null && isShown(place, p, showHidden);
     });
     if (shown.length === 0) return;
-    const changedNotes = shown.filter((p) => /\.(md|markdown)$/i.test(p));
+    const changedNotes = shown.filter(isNote);
     if (changedNotes.length > 0) {
       set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, changedNotes) }));
     }
@@ -2237,7 +2238,7 @@ export const useStore = create<State>((set, get) => ({
     const known = new Set(get().notes.map((note) => note.path));
     const toScan: string[] = [];
     for (const path of shown) {
-      if (/\.(md|markdown)$/i.test(path)) {
+      if (isNote(path)) {
         if (known.has(path)) {
           let exists = false;
           try {
@@ -2260,7 +2261,7 @@ export const useStore = create<State>((set, get) => ({
     // Notes edited back to the text they had before any unreviewed edit.
     const cleared = new Set<string>();
     let reload: { path: string; text: string } | null = null;
-    const notes = paths.filter((p) => /\.(md|markdown)$/i.test(p));
+    const notes = paths.filter(isNote);
     let inGit: boolean[] = notes.map(() => false);
     try {
       const answer = await fs.gitInRepo(notes);

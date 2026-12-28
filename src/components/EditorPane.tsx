@@ -6,7 +6,8 @@ import { baseName as fileName } from "../lib/treeView";
 import { useStore } from "../store/useStore";
 import { modalOpen } from "../lib/modalFocus";
 import { toMarkdown } from "../lib/markdown";
-import { saveAsset, stripExt } from "../lib/fs";
+import { saveAsset } from "../lib/fs";
+import { stripNoteExt } from "../lib/noteName";
 import {
   CONTENT,
   columnEdgeLeft,
@@ -142,7 +143,7 @@ export function EditorPane() {
   }
 
   // From the path, not the tree: a note outside every Place has a name too.
-  const baseName = activePath ? stripExt(fileName(activePath)) : "";
+  const baseName = activePath ? stripNoteExt(fileName(activePath)) : "";
   const [title, setTitle] = useState(baseName);
   const setTitleDraft = useStore((s) => s.setTitleDraft);
   const renameFails = useStore((s) => s.renameFails);

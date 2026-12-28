@@ -16,5 +16,5 @@ Goal: A user can open a folder, see its markdown files in a sidebar, create, ope
 1. Folders: open a folder as a Place and browse its markdown files in a tree, with search on ⌘P.
 2. Notes: create, open, rename and delete notes.
 3. Editor: write in a block editor with slash commands and markdown shortcuts.
-4. Saving: save with ⌘S, with an autosave 800ms after the last keystroke.
+4. Saving: save with ⌘S, with an autosave 1000ms after the last keystroke.
 5. Build: the app builds to a `.app` and `.dmg` under about 25 MB.

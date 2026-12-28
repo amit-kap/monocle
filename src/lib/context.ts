@@ -5,6 +5,7 @@ import {
   stripAnchor,
   type Reference,
 } from "./outline";
+import { isNote } from "./noteName";
 import { parentDir } from "./treeView";
 import { NoteIndex } from "./wikiLink";
 
@@ -19,8 +20,6 @@ export function resolveTarget(fromFile: string, target: string): string {
   }
   return `/${parts.join("/")}`;
 }
-
-const MD = /\.(md|markdown)$/i;
 
 export type Scanned = {
   /** Markdown links to other notes, resolved and de-duplicated. */
@@ -54,7 +53,7 @@ export function* scanLinkedFiles(text: string, fromFile: string): Generator<null
     if (ref.kind !== "link" || !isRelativeFile(ref.target)) continue;
     if (stripAnchor(ref.target) === "") continue;
     const path = resolveTarget(fromFile, ref.target);
-    if (MD.test(path) && path !== fromFile) links.add(path);
+    if (isNote(path) && path !== fromFile) links.add(path);
   }
   return { links: [...links], wiki: [...wiki] };
 }

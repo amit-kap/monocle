@@ -1,9 +1,10 @@
 import type { NoteFile } from "../types";
+import { stripNoteExt } from "./noteName";
 import { baseName, parentDir } from "./treeView";
 
 /** The name a tab shows for a note, folded for comparing: no extension, no case. */
 function nameKey(path: string): string {
-  return baseName(path).replace(/\.(md|markdown)$/i, "").toLowerCase();
+  return stripNoteExt(baseName(path)).toLowerCase();
 }
 
 /** Note paths by the name their tab shows. */

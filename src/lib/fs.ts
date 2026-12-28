@@ -3,8 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { dirname, join } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { GitNote, NoteFile, TreeNode } from "../types";
-
-const MD_EXT = /\.(md|markdown)$/i;
+import { noteExt, stripNoteExt } from "./noteName";
 
 export async function pickFolder(): Promise<string | null> {
   const selected = await open({
@@ -119,10 +118,6 @@ export function searchTree(
   return { nodes: walk(nodes), open, capped };
 }
 
-export function stripExt(name: string): string {
-  return name.replace(MD_EXT, "");
-}
-
 export function readNote(path: string): Promise<string> {
   return readTextFile(path);
 }
@@ -221,9 +216,9 @@ export async function renameNoteFile(
   newName: string,
 ): Promise<string> {
   const folder = await dirname(path);
-  const base = stripExt(newName.trim());
+  const base = stripNoteExt(newName.trim());
   // Keep the file's own extension: a `.markdown` note stays one.
-  const ext = MD_EXT.exec(path)?.[0] ?? ".md";
+  const ext = noteExt(path) ?? ".md";
   const target = await join(folder, `${base}${ext}`);
   if (target === path) return path;
   // A note outside every Place is readable alone, so its new name is let in too.

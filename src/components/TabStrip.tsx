@@ -9,6 +9,7 @@ import {
 import { useStore, type Tab } from "../store/useStore";
 import { folderHint, nameIndex } from "../lib/folderHint";
 import { fitTabPath } from "../lib/tabPath";
+import { stripNoteExt } from "../lib/noteName";
 import { crumbTrail, placeOf } from "../lib/treeView";
 import { PlusIcon, XIcon } from "./icons";
 
@@ -23,7 +24,7 @@ export function tabLabel(
 ): string {
   if (tab.path) {
     if (draft && draft.path === tab.path) return draft.name;
-    return baseName(tab.path).replace(/\.(md|markdown)$/i, "");
+    return stripNoteExt(baseName(tab.path));
   }
   if (tab.folder) return baseName(tab.folder);
   return "Monocle";

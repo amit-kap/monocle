@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T143** `chore` `low` **Remove unused code and stale text**
-
-  Five icons in `icons.tsx`, the `--code-variable` colour and possibly the packages `@codemirror/language` and `@tiptap/extension-task-list` are unused; check that no other package needs those two before removing them. About ten copies of the `.md` name pattern become one helper, and `concept.md` says autosave takes 800 ms where the app uses 1000.
-
-  Done when: the unused icons and colour are gone, each of the two packages is removed or has a reason to stay, the `.md` pattern lives in one place, and `concept.md` says 1000 ms.
-
 - **T144** `chore` `medium` **Share the app test setup**
 
   Six test files start the whole app, and mocks and sample notes are copied between them. `plan.test.tsx` is 2,797 lines. Move the setup to one helper and split that file by feature, without deleting or weakening a test.

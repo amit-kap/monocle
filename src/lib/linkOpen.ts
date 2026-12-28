@@ -1,6 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { linkContext } from "../editor/extensions/WikiLink";
 import { resolveTarget } from "./context";
+import { isNote } from "./noteName";
 import { isRelativeFile } from "./outline";
 
 // What opening a Markdown link does (T112). Only web and mail addresses leave
@@ -30,7 +31,7 @@ export function openHref(href: string, newTab: boolean): void {
   // Any other scheme, `javascript:` among them, is not a file.
   if (!isRelativeFile(href)) return;
   const target = resolveTarget(path, href).normalize("NFC");
-  if (!/\.(md|markdown)$/i.test(target)) return;
+  if (!isNote(target)) return;
   const same = (other: string) => other.normalize("NFC") === target;
   const found = same(path) ? path : notes.find((note) => same(note.path))?.path;
   if (found) open(found, heading, newTab, true);

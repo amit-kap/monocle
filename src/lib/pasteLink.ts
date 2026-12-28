@@ -1,4 +1,5 @@
 import { find } from "linkifyjs";
+import { NOTE_EXT_SOURCE } from "./noteName";
 
 // What a paste may turn into a link (T111). linkify alone takes any
 // `name.tld`, and `.md` and `.rs` are TLDs, so only what says it is an address
@@ -17,13 +18,13 @@ export function addresses(text: string): Address[] {
 function notePath(text: string): boolean {
   // A scheme (`javascript:`), an absolute or home path, or markup is not one.
   if (/^([a-z][a-z0-9+.-]*:|[/\\~#])|[<>\u0000-\u001f]/i.test(text)) return false;
-  const found = /^([^#]+\.(?:md|markdown))(#.*)?$/i.exec(text);
+  const found = new RegExp(`^([^#]+${NOTE_EXT_SOURCE})(#.*)?$`, "i").exec(text);
   if (!found) return false;
   const path = found[1];
   if (!/\s/.test(text) || /^\.\.?\//.test(path)) return true;
   // With spaces it could be a sentence: there must be a folder, no space before
   // its slash, and no other file name on the way.
-  return /^[^\s/]+\//.test(path) && !/\.(md|markdown)\s/i.test(path);
+  return /^[^\s/]+\//.test(path) && !new RegExp(`${NOTE_EXT_SOURCE}\\s`, "i").test(path);
 }
 
 /** The href when this whole clipboard goes over selected text, or null. */

@@ -12,6 +12,7 @@ import type { ViewMode } from "../types";
 import { bufferMarkdown, runHistory } from "./editorBuffer";
 import { EDIT_LINK_EVENT } from "./linkEdit";
 import { modalOpen } from "./modalFocus";
+import { stripNoteExt } from "./noteName";
 import { pasteNextAsText } from "./pasteLink";
 import { menuItemFor } from "./shortcuts";
 import { getStoredTheme, storeTheme, THEME_EVENT, type Theme } from "./theme";
@@ -283,7 +284,7 @@ export function menuState(): MenuState {
           .slice(0, RECENTS_SHOWN)
           .map((path) => ({
             path,
-            label: `${baseName(path).replace(/\.(md|markdown)$/i, "")} — ${baseName(parentDir(path)) || "/"}`,
+            label: `${stripNoteExt(baseName(path))} — ${baseName(parentDir(path)) || "/"}`,
           })),
   };
 }

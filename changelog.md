@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T143** `chore` Remove unused code and stale text: five icons, a colour and two packages nothing used are gone, the `.md` name pattern lives in `noteName.ts`, and `concept.md` gives the real autosave time, 1000 ms.
 - **T147** `chore` Split lib.rs by responsibility: file writes are in `files.rs` and the folder watcher in `watch.rs`, each with its tests, and `lib.rs` keeps the commands and the start of the app.
 - **T142** `chore` Update packages with security warnings: `markdown-it`, which ships in the app, and six development packages moved to fixed versions, and `npm audit` reports none.
 - **T141** `chore` Add the verify skill: An agent that finishes a change tries it in the real editor, in a hidden browser, and looks at it before the commit.

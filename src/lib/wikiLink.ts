@@ -1,6 +1,8 @@
 // `[[wiki links]]`: what counts as one, and which note it points at. Shared by
 // the editor, the link scanner and the backlinks index so they cannot disagree.
 
+import { stripNoteExt } from "./noteName";
+
 /** `[[inner]]` at `pos`: no nested brackets, newline or backtick inside. */
 const WIKI = /\[\[([^\[\]\n`]+)\]\]/y;
 
@@ -51,7 +53,7 @@ export function matchWiki(src: string, pos: number): string | null {
 
 /** A file or folder name as compared: no case, NFC. */
 const fold = (name: string) => name.normalize("NFC").toLowerCase();
-const noteKey = (name: string) => fold(name).replace(/\.(md|markdown)$/, "");
+const noteKey = (name: string) => stripNoteExt(fold(name));
 
 const lastPart = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 

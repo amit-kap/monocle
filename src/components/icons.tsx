@@ -3,12 +3,10 @@
 import {
   ArrowDown,
   ArrowUp,
-  Check,
   ChevronDown as LucideChevronDown,
   ChevronRight as LucideChevronRight,
   ChevronsDownUp as LucideChevronsDownUp,
   ChevronsUpDown as LucideChevronsUpDown,
-  Clock,
   CodeXml,
   Coins,
   GitBranch,
@@ -23,12 +21,9 @@ import {
   FolderOpen,
   FolderPlus,
   FolderRoot,
-  FolderSearch,
   MinusCircle,
   Plus,
-  RefreshCw,
   Search,
-  SlidersHorizontal,
   SquarePen,
   SquareArrowOutUpRight,
   Star,
@@ -54,7 +49,6 @@ export const FolderIcon = icon(Folder);
 export const FolderOpenIcon = icon(FolderOpen);
 export const FolderDotIcon = icon(FolderDot);
 export const FolderRootIcon = icon(FolderRoot);
-export const FolderSearchIcon = icon(FolderSearch);
 export const FolderPlusIcon = icon(FolderPlus);
 export const ArrowUpIcon = icon(ArrowUp);
 export const ArrowDownIcon = icon(ArrowDown);
@@ -66,14 +60,10 @@ export const EllipsisIcon = icon(Ellipsis);
 export const TrashGlyph = icon(Trash2);
 export const TypeIcon = icon(Type);
 export const CopyIcon = icon(Copy);
-export const ClockIcon = icon(Clock);
 export const CodeXmlIcon = icon(CodeXml);
 export const Columns2Icon = icon(Columns2);
-export const SettingsIcon = icon(SlidersHorizontal);
 export const XIcon = icon(X);
-export const RefreshGlyph = icon(RefreshCw);
 export const RevealGlyph = icon(SquareArrowOutUpRight);
-export const CheckIcon = icon(Check);
 export const CoinsIcon = icon(Coins);
 export const GitBranchIcon = icon(GitBranch);
 export const WarningIcon = icon(TriangleAlert);

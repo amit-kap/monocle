@@ -1,3 +1,5 @@
+import { NOTE_EXT_SOURCE } from "./noteName";
+
 /** What the link field opens with when the selection has no link yet. */
 export const LINK_PREFIX = "https://";
 
@@ -17,6 +19,6 @@ export function linkHref(value: string): string {
   if (!typed) return "";
   const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(typed) || /^[/#.]/.test(typed);
   // `other.md` is a note beside this one, not a web domain.
-  if (/^[^/]*\.(md|markdown)([#?].*)?$/i.test(typed)) return typed;
+  if (new RegExp(`^[^/]*${NOTE_EXT_SOURCE}([#?].*)?$`, "i").test(typed)) return typed;
   return !hasScheme && /^[^\s/]+\.[^\s/]+/.test(typed) ? `${LINK_PREFIX}${typed}` : typed;
 }
