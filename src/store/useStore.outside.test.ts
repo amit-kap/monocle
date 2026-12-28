@@ -13,6 +13,8 @@ const disk = vi.hoisted(() => ({
   gate: null as Promise<void> | null,
   /** Called on each read, to act in the middle of one. */
   onRead: null as ((path: string) => void) | null,
+  /** What a pull does to the files, and to the editor while it runs. */
+  onPull: null as (() => void | Promise<void>) | null,
 }));
 
 vi.mock("@tauri-apps/api/path", () => ({
@@ -52,6 +54,7 @@ vi.mock("@tauri-apps/api/core", () => ({
     if (cmd === "scan_tree") return [];
     if (cmd === "git_in_repo") return (args.paths as string[]).map(() => disk.tracked);
     if (cmd === "git_dirty") return { notes: [], problem: null };
+    if (cmd === "git_pull") await disk.onPull?.();
     return null;
   }),
 }));
@@ -93,6 +96,7 @@ beforeEach(async () => {
   disk.tracked = false;
   disk.gate = null;
   disk.onRead = null;
+  disk.onPull = null;
   localStorage.clear();
   setAutosaveStopper(null);
   setBufferSerializer(() => buffer);
@@ -844,5 +848,76 @@ describe("Revert all after a reload that typing put off (T132)", () => {
     type(`${OUTSIDE}mine\n`);
     await get().revertChange(A);
     expect(disk.files.get(A)).toBe("one\ntwo\nthree\nmine\n");
+  });
+});
+
+describe("typing while a pull runs (T152)", () => {
+  const GIT = { path: A, root: "/notes", head: OLD, remote: true, host: null, branch: "main", ahead: 0, behind: 1 };
+  beforeEach(() => {
+    disk.tracked = true;
+    useStore.setState({ git: GIT });
+  });
+
+  it("asks which version to keep when the pull changed the note too", async () => {
+    disk.onPull = () => {
+      type(MINE);
+      disk.files.set(A, THEIRS);
+    };
+    await get().pullNote();
+    expect(buffer).toBe(MINE);
+    expect(get().activeContent).toBe(OLD);
+    expect(notice()).toMatchObject({ before: OLD, after: THEIRS, clash: true });
+    await autosave();
+    expectClash();
+    expect(get().gitBusy).toBeNull();
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(MINE);
+  });
+
+  it("asks when the autosave met the pulled text first", async () => {
+    disk.onPull = async () => {
+      type(MINE);
+      disk.files.set(A, THEIRS);
+      await autosave();
+    };
+    const { loadId } = get();
+    await get().pullNote();
+    expectClash();
+    expect(get().loadId).toBe(loadId);
+  });
+
+  it("leaves the typing alone, and saves it, when the pull did not touch the note", async () => {
+    disk.onPull = () => type(MINE);
+    const { loadId } = get();
+    await get().pullNote();
+    expect(get().loadId).toBe(loadId);
+    expect(get().status).toBe("dirty");
+    expect(notice()).toBeUndefined();
+    await autosave();
+    expect(disk.files.get(A)).toBe(MINE);
+  });
+
+  it("keeps the note open when the pull deleted it", async () => {
+    disk.onPull = () => {
+      type(MINE);
+      disk.files.delete(A);
+    };
+    await get().pullNote();
+    expect(get().activePath).toBe(A);
+    expect(get().status).toBe("error");
+    expect(notice()).toMatchObject({ before: OLD, gone: true });
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(MINE);
+  });
+
+  it("does not close another note opened meanwhile", async () => {
+    disk.onPull = async () => {
+      disk.files.delete(A);
+      await get().openNote(B);
+      type("b\nmine\n");
+    };
+    await get().pullNote();
+    expect(get().activePath).toBe(B);
+    expect(get().status).toBe("dirty");
   });
 });

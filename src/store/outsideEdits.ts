@@ -109,6 +109,21 @@ export function showOutsideEdit(path: string, text: string, tracked = false): vo
 }
 
 /**
+ * The open note was deleted or moved outside: stop autosave, show the notice,
+ * and do not recreate the old path on the next save.
+ */
+export function showGone(path: string): void {
+  const { changes, status } = useStore.getState();
+  stopPendingAutosave();
+  lastSeen.delete(path);
+  useStore.setState({
+    changes: { ...changes, [path]: { before: believed(), after: "", at: Date.now(), gone: true } },
+    // Typing the file never got stays unsaved, so leaving the note asks.
+    status: isSaved(status) ? status : "error",
+  });
+}
+
+/**
  * Write `next` over the open note's file and load it, leaving `left` to review.
  * `base` is the editor's text `next` was made from: what is typed during the
  * write is carried onto `next` and written too. Saves wait for it, so none puts
@@ -259,19 +274,7 @@ export function outsideEditActions(
           const state = get();
           const ours = [...trashing].some((p) => isWithin(path, p));
           if (path === state.activePath && !ours) {
-            // Deleted or moved outside: stop autosave, show the notice, and do
-            // not recreate the old path on the next save.
-            stopPendingAutosave();
-            lastSeen.delete(path);
-            const rest = { ...state.changes };
-            rest[path] = {
-              before: believed(),
-              after: "",
-              at: Date.now(),
-              gone: true,
-            };
-            // Typing the file never got stays unsaved, so leaving the note asks.
-            set({ changes: rest, status: isSaved(state.status) ? state.status : "error" });
+            showGone(path);
           }
           continue;
         }

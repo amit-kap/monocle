@@ -3,14 +3,14 @@ import type { GitNote, TreeNode } from "../types";
 import * as fs from "../lib/fs";
 import { mergeHunks } from "../lib/diff";
 import { GIT_MISSING, MISSING_SENTENCE, gitWarning, type GitAction } from "../lib/gitWarning";
-import { parentDir, markRepo, placeOf } from "../lib/treeView";
+import { parentDir, markRepo, placeOf, utf8Length } from "../lib/treeView";
 import { askModal } from "./useModalPrompt";
 import type { State, SetState, GetState } from "./state";
 import { bumpFileRevs, noteLabel } from "./rebase";
-import { lastSeen, wrote, loadText } from "./openText";
-import { isSaved, settleEdits } from "./saving";
-import { showOutsideEdit } from "./outsideEdits";
-import { setQuietTree } from "./treeScan";
+import { believed, lastSeen, wrote, loadText } from "./openText";
+import { isSaved, readSettled, settleEdits } from "./saving";
+import { showGone, showOutsideEdit } from "./outsideEdits";
+import { applySize, setQuietTree } from "./treeScan";
 import { useStore } from "./useStore";
 
 /** The git actions, and the refreshes that ask git what changed. */
@@ -285,38 +285,49 @@ export function gitActions(
         set({ gitWarning: null });
         let text: string | null = null;
         try {
-          text = await fs.readNote(activePath);
+          text = await readSettled(activePath);
         } catch {
-          // The pull deleted or renamed the open note. That is a deleted file,
-          // not a failed pull: close the note and show its folder.
-          lastSeen.delete(activePath);
-          const parent = parentDir(activePath);
-          set((state) => {
-            const rest = { ...state.changes };
-            delete rest[activePath];
-            return {
-              changes: rest,
-              activePath: null,
-              ...loadText("", state.loadId),
-              status: "idle",
-              folderPage: placeOf(state.places, parent) ? parent : null,
-              selectedDir: null,
-            };
-          });
+          // The pull deleted or renamed the note. That is a deleted file, not a
+          // failed pull: close the note and show its folder. Typing made during
+          // the pull keeps it open, and another note opened since stays.
+          const open = get().activePath === activePath;
+          if (open && !isSaved(get().status)) showGone(activePath);
+          else {
+            lastSeen.delete(activePath);
+            const parent = parentDir(activePath);
+            set((state) => {
+              const rest = { ...state.changes };
+              delete rest[activePath];
+              if (!open) return { changes: rest };
+              return {
+                changes: rest,
+                activePath: null,
+                ...loadText("", state.loadId),
+                status: "idle",
+                folderPage: placeOf(state.places, parent) ? parent : null,
+                selectedDir: null,
+              };
+            });
+          }
         }
         if (text !== null) {
-          wrote(activePath, text);
-          const rest = { ...get().changes };
-          if (rest[activePath]?.clash) delete rest[activePath];
-          set((state) => ({
-            changes: rest,
-            fileRevs: bumpFileRevs(state.fileRevs, [activePath]),
-          }));
-          if (get().activePath === activePath && text !== get().diskText) {
-            set({
-              ...loadText(text, get().loadId),
-              status: "idle",
-            });
+          set((state) => ({ fileRevs: bumpFileRevs(state.fileRevs, [activePath]) }));
+          if (get().activePath === activePath && !isSaved(get().status)) {
+            // Typed during the pull: the typing stays, and when the pull changed
+            // the note too, the notice asks which to keep.
+            applySize(activePath, utf8Length(text));
+            if (text !== believed()) showOutsideEdit(activePath, text, true);
+          } else {
+            wrote(activePath, text);
+            const rest = { ...get().changes };
+            if (rest[activePath]?.clash) delete rest[activePath];
+            set({ changes: rest });
+            if (get().activePath === activePath && text !== get().diskText) {
+              set({
+                ...loadText(text, get().loadId),
+                status: "idle",
+              });
+            }
           }
         }
         await get().refreshGit();

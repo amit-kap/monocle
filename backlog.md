@@ -28,12 +28,6 @@
 
 ## Open items
 
-- **T152** `bug` `high` **Typing during a pull is lost**
-
-  (from the T145 run) Press Pull and type in the note before it finishes: the pulled text replaces the editor's, and what was typed is in neither the editor nor the file. Made to happen twice in a test of the store; not tried in the built app. It was so before T145.
-
-  Done when: text typed while a pull runs is still in the note after it, or the outside-edit notice asks which version to keep.
-
 - **T153** `bug` `high` **One note in two tabs hangs Monocle**
 
   (from the T145 run) When two tabs hold the same note, choosing the other one makes them hand over to each other without end. It happens when a note is deleted outside and another is renamed to its name, and on two quick ⌘-clicks on a note while a save is writing. Made to happen twice in a test of the store; not tried in the built app. It was so before T145.
