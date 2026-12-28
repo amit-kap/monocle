@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T145** `chore` Split the store into smaller files: tabs, tree scans, saving, outside edits and git have their own files, note text is loaded by one function, and 6,000 random editing sessions ran the same on the old and the new store.
 - **T146** `chore` Split EditorPane and Sidebar: autosave, view syncing, tab state, the title and images are hooks in `components/editor/`, and search, the row menus, tree keys and Favorites have their own files in `components/sidebar/`.
 - **T144** `chore` Share the app test setup: the tests that start the whole app share one setup in `src/testing/`, and `plan.test.tsx` is now eight files by feature, with every test kept as it was.
 - **T143** `chore` Remove unused code and stale text: five icons, a colour and two packages nothing used are gone, the `.md` name pattern lives in `noteName.ts`, and `concept.md` gives the real autosave time, 1000 ms.
