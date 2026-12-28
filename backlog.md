@@ -18,6 +18,16 @@
 
   Done when: in a menu opened by right-click, the first Escape closes it and the first arrow key moves.
 
+- **T154** `bug` `medium` **Typing while a note is created is lost**
+
+  (from the T145 run) Text typed in the open note after New note is pressed, but before the new note shows, is dropped without a word. The same happens to text typed while the open note is moving to the Trash. The gap is short on a normal disk. It was so before T145.
+
+  Done when: text typed in that gap is saved in the note it was typed in, or for the Trash, Monocle asks first.
+
+---
+
+## Open items
+
 - **T152** `bug` `high` **Typing during a pull is lost**
 
   (from the T145 run) Press Pull and type in the note before it finishes: the pulled text replaces the editor's, and what was typed is in neither the editor nor the file. Made to happen twice in a test of the store; not tried in the built app. It was so before T145.
@@ -29,16 +39,6 @@
   (from the T145 run) When two tabs hold the same note, choosing the other one makes them hand over to each other without end. It happens when a note is deleted outside and another is renamed to its name, and on two quick ⌘-clicks on a note while a save is writing. Made to happen twice in a test of the store; not tried in the built app. It was so before T145.
 
   Done when: both cases end with the note open in one tab, and choosing a tab never repeats.
-
-- **T154** `bug` `medium` **Typing while a note is created is lost**
-
-  (from the T145 run) Text typed in the open note after New note is pressed, but before the new note shows, is dropped without a word. The same happens to text typed while the open note is moving to the Trash. The gap is short on a normal disk. It was so before T145.
-
-  Done when: text typed in that gap is saved in the note it was typed in, or for the Trash, Monocle asks first.
-
----
-
-## Open items
 
 ---
 
