@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T144** `chore` Share the app test setup: the tests that start the whole app share one setup in `src/testing/`, and `plan.test.tsx` is now eight files by feature, with every test kept as it was.
 - **T143** `chore` Remove unused code and stale text: five icons, a colour and two packages nothing used are gone, the `.md` name pattern lives in `noteName.ts`, and `concept.md` gives the real autosave time, 1000 ms.
 - **T147** `chore` Split lib.rs by responsibility: file writes are in `files.rs` and the folder watcher in `watch.rs`, each with its tests, and `lib.rs` keeps the commands and the start of the app.
 - **T142** `chore` Update packages with security warnings: `markdown-it`, which ships in the app, and six development packages moved to fixed versions, and `npm audit` reports none.

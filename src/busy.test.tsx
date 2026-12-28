@@ -1,168 +1,47 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import type { TreeNode } from "./types";
+import { boot, unmountApp } from "./testing/app";
+import { q, qa, text, tick as wait } from "./testing/dom";
+import { ROOT } from "./testing/sample";
 
 // T99: the busy spinner in the sidebar, the search box and the editor pane,
 // against the whole app with the file system mocked.
 
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+/** A path here is not read until `hold`'s release is called. */
+const fsMock = vi.hoisted(() => ({ hold: new Map<string, Promise<void>>() }));
 
-const ROOT = "/Users/me/Projects";
-
-const file = (name: string, dir: string, size = 700): TreeNode => ({
-  name,
-  path: `${dir}/${name}`,
-  kind: "file",
-  size,
+vi.mock("@tauri-apps/api/window", async () => (await import("./testing/mocks")).windowMock());
+vi.mock("@tauri-apps/api/event", async () => {
+  const { eventMock } = await import("./testing/mocks");
+  return eventMock();
 });
-const dir = (name: string, parent: string, children: TreeNode[]): TreeNode => ({
-  name,
-  path: `${parent}/${name}`,
-  kind: "dir",
-  children,
+vi.mock("@tauri-apps/api/core", async () => {
+  const { coreMock, invoke } = await import("./testing/mocks");
+  return coreMock(invoke);
 });
-
-const TREE: TreeNode[] = [
-  file("CLAUDE.md", ROOT, 3500),
-  file("README.md", ROOT, 700),
-  dir("docs", ROOT, [file("architecture.md", `${ROOT}/docs`, 1400), file("release.md", `${ROOT}/docs`)]),
-  dir("pipeline", ROOT, [file("SKILL.md", `${ROOT}/pipeline`)]),
-  dir("Research", ROOT, [
-    dir("_feeds", `${ROOT}/Research`, [
-      dir("2026", `${ROOT}/Research/_feeds`, [file("weekly.md", `${ROOT}/Research/_feeds/2026`)]),
-    ]),
-  ]),
-];
-
-const CLAUDE = `---
-description: Conventions
-applies to: [Claude Code, Codex]
----
-
-# Agent guide
-
-Intro with a [broken](docs/setup.md) link and a [real one](docs/architecture.md).
-
-## Build and run
-
-Use pnpm.
-
-![](assets/x.png)
-
-## Testing rules
-
-Run tests.
-`;
-
-const TEXTS: Record<string, string> = {
-  [`${ROOT}/CLAUDE.md`]: CLAUDE,
-  [`${ROOT}/README.md`]: "# Readme\n\nSee [guide](CLAUDE.md).\n",
-  [`${ROOT}/docs/architecture.md`]: "# Architecture\n\nWords here.\n",
-};
-
-const fsMock = vi.hoisted(() => ({
-  writes: [] as [string, string][],
-  trashed: [] as string[],
-  tree: [] as TreeNode[],
-  hold: new Map<string, Promise<void>>(),
-}));
-
-vi.mock("@tauri-apps/api/window", () => ({
-  getCurrentWindow: () => ({
-    setTitle: vi.fn(async () => {}),
-    onCloseRequested: vi.fn(async () => () => {}),
-    close: vi.fn(async () => {}),
-    destroy: vi.fn(async () => {}),
-  }),
-}));
-const listenHandlers = vi.hoisted(
-  () => new Map<string, (event: { payload: unknown }) => void>(),
-);
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn(async (name: string, handler: (event: { payload: unknown }) => void) => {
-    listenHandlers.set(name, handler);
-    return () => listenHandlers.delete(name);
-  }),
-}));
-const invoke = vi.hoisted(() =>
-  vi.fn(async (cmd: string, _args?: unknown): Promise<unknown> =>
-    cmd === "save_asset" ? "assets/image-1.png" : undefined,
-  ),
-);
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke,
-  isTauri: () => false,
-  convertFileSrc: (p: string) => p,
-}));
-vi.mock("@tauri-apps/api/path", () => ({
-  homeDir: vi.fn(async () => "/Users/me"),
-  dirname: vi.fn(async (p: string) => p.slice(0, p.lastIndexOf("/"))),
-  join: vi.fn(async (...parts: string[]) => parts.join("/")),
-  normalize: vi.fn(async (p: string) => p),
-}));
-vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn(), openUrl: vi.fn(async () => {}) }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null) }));
-vi.mock("@tauri-apps/plugin-fs", () => ({
-  readDir: vi.fn(),
-  exists: vi.fn(async () => true),
-  readTextFile: vi.fn(),
-  rename: vi.fn(),
-  stat: vi.fn(async () => ({ size: 0 })),
-}));
+vi.mock("@tauri-apps/api/path", async () => (await import("./testing/mocks")).pathMock());
+vi.mock("@tauri-apps/plugin-opener", async () => (await import("./testing/mocks")).openerMock());
+vi.mock("@tauri-apps/plugin-dialog", async () => (await import("./testing/mocks")).dialogMock());
+vi.mock("@tauri-apps/plugin-fs", async () => (await import("./testing/mocks")).pluginFsMock());
+// Reads can be held, to keep a note opening.
 vi.mock("./lib/fs", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./lib/fs")>();
+  const { libFsMock } = await import("./testing/mocks");
+  const { TEXTS } = await import("./testing/sample");
   return {
-    ...actual,
-    readTree: vi.fn(async () => fsMock.tree),
+    ...libFsMock(await importOriginal()),
     readNote: vi.fn(async (p: string) => {
       const hold = fsMock.hold.get(p);
       if (hold) await hold;
       return TEXTS[p] ?? "";
     }),
-    writeNote: vi.fn(async (p: string, c: string) => {
-      fsMock.writes.push([p, c]);
-    }),
-    renameNoteFile: vi.fn(async (p: string, name: string) =>
-      `${p.slice(0, p.lastIndexOf("/"))}/${name.trim().replace(/\.md$/, "")}.md`,
-    ),
-    pathExists: vi.fn(async (p: string) => p === `${ROOT}/docs/architecture.md` || p.endsWith("/CLAUDE.md")),
-    trashPath: vi.fn(async (p: string) => {
-      fsMock.trashed.push(p);
-    }),
-    createNoteFile: vi.fn(async () => `${ROOT}/untitled.md`),
-    createDirectory: vi.fn(async () => `${ROOT}/untitled folder`),
-    startWatch: vi.fn(async () => {}),
   };
 });
 
-
-const { default: App } = await import("./App");
 const { useStore } = await import("./store/useStore");
-const { useModalPrompt } = await import("./store/useModalPrompt");
 
-class RO {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-(globalThis as { ResizeObserver?: unknown }).ResizeObserver = RO;
-Range.prototype.getBoundingClientRect = () => new DOMRect();
-Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
-Element.prototype.scrollIntoView = vi.fn();
-
-let container: HTMLDivElement;
-let root: Root;
-const q = <T extends Element = HTMLElement>(sel: string) => container.querySelector<T>(sel);
-const text = () => container.textContent ?? "";
-async function wait(ms: number) {
-  await act(async () => {
-    await new Promise((r) => setTimeout(r, ms));
-  });
-}
-const spinners = () => container.querySelectorAll(".spinner").length;
+const spinners = () => qa(".spinner").length;
 const region = (label: string) =>
-  [...container.querySelectorAll<HTMLElement>("[role='status']")].find((e) => e.textContent === label);
+  qa("[role='status']").find((e) => e.textContent === label);
 
 function hold(path: string) {
   let release = () => {};
@@ -180,47 +59,10 @@ function hold(path: string) {
 
 beforeEach(async () => {
   document.body.innerHTML = "";
-  localStorage.clear();
-  localStorage.setItem("monocle:lastFolder", ROOT);
-  fsMock.tree = TREE;
   fsMock.hold.clear();
-  useModalPrompt.setState({ pending: null });
-  useStore.setState({
-    places: [],
-    favorites: [],
-    recents: [],
-    collapsedPlaces: new Set(),
-    tree: [],
-    notes: [],
-    expanded: new Set(),
-    activePath: null,
-    activeContent: "",
-    folderPage: null,
-    selectedDir: null,
-    status: "idle",
-    changes: {},
-    liveText: "",
-    diskText: "",
-    leftOpen: true,
-    rightOpen: false,
-    view: "rich",
-    settingsOpen: false,
-    error: null,
-    openingPath: null,
-    tabs: [{ id: 1, path: null, folder: null }],
-    activeTab: 1,
-  });
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  await act(async () => {
-    root.render(<App />);
-  });
-  await wait(30);
+  await boot({ rightOpen: false, openingPath: null }, 30);
 });
-afterEach(() => {
-  act(() => root.unmount());
-});
+afterEach(unmountApp);
 
 describe("sidebar scan", () => {
   it("shows nothing before 200 ms, then the spinner, and is gone when the scan ends", async () => {

@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
 import type { Editor } from "@tiptap/react";
+import { get, mountApp, resetStore, unmountApp } from "./testing/app";
+import { wait } from "./testing/dom";
 import type { TreeNode } from "./types";
 
 // T138: a pasted or dropped image follows its note through a rename that lands
 // while it is being added, against the whole app with the file system mocked.
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const ROOT = "/Users/me/Notes";
 const SUB = `${ROOT}/Sub`;
@@ -23,36 +22,23 @@ const disk = vi.hoisted(() => ({
   gate: null as Promise<void> | null,
 }));
 
-vi.mock("@tauri-apps/api/window", () => ({
-  getCurrentWindow: () => ({
-    setTitle: vi.fn(async () => {}),
-    onCloseRequested: vi.fn(async () => () => {}),
-    close: vi.fn(async () => {}),
-    destroy: vi.fn(async () => {}),
-    unminimize: vi.fn(async () => {}),
-  }),
-}));
-vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(async (cmd: string) => (cmd === "check_watch" ? [] : undefined)),
-  isTauri: vi.fn(() => false),
-  convertFileSrc: (p: string) => p,
-}));
-vi.mock("@tauri-apps/api/path", () => ({
-  homeDir: vi.fn(async () => "/Users/me"),
-  dirname: vi.fn(async (p: string) => p.slice(0, p.lastIndexOf("/"))),
-  join: vi.fn(async (...parts: string[]) => parts.join("/")),
-  normalize: vi.fn(async (p: string) => p),
-}));
-vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn(), openUrl: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null) }));
-vi.mock("@tauri-apps/plugin-fs", () => ({
-  readDir: vi.fn(),
-  exists: vi.fn(async (p: string) => disk.files.has(p)),
-  readTextFile: vi.fn(),
-  rename: vi.fn(),
-  stat: vi.fn(async () => ({ size: 0 })),
-}));
+vi.mock("@tauri-apps/api/window", async () =>
+  (await import("./testing/mocks")).windowMock({ unminimize: vi.fn(async () => {}) }),
+);
+vi.mock("@tauri-apps/api/event", async () => (await import("./testing/mocks")).eventMock());
+// `isTauri` is a mock here: one test turns it on.
+vi.mock("@tauri-apps/api/core", async () =>
+  (await import("./testing/mocks")).coreMock(
+    vi.fn(async (cmd: string) => (cmd === "check_watch" ? [] : undefined)),
+    vi.fn(() => false),
+  ),
+);
+vi.mock("@tauri-apps/api/path", async () => (await import("./testing/mocks")).pathMock());
+vi.mock("@tauri-apps/plugin-opener", async () => (await import("./testing/mocks")).openerMock());
+vi.mock("@tauri-apps/plugin-dialog", async () => (await import("./testing/mocks")).dialogMock());
+vi.mock("@tauri-apps/plugin-fs", async () =>
+  (await import("./testing/mocks")).pluginFsMock(async (p) => disk.files.has(p)),
+);
 vi.mock("./lib/fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./lib/fs")>();
   const dirOf = (p: string) => p.slice(0, p.lastIndexOf("/"));
@@ -114,27 +100,8 @@ vi.mock("./lib/fs", async (importOriginal) => {
   };
 });
 
-const { default: App } = await import("./App");
-const { useStore } = await import("./store/useStore");
 const { isTauri } = await import("@tauri-apps/api/core");
 
-class RO {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-(globalThis as { ResizeObserver?: unknown }).ResizeObserver = RO;
-Range.prototype.getBoundingClientRect = () => new DOMRect();
-Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
-Element.prototype.scrollIntoView = vi.fn();
-
-let root: Root;
-const get = () => useStore.getState();
-async function wait(ms = 30) {
-  await act(async () => {
-    await new Promise((r) => setTimeout(r, ms));
-  });
-}
 /** Past the autosave delay. */
 const autosave = () => wait(1100);
 const body = () => document.querySelector(".ProseMirror") as HTMLElement & { editor: Editor };
@@ -179,47 +146,20 @@ async function release(it: { release: () => void }) {
 beforeEach(async () => {
   vi.mocked(isTauri).mockReturnValue(false);
   document.body.innerHTML = "";
-  localStorage.clear();
-  localStorage.setItem("monocle:lastFolder", ROOT);
   disk.files = new Map([
     [A, "one\n"],
     [OTHER, "other\n"],
   ]);
   disk.assetNotes = [];
   disk.gate = null;
-  useStore.setState({
-    places: [],
-    tree: [],
-    notes: [],
-    activePath: null,
-    activeContent: "",
-    diskText: "",
-    liveText: "",
-    folderPage: null,
-    status: "idle",
-    changes: {},
-    error: null,
-    titleDraft: null,
-    view: "rich",
-    openingPath: null,
-    tabs: [{ id: 1, path: null, folder: null }],
-    activeTab: 1,
-  });
-  const container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  await act(async () => {
-    root.render(<App />);
-  });
-  await wait();
+  resetStore(ROOT, { titleDraft: null, openingPath: null });
+  await mountApp(30);
   await act(async () => {
     await get().openNote(A);
   });
   await wait();
 });
-afterEach(() => {
-  act(() => root.unmount());
-});
+afterEach(unmountApp);
 
 describe("an image added as the note is renamed", () => {
   it("is in the renamed note when the rename lands during the image save", async () => {

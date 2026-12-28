@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T144** `chore` `medium` **Share the app test setup**
-
-  Six test files start the whole app, and mocks and sample notes are copied between them. `plan.test.tsx` is 2,797 lines. Move the setup to one helper and split that file by feature, without deleting or weakening a test.
-
-  Done when: the six files use the shared helper, `plan.test.tsx` is split by feature, and the same tests pass with the count unchanged.
-
 - **T145** `chore` `medium` **Split the store into smaller files**
 
   `useStore.ts` is 2,916 lines. Move storage, git, tree scans, tabs, and saving with outside edits into their own files, and load note text through one function, keeping the differences between its callers. What `useStore` offers and what the app does stay the same. This code prevents lost edits, so it moves in small steps.
