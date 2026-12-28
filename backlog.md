@@ -16,12 +16,6 @@
 
   Done when: each area has its own file, note text is loaded in one place, the store tests pass with their checks unchanged, and a session that tries to lose edits finds nothing new.
 
-- **T146** `chore` `medium` **Split EditorPane and Sidebar**
-
-  `EditorPane` is one function of about 640 lines and `Sidebar` one of about 860. Move autosave, view syncing and tab state out of the first, and search, menus and keyboard handling out of the second, with no change in what they do.
-
-  Done when: those parts have their own files, the tests pass with their checks unchanged, and `/verify` finds typing, view switches, tabs, search and the row menus working as before.
-
 - **T148** `chore` `low` **Delete the merged branches**
 
   12 local branches and 18 on GitHub are fully in `main`. Amit agreed on 2026-12-28 to delete them. `glaze-pilot` stays: it has a commit that is not merged and uncommitted files. Check each branch again just before deleting it.

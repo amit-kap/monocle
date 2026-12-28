@@ -1,13 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { EditorContent, useEditor } from "@tiptap/react";
-import type { Node as PMNode } from "@tiptap/pm/model";
-import type { EditorState } from "@tiptap/pm/state";
-import { baseName as fileName } from "../lib/treeView";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import { useStore } from "../store/useStore";
 import { modalOpen } from "../lib/modalFocus";
-import { toMarkdown } from "../lib/markdown";
-import { saveAsset } from "../lib/fs";
-import { stripNoteExt } from "../lib/noteName";
 import {
   CONTENT,
   columnEdgeLeft,
@@ -23,12 +17,8 @@ import {
   setHistoryRunner,
 } from "../lib/editorBuffer";
 import { noteDir } from "../lib/imagePath";
-import { loadDocument, restoreSelection } from "../editor/loadDocument";
-import { splitFrontmatter } from "../lib/frontmatter";
-import { composeNote } from "../lib/compose";
 import { headingAtLine, parseHeadings } from "../lib/outline";
-import { altFromName, imageExtension, isImageFile } from "../lib/imagePaste";
-import { setImagePicker } from "../editor/slashItems";
+import { isImageFile } from "../lib/imagePaste";
 import { BlockHandles } from "./BlockHandles";
 import { CodeBlockLanguage } from "./CodeBlockLanguage";
 import { setMenuEditor } from "../lib/appMenu";
@@ -42,30 +32,12 @@ import { ResizeHandle } from "./ResizeHandle";
 import { SelectionToolbar } from "./SelectionToolbar";
 import { TableControls } from "./TableControls";
 import { SourcePane, type SourceHandle } from "./SourcePane";
-
-// How long the editor waits after the last keystroke before saving: about a
-// second, so a burst of typing is one write.
-const AUTOSAVE_DELAY = 1000;
-// How long the two views wait before catching up with each other.
-const SYNC_DELAY = 250;
-
-/**
- * What the open note is, as the editor sees it. The file's own text is the
- * source of truth: edits are applied to it as small patches rather than by
- * writing the editor's own serialisation, so lines the author never touched
- * stay byte-for-byte as they were.
- */
-type Doc = {
-  /** The file's text when it was loaded (or when the source view last took over). */
-  original: string;
-  /** Frontmatter and body of `original`. */
-  frontmatter: string;
-  body: string;
-  /** What the rich editor serialises the body to, untouched. */
-  baseline: string;
-  /** Set while the source view holds edits the rich view has not caught up with. */
-  sourceText: string | null;
-};
+import { useAutosave } from "./editor/useAutosave";
+import { useImageInsert } from "./editor/useImageInsert";
+import { useNoteText } from "./editor/useNoteText";
+import { useTabState } from "./editor/useTabState";
+import { useTitleField } from "./editor/useTitleField";
+import { useViewSync } from "./editor/useViewSync";
 
 /**
  * The quiet-chrome :hover rule alone never showed the editor's thumb in the
@@ -88,14 +60,11 @@ export function EditorPane() {
   const loadId = useStore((s) => s.loadId);
   const markDirty = useStore((s) => s.markDirty);
   const save = useStore((s) => s.save);
-  const renameNote = useStore((s) => s.renameNote);
-  const setLiveText = useStore((s) => s.setLiveText);
   const view = useStore((s) => s.view);
   const notes = useStore((s) => s.notes);
   const headingRequest = useStore((s) => s.headingRequest);
 
   const [editorDom, setEditorDom] = useState<HTMLDivElement | null>(null);
-  const titleRef = useRef<HTMLTextAreaElement>(null);
   const sourceRef = useRef<SourceHandle>(null);
   // The width lives in the store: the column's drag handles and the settings
   // slider are two controls over the same value.
@@ -103,21 +72,7 @@ export function EditorPane() {
   const setContentWidth = useStore((s) => s.setContentWidth);
   const tint = useStore((s) => s.tint);
   const [frontmatter, setFrontmatter] = useState("");
-  const doc = useRef<Doc>({
-    original: "",
-    frontmatter: "",
-    body: "",
-    baseline: "",
-    sourceText: null,
-  });
   const lastFocus = useRef<"rich" | "source">("rich");
-  // Each tab keeps its note's editor state and scroll while another tab is
-  // selected. Only the selected tab's note is ever loaded in the editor.
-  const tabStates = useRef(
-    new Map<number, { path: string; text: string; state: EditorState; scroll: number }>(),
-  );
-  const shown = useRef<{ tab: number; path: string | null }>({ tab: 0, path: null });
-  const lastScroll = useRef(0);
 
   function startColumnResize(side: ColumnSide, event: ReactMouseEvent) {
     if (event.button !== 0) return;
@@ -142,198 +97,31 @@ export function EditorPane() {
     document.body.style.userSelect = "none";
   }
 
-  // From the path, not the tree: a note outside every Place has a name too.
-  const baseName = activePath ? stripNoteExt(fileName(activePath)) : "";
-  const [title, setTitle] = useState(baseName);
-  const setTitleDraft = useStore((s) => s.setTitleDraft);
-  const renameFails = useStore((s) => s.renameFails);
+  const { baseName, title, setTitle, titleRef, commitTitle } = useTitleField(activePath);
 
-  // The tree row and the breadcrumb follow the title as it is typed.
-  useEffect(() => {
-    if (!activePath) return;
-    const next = title.trim();
-    setTitleDraft(next && next !== baseName ? { path: activePath, name: next } : null);
-  }, [title, baseName, activePath, setTitleDraft]);
+  // Read through a function: the editor is created further down.
+  const getEditor = (): Editor | null => editor;
 
-  useEffect(() => {
-    setTitle(baseName);
-  }, [activePath, baseName, renameFails]);
-
-  useEffect(() => {
-    const el = titleRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [title, baseName, activePath]);
-
-  async function commitTitle() {
-    if (!activePath) return;
-    const next = title.trim();
-    if (!next || next === baseName) {
-      setTitle(baseName);
-      return;
-    }
-    const path = activePath;
-    const renamed = await renameNote(path, next);
-    // A failed rename leaves the file's old name, so the title goes back to it.
-    if (!renamed && useStore.getState().activePath === path) setTitle(baseName);
-  }
-
-  /** The note's text as it should be on disk right now. */
-  const composed = useRef<{
-    body: PMNode;
-    baseline: string;
-    original: string;
-    frontmatter: string;
-    text: string;
-  } | null>(null);
-
-  function composeText(): string {
-    const d = doc.current;
-    if (d.sourceText !== null) return d.sourceText;
-    if (!editor) return d.original;
-    // The outline, the source view and the save each ask for the same text.
-    const last = composed.current;
-    const body = editor.state.doc;
-    if (last?.body === body && last.baseline === d.baseline && last.original === d.body && last.frontmatter === d.frontmatter) {
-      return last.text;
-    }
-    const text = composeNote(d, toMarkdown(editor));
-    composed.current = { body, baseline: d.baseline, original: d.body, frontmatter: d.frontmatter, text };
-    return text;
-  }
-
-  // Autosave about a second after the last edit, and when focus leaves the
-  // editor. ⌘S still saves on demand.
-  const saveTimer = useRef<number | null>(null);
-  // Rich -> source and source -> rich keep separate timers: a rich edit must
-  // not cancel a pending source edit's catch-up (and overwrite it with stale
-  // rich text), or the other way round.
-  const sourceSyncTimer = useRef<number | null>(null);
-  const richSyncTimer = useRef<number | null>(null);
-  const pendingSourceText = useRef<string | null>(null);
-  const liveTimer = useRef<number | null>(null);
-
-  function cancelAutosave() {
-    if (saveTimer.current === null) return;
-    window.clearTimeout(saveTimer.current);
-    saveTimer.current = null;
-  }
-
-  function flushSave() {
-    cancelAutosave();
-    const state = useStore.getState();
-    if (!editor || !state.activePath || state.status !== "dirty") return;
-    void state.save(composeText());
-  }
-
-  function scheduleAutosave() {
-    cancelAutosave();
-    // Keyed on loadId, not the path: a rename keeps the buffer, so a pending
-    // save must follow it to the new name instead of being dropped.
-    const { activePath, loadId } = useStore.getState();
-    if (!activePath) return;
-    saveTimer.current = window.setTimeout(() => {
-      saveTimer.current = null;
-      const state = useStore.getState();
-      // The note may have been closed or replaced while we waited.
-      if (!editor || !state.activePath || state.loadId !== loadId) return;
-      void state.save(composeText());
-    }, AUTOSAVE_DELAY);
-  }
-
-  useEffect(
-    () => () => {
-      cancelAutosave();
-      if (sourceSyncTimer.current !== null) window.clearTimeout(sourceSyncTimer.current);
-      if (richSyncTimer.current !== null) window.clearTimeout(richSyncTimer.current);
-      if (liveTimer.current !== null) window.clearTimeout(liveTimer.current);
-    },
-    [],
-  );
-
-  function refreshLiveText() {
-    if (liveTimer.current !== null) window.clearTimeout(liveTimer.current);
-    liveTimer.current = window.setTimeout(() => {
-      liveTimer.current = null;
-      setLiveText(composeText());
-    }, 200);
-  }
-
-  /** The rich view changed: the source view catches up. */
-  function syncSourceFromRich() {
-    if (sourceSyncTimer.current !== null) window.clearTimeout(sourceSyncTimer.current);
-    sourceSyncTimer.current = window.setTimeout(() => {
-      sourceSyncTimer.current = null;
-      sourceRef.current?.setText(composeText());
-    }, SYNC_DELAY);
-  }
-
-  /** Apply a pending source edit to the rich view now, before a rich edit. */
-  function flushRichFromSource() {
-    if (richSyncTimer.current === null) return;
-    window.clearTimeout(richSyncTimer.current);
-    richSyncTimer.current = null;
-    const pending = pendingSourceText.current;
-    pendingSourceText.current = null;
-    if (pending !== null) syncRichFromSource(pending);
-  }
-
-  /** The source view changed: the rich view catches up, and takes over from it. */
-  function syncRichFromSource(text: string) {
-    if (!editor) return;
-    const split = splitFrontmatter(text);
-    setFrontmatter(split.frontmatter);
-    loadDocument(editor, split.body, { keepHistory: true });
-    doc.current = {
-      original: text,
-      frontmatter: split.frontmatter,
-      body: split.body,
-      baseline: toMarkdown(editor),
-      sourceText: doc.current.sourceText,
-    };
-  }
-
-  async function insertImage(file: File, options: { at?: number } = {}) {
-    // Keyed on loadId, not the path: the image belongs to the note it was
-    // dropped or pasted into, and follows it through a rename.
-    const { activePath, loadId } = useStore.getState();
-    if (!editor || !activePath) return;
-    try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      // The path as it is now: saving beside an old one would make a renamed
-      // folder again.
-      const note = useStore.getState();
-      if (!note.activePath || note.loadId !== loadId) return;
-      const src = await saveAsset(note.activePath, bytes, imageExtension(file));
-      if (useStore.getState().loadId !== loadId) return;
-      const attrs = { src, alt: altFromName(file.name) };
-      if (options.at !== undefined) {
-        const pos = Math.max(0, Math.min(options.at, editor.state.doc.content.size));
-        editor.chain().focus().insertContentAt(pos, { type: "image", attrs }).run();
-      } else {
-        editor.chain().focus().setImage(attrs).run();
-      }
-    } catch (error) {
-      useStore.getState().setError(`Couldn't save the image: ${String(error)}`);
-    }
-  }
-
-  // The slash menu's Image item opens a file picker; the file is saved beside
-  // the note like a pasted one.
-  useEffect(() => {
-    setImagePicker(() => {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "image/*";
-      input.onchange = () => {
-        const file = input.files?.[0];
-        if (file) void insertImage(file);
-      };
-      input.click();
-    });
-    return () => setImagePicker(null);
+  const { doc, composeText } = useNoteText(getEditor);
+  const { cancelAutosave, flushSave, scheduleAutosave } = useAutosave(getEditor, composeText);
+  const {
+    refreshLiveText,
+    syncSourceFromRich,
+    flushRichFromSource,
+    onSourceChange,
+    onPropertiesChange,
+  } = useViewSync({
+    getEditor,
+    doc,
+    sourceRef,
+    composeText,
+    setFrontmatter,
+    markDirty,
+    cancelAutosave,
+    scheduleAutosave,
   });
+
+  const insertImage = useImageInsert(getEditor);
 
   const editor = useEditor({
     extensions: appExtensions,
@@ -370,75 +158,16 @@ export function EditorPane() {
     onBlur: () => flushSave(),
   });
 
-  useEffect(() => {
-    // Keyed on loadId, not activePath: renaming the open note must not
-    // replace the buffer with the content loaded when it was opened.
-    const { activePath, activeContent, activeTab, tabs } = useStore.getState();
-    if (!editor) return;
-    // Leaving a tab: keep its note's selection, undo history and scroll.
-    // Its edits were saved before the switch, so the text is what is on disk.
-    const leaving = shown.current;
-    if (leaving.path && leaving.tab !== activeTab) {
-      tabStates.current.set(leaving.tab, {
-        path: leaving.path,
-        text: composeText(),
-        state: editor.state,
-        scroll: lastScroll.current,
-      });
-    }
-    for (const id of tabStates.current.keys()) {
-      if (!tabs.some((t) => t.id === id)) tabStates.current.delete(id);
-    }
-    // Reloading the open note from an outside edit keeps the same tab and path.
-    const sameNoteReload =
-      leaving.path !== null && leaving.path === activePath && leaving.tab === activeTab;
-    const previousSelection = sameNoteReload ? editor.state.selection : null;
-    const previousScroller = editorDom?.closest(".editor-scroll") as HTMLElement | null;
-    const previousScroll = sameNoteReload
-      ? (previousScroller?.scrollTop ?? lastScroll.current)
-      : 0;
-    shown.current = { tab: activeTab, path: activePath };
-    if (!activePath) return;
-    cancelAutosave();
-    const split = splitFrontmatter(activeContent);
-    // Back in a tab: its kept state comes back, unless the file changed since.
-    const kept = tabStates.current.get(activeTab);
-    tabStates.current.delete(activeTab);
-    const restore = kept && kept.path === activePath && kept.text === activeContent ? kept : null;
-    // Detach the previous note's folds while its content is swapped out, so
-    // nothing is saved against the wrong note; then attach this note's.
-    setFoldPath(editor.view, null);
-    if (restore) editor.view.updateState(restore.state);
-    else {
-      loadDocument(editor, split.body);
-      if (sameNoteReload && previousSelection) {
-        restoreSelection(editor, { from: previousSelection.from, to: previousSelection.to });
-      }
-    }
-    setFoldPath(editor.view, activePath);
-    const scrollTo = restore?.scroll ?? (sameNoteReload ? previousScroll : 0);
-    lastScroll.current = scrollTo;
-    doc.current = {
-      original: activeContent,
-      frontmatter: split.frontmatter,
-      body: split.body,
-      baseline: toMarkdown(editor),
-      sourceText: null,
-    };
-    setFrontmatter(split.frontmatter);
-    sourceRef.current?.setText(activeContent);
-    // Deliberately no focus() here: keeping the caret out of the note means
-    // arrow keys keep working in whatever the user had focused — the sidebar
-    // tree, say. Opens that do want the caret (⌘N, ⌘P, a file from outside)
-    // ask for it through the store.
-    const scroller = editorDom?.closest(".editor-scroll") as HTMLElement | null;
-    if (!scroller) return;
-    scroller.scrollTop = scrollTo;
-    const raf = requestAnimationFrame(() => {
-      scroller.scrollTop = scrollTo;
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [editor, loadId, editorDom]);
+  const { lastScroll } = useTabState({
+    editor,
+    editorDom,
+    loadId,
+    doc,
+    sourceRef,
+    composeText,
+    cancelAutosave,
+    setFrontmatter,
+  });
 
   const editorFocusRequest = useStore((s) => s.editorFocusRequest);
 
@@ -560,35 +289,6 @@ export function EditorPane() {
   useEffect(() => {
     if (editor) setFoldPath(editor.view, activePath);
   }, [editor, activePath]);
-
-  function onSourceChange(text: string) {
-    doc.current.sourceText = text;
-    markDirty();
-    scheduleAutosave();
-    setLiveText(text);
-    pendingSourceText.current = text;
-    if (richSyncTimer.current !== null) window.clearTimeout(richSyncTimer.current);
-    richSyncTimer.current = window.setTimeout(() => {
-      richSyncTimer.current = null;
-      const pending = pendingSourceText.current;
-      pendingSourceText.current = null;
-      if (pending !== null) syncRichFromSource(pending);
-    }, SYNC_DELAY);
-  }
-
-  function onPropertiesChange(next: string) {
-    // A source edit still waiting for its catch-up is part of the body the
-    // new frontmatter is composed with.
-    flushRichFromSource();
-    const d = doc.current;
-    d.frontmatter = next;
-    setFrontmatter(next);
-    d.sourceText = null;
-    markDirty();
-    scheduleAutosave();
-    refreshLiveText();
-    syncSourceFromRich();
-  }
 
   const showRich = view !== "source";
   const showSource = view !== "rich";
