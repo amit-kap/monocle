@@ -6,6 +6,18 @@
 
   Done when: the test passes alone and without the `editorFocusRequest` set in `pathAndSelection.test.tsx`, and fails when the menu does toggle the path bar.
 
+- **T150** `bug` `low` **Long title cut off side by side**
+
+  (from the T146 run) Open "10 Frontmatter" and switch to Side by side: the title wraps in the narrower column, but its field keeps its old height, so only "10" shows. Opening another note and coming back fixes it. It was so before T146.
+
+  Done when: the whole title shows after a view switch and after the column or window changes width.
+
+- **T151** `bug` `low` **Right-click menu ignores the first key**
+
+  (from the T146 run) After a right-click on a sidebar row, Escape needs two presses, and the first arrow key is ignored, so Enter can run the wrong item. A menu opened with Shift+F10 is right. Seen in the hidden browser only, and it was so before T146.
+
+  Done when: in a menu opened by right-click, the first Escape closes it and the first arrow key moves.
+
 ---
 
 ## Open items
