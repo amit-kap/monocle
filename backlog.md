@@ -4,12 +4,6 @@
 
 ## Open items
 
-- **T142** `chore` `medium` **Update packages with security warnings**
-
-  `npm audit` lists 7 vulnerabilities. Only `markdown-it` ships in the app; the others are development tools. Update only the flagged packages, and leave TipTap and the rest as they are.
-
-  Done when: `npm audit` reports none, or the item says which are left and why, and every note in `demo/` still saves byte-identical.
-
 - **T143** `chore` `low` **Remove unused code and stale text**
 
   Five icons in `icons.tsx`, the `--code-variable` colour and possibly the packages `@codemirror/language` and `@tiptap/extension-task-list` are unused; check that no other package needs those two before removing them. About ten copies of the `.md` name pattern become one helper, and `concept.md` says autosave takes 800 ms where the app uses 1000.
