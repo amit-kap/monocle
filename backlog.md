@@ -22,12 +22,6 @@
 
 ## Open items
 
-- **T148** `chore` `low` **Delete the merged branches**
-
-  12 local branches and 18 on GitHub are fully in `main`. Amit agreed on 2026-12-28 to delete them. `glaze-pilot` stays: it has a commit that is not merged and uncommitted files. Check each branch again just before deleting it.
-
-  Done when: only `main` and `glaze-pilot` are left locally, only `main` is left on GitHub, and no deleted branch held a commit missing from `main`.
-
 ---
 
 ## Needs input

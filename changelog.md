@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T148** `chore` Delete the merged branches: 24 branches that were fully in `main` are gone, 12 local and 12 on GitHub, where six of the 18 listed had been deleted before; `main` and `glaze-pilot` stay.
 - **T145** `chore` Split the store into smaller files: tabs, tree scans, saving, outside edits and git have their own files, note text is loaded by one function, and 6,000 random editing sessions ran the same on the old and the new store.
 - **T146** `chore` Split EditorPane and Sidebar: autosave, view syncing, tab state, the title and images are hooks in `components/editor/`, and search, the row menus, tree keys and Favorites have their own files in `components/sidebar/`.
 - **T144** `chore` Share the app test setup: the tests that start the whole app share one setup in `src/testing/`, and `plan.test.tsx` is now eight files by feature, with every test kept as it was.
