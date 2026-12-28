@@ -1,5 +1,11 @@
 ## Inbox
 
+- **T149** `chore` `low` **Path bar menu test passes by timing**
+
+  (from the T144 run) "is left alone by the menu while Settings is open, and sends nothing" passes only because the menu state is sent 120 ms later, after the test has ended. When it is sent in time, the test counts that first state as a change, so it does not prove what its name says.
+
+  Done when: the test passes alone and without the `editorFocusRequest` set in `pathAndSelection.test.tsx`, and fails when the menu does toggle the path bar.
+
 ---
 
 ## Open items
