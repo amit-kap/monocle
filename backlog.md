@@ -18,6 +18,12 @@
 
   Done when: in a menu opened by right-click, the first Escape closes it and the first arrow key moves.
 
+- **T155** `bug` `medium` **Rare ways typed text is still lost**
+
+  (from the T154 run) In random store sessions that type at the worst moments, 41 of 1,500 still lose text; it was 98 before T154, and none are new. One is traced: when the text typed is the same as Monocle last saved, but the file changed outside since, Save counts it as saved and the note can be left without a choice. Another starts with the note's folder deleted outside. The rest are not traced: most have a folder, a tab or another note opened, or a Keep or Revert, while a save is still writing.
+
+  Done when: each kind is traced, and is either fixed with a test or written down as intended.
+
 ---
 
 ## Open items
