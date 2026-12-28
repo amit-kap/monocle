@@ -4,6 +4,48 @@
 
 ## Open items
 
+- **T142** `chore` `medium` **Update packages with security warnings**
+
+  `npm audit` lists 7 vulnerabilities. Only `markdown-it` ships in the app; the others are development tools. Update only the flagged packages, and leave TipTap and the rest as they are.
+
+  Done when: `npm audit` reports none, or the item says which are left and why, and every note in `demo/` still saves byte-identical.
+
+- **T143** `chore` `low` **Remove unused code and stale text**
+
+  Five icons in `icons.tsx`, the `--code-variable` colour and possibly the packages `@codemirror/language` and `@tiptap/extension-task-list` are unused; check that no other package needs those two before removing them. About ten copies of the `.md` name pattern become one helper, and `concept.md` says autosave takes 800 ms where the app uses 1000.
+
+  Done when: the unused icons and colour are gone, each of the two packages is removed or has a reason to stay, the `.md` pattern lives in one place, and `concept.md` says 1000 ms.
+
+- **T144** `chore` `medium` **Share the app test setup**
+
+  Six test files start the whole app, and mocks and sample notes are copied between them. `plan.test.tsx` is 2,797 lines. Move the setup to one helper and split that file by feature, without deleting or weakening a test.
+
+  Done when: the six files use the shared helper, `plan.test.tsx` is split by feature, and the same tests pass with the count unchanged.
+
+- **T145** `chore` `medium` **Split the store into smaller files**
+
+  `useStore.ts` is 2,916 lines. Move storage, git, tree scans, tabs, and saving with outside edits into their own files, and load note text through one function, keeping the differences between its callers. What `useStore` offers and what the app does stay the same. This code prevents lost edits, so it moves in small steps.
+
+  Done when: each area has its own file, note text is loaded in one place, the store tests pass with their checks unchanged, and a session that tries to lose edits finds nothing new.
+
+- **T146** `chore` `medium` **Split EditorPane and Sidebar**
+
+  `EditorPane` is one function of about 640 lines and `Sidebar` one of about 860. Move autosave, view syncing and tab state out of the first, and search, menus and keyboard handling out of the second, with no change in what they do.
+
+  Done when: those parts have their own files, the tests pass with their checks unchanged, and `/verify` finds typing, view switches, tabs, search and the row menus working as before.
+
+- **T147** `chore` `low` **Split lib.rs by responsibility**
+
+  `lib.rs` mixes file writes, the folder watcher and the app's commands. Move file writes and the watcher into their own files with their tests, and add no new command.
+
+  Done when: file writes and the watcher have their own files, and the same Rust tests pass with the count unchanged.
+
+- **T148** `chore` `low` **Delete the merged branches**
+
+  12 local branches and 18 on GitHub are fully in `main`. Amit agreed on 2026-12-28 to delete them. `glaze-pilot` stays: it has a commit that is not merged and uncommitted files. Check each branch again just before deleting it.
+
+  Done when: only `main` and `glaze-pilot` are left locally, only `main` is left on GitHub, and no deleted branch held a commit missing from `main`.
+
 ---
 
 ## Needs input
