@@ -17,7 +17,7 @@ import { bumpFileRevs, isWithin, noteLabel, foldersUp } from "./rebase";
 import { lastSeen, believed, wrote, setLanded, loadText } from "./openText";
 import {
   isSaved,
-  trashing,
+  trashingNow,
   readSettled,
   fileBusy,
   savingNow,
@@ -272,8 +272,7 @@ export function outsideEditActions(
           text = await readSettled(path);
         } catch {
           const state = get();
-          const ours = [...trashing].some((p) => isWithin(path, p));
-          if (path === state.activePath && !ours) {
+          if (path === state.activePath && !trashingNow(path)) {
             showGone(path);
           }
           continue;

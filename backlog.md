@@ -22,12 +22,6 @@
 
 ## Open items
 
-- **T154** `bug` `medium` **Typing while a note is created is lost**
-
-  (from the T145 run) Text typed in the open note after New note is pressed, but before the new note shows, is dropped without a word. The same happens to text typed while the open note is moving to the Trash. The gap is short on a normal disk. It was so before T145.
-
-  Done when: text typed in that gap is saved in the note it was typed in, or for the Trash, Monocle asks first.
-
 ---
 
 ## Needs input

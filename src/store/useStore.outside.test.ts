@@ -15,10 +15,15 @@ const disk = vi.hoisted(() => ({
   onRead: null as ((path: string) => void) | null,
   /** What a pull does to the files, and to the editor while it runs. */
   onPull: null as (() => void | Promise<void>) | null,
+  /** Called while a file is going to the Trash, before and after it is gone. */
+  onTrash: null as ((gone: boolean) => void | Promise<void>) | null,
+  /** Called while a folder is read again. */
+  onScan: null as (() => void) | null,
 }));
 
 vi.mock("@tauri-apps/api/path", () => ({
   dirname: vi.fn(),
+  join: vi.fn(async (...parts: string[]) => parts.join("/")),
   homeDir: vi.fn(async () => "/home/me"),
   normalize: vi.fn(async (p: string) => p),
 }));
@@ -51,7 +56,15 @@ vi.mock("@tauri-apps/api/core", () => ({
       disk.writes.push([path, contents]);
       return null;
     }
-    if (cmd === "scan_tree") return [];
+    if (cmd === "scan_tree") {
+      disk.onScan?.();
+      return [];
+    }
+    if (cmd === "trash_path") {
+      await disk.onTrash?.(false);
+      disk.files.delete(args.path as string);
+      await disk.onTrash?.(true);
+    }
     if (cmd === "git_in_repo") return (args.paths as string[]).map(() => disk.tracked);
     if (cmd === "git_dirty") return { notes: [], problem: null };
     if (cmd === "git_pull") await disk.onPull?.();
@@ -97,6 +110,8 @@ beforeEach(async () => {
   disk.gate = null;
   disk.onRead = null;
   disk.onPull = null;
+  disk.onTrash = null;
+  disk.onScan = null;
   localStorage.clear();
   setAutosaveStopper(null);
   setBufferSerializer(() => buffer);
@@ -919,5 +934,146 @@ describe("typing while a pull runs (T152)", () => {
     await get().pullNote();
     expect(get().activePath).toBe(B);
     expect(get().status).toBe("dirty");
+  });
+});
+
+describe("typing while a note is created (T154)", () => {
+  const NEW = "/notes/untitled.md";
+  const opened = () => vi.waitFor(() => expect(disk.gate).toBeNull());
+
+  it("is saved in the note it was typed in, then the new note opens", async () => {
+    const release = hold();
+    const made = get().createNote();
+    await opened();
+    type(MINE);
+    release();
+    await made;
+    expect(disk.files.get(A)).toBe(MINE);
+    expect(get()).toMatchObject({ activePath: NEW, activeContent: "", status: "idle", renamingPath: NEW });
+  });
+
+  it("is saved when typed while the folder is read again", async () => {
+    disk.onScan = () => {
+      disk.onScan = null;
+      type(MINE);
+    };
+    await get().createNote();
+    expect(disk.files.get(A)).toBe(MINE);
+    expect(get().activePath).toBe(NEW);
+  });
+
+  it("keeps the note open when it cannot be saved", async () => {
+    const release = hold();
+    const made = get().createNote();
+    await opened();
+    type(MINE);
+    disk.files.set(A, THEIRS);
+    release();
+    await made;
+    expect(disk.files.get(A)).toBe(THEIRS);
+    expect(get()).toMatchObject({ activePath: A, status: "error" });
+    expect(buffer).toBe(MINE);
+    expect(notice()).toMatchObject({ after: THEIRS, clash: true });
+  });
+
+  it("leaves edits discarded in the prompt out of the file", async () => {
+    type(MINE);
+    const made = get().createNote();
+    await prompted();
+    answerModal("discard");
+    await made;
+    expect(disk.files.get(A)).toBe(OLD);
+    expect(get().activePath).toBe(NEW);
+  });
+
+  it("is saved when typed while the prompt's Save writes", async () => {
+    type(MINE);
+    const release = hold();
+    const made = get().createNote();
+    await prompted();
+    answerModal("save");
+    await opened();
+    type(`${MINE}more\n`);
+    release();
+    await made;
+    expect(disk.files.get(A)).toBe(`${MINE}more\n`);
+    expect(get().activePath).toBe(NEW);
+  });
+
+  it("two at once make two notes, so neither empties the other", async () => {
+    await Promise.all([get().createNote(), get().createNote()]);
+    expect([...disk.files.keys()].sort()).toEqual([A, B, "/notes/untitled 2.md", NEW]);
+  });
+});
+
+describe("typing while the open note goes to the Trash (T154)", () => {
+  function expectKept(): void {
+    expect(disk.files.has(A)).toBe(false);
+    expect(get()).toMatchObject({ activePath: A, status: "error" });
+    expect(notice()).toMatchObject({ before: OLD, gone: true });
+  }
+
+  it.each([false, true])("keeps the note open and asks (file gone: %s)", async (when) => {
+    disk.onTrash = (gone) => {
+      if (gone === when) type(MINE);
+    };
+    await get().trashEntry(A);
+    expectKept();
+    await get().revertChange(A);
+    expect(disk.files.get(A)).toBe(MINE);
+    expect(get()).toMatchObject({ activePath: A, status: "saved" });
+  });
+
+  it("does the same when typed while the folder is read again", async () => {
+    disk.onScan = () => type(MINE);
+    await get().trashEntry(A);
+    expectKept();
+    await get().keepChange(A);
+    expect(get()).toMatchObject({ activePath: null, status: "idle" });
+  });
+
+  it("an autosave meanwhile waits, and does not make the file again", async () => {
+    let saved: Promise<void> | null = null;
+    disk.onTrash = (gone) => {
+      if (!gone) return;
+      type(MINE);
+      saved = autosave();
+    };
+    await get().trashEntry(A);
+    await saved;
+    expect(disk.writes).toEqual([]);
+    expectKept();
+  });
+
+  it("an autosave meanwhile still saves when the Trash refuses the note", async () => {
+    let saved: Promise<void> | null = null;
+    disk.onTrash = () => {
+      type(MINE);
+      saved = autosave();
+      throw new Error("no");
+    };
+    await get().trashEntry(A);
+    await saved;
+    expect(disk.files.get(A)).toBe(MINE);
+    expect(get()).toMatchObject({ activePath: A, status: "saved" });
+  });
+
+  it("closes without asking when the edits were discarded in the prompt", async () => {
+    type(MINE);
+    const done = get().trashEntry(A);
+    await prompted();
+    answerModal("discard");
+    await done;
+    expect(get()).toMatchObject({ activePath: null, status: "idle", changes: {} });
+  });
+
+  it("does not close another note opened meanwhile", async () => {
+    disk.onTrash = async (gone) => {
+      if (gone) return;
+      await get().openNote(B);
+      type("b\nmine\n");
+    };
+    await get().trashEntry(A);
+    expect(get()).toMatchObject({ activePath: B, status: "dirty" });
   });
 });

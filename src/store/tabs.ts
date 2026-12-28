@@ -34,6 +34,32 @@ function takeNewTabFlag(): boolean {
 // lands later changes nothing and does not clear a newer open's spinner.
 let openAsk = 0;
 
+// One new note at a time: two made at once would pick the same free name, and the
+// second would empty what the first already holds.
+let lastMade: Promise<unknown> = Promise.resolve();
+
+function makeNoteFile(folder: string): Promise<string> {
+  const made = lastMade.then(() => fs.createNoteFile(folder));
+  lastMade = made.catch(() => {});
+  return made;
+}
+
+/**
+ * Save what was typed in the open note since `edits`, when it was last settled.
+ * Returns whether the view may move on. `discarded` edits were left unsaved then,
+ * so typing on top of them asks again.
+ */
+async function settleTypedSince(edits: number, discarded: boolean): Promise<boolean> {
+  const { getState } = useStore;
+  for (;;) {
+    while (savingNow()) await savingNow();
+    const { editCount, status } = getState();
+    if (editCount === edits || !hasUnsaved(status)) return true;
+    edits = editCount;
+    if (!(await (discarded ? confirmDiscard() : leaveTab()))) return false;
+  }
+}
+
 /**
  * The folder to show for a tab: `dir`, or the nearest one above it, or else a
  * Place. One that `listed` holds is taken as there; the rest are asked of the
@@ -298,15 +324,19 @@ export function tabActions(
       if (places.length === 0) return;
       while (savingNow()) await savingNow();
       if (hasUnsaved(get().status) && !(await confirmDiscard())) return;
+      const { editCount, status } = get();
       // Inside the selected folder, or next to the open file, or in the first
       // Place.
       const next = dir ?? folderPage ?? selectedDir ?? (activePath ? parentDir(activePath) : null);
       const target = next && placeOf(places, next) ? next : places[0];
       try {
-        const path = await fs.createNoteFile(target);
+        const path = await makeNoteFile(target);
         lastSeen.set(path, "");
-        const { expanded, collapsedPlaces } = openTrail(get(), `${target}/_`);
         await get().refreshDirs([target]);
+        // Typed while the file was made. If that can't be saved, stay on it: the
+        // new note is in the sidebar.
+        if (!(await settleTypedSince(editCount, hasUnsaved(status)))) return;
+        const { expanded, collapsedPlaces } = openTrail(get(), `${target}/_`);
         openAsk++;
         set({
           openingPath: null,

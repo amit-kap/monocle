@@ -25,7 +25,7 @@ import {
   noteLabel,
 } from "./rebase";
 import { rebaseLastSeen, lastSeen, believed, wrote, setLanded, loadText } from "./openText";
-import { showOutsideEdit } from "./outsideEdits";
+import { showGone, showOutsideEdit } from "./outsideEdits";
 import { startWatching, allowPlaces } from "./treeScan";
 import { useStore } from "./useStore";
 
@@ -53,8 +53,15 @@ export function hasUnsaved(status: SaveStatus): boolean {
 }
 
 // What Monocle is moving to the Trash now. The watcher may report it before the
-// command answers, and that is not a deletion made outside.
-export const trashing = new Set<string>();
+// command answers, and that is not a deletion made outside. Each holds until the
+// open note is settled: a save of a note in it waits, or it would make the file again.
+const trashing = new Map<string, Promise<void>>();
+
+/** The move to the Trash that takes `path` with it, if one is running. */
+export function trashingNow(path: string | null): Promise<void> | null {
+  for (const [gone, moving] of trashing) if (isWithin(path, gone)) return moving;
+  return null;
+}
 
 /** Whether the save just made went through. When an outside edit stopped it, say so. */
 function saveLanded(): boolean {
@@ -100,10 +107,13 @@ export async function confirmDiscard(): Promise<boolean> {
   const choice = await askUnsavedChanges(noteLabel(state.activePath));
   if (choice === DISMISS) return false;
   if (choice === "discard") return true;
-  const markdown = bufferMarkdown();
-  // No editor mounted means nothing can write the buffer: keep the note.
-  if (markdown === null) return false;
-  await state.save(markdown);
+  do {
+    const markdown = bufferMarkdown();
+    // No editor mounted means nothing can write the buffer: keep the note.
+    if (markdown === null) return false;
+    await state.save(markdown);
+    // Typed during the write: save that too.
+  } while (useStore.getState().status === "dirty" && useStore.getState().activePath);
   return saveLanded();
 }
 
@@ -409,6 +419,7 @@ export function savingActions(
         while (saveInFlight) await saveInFlight;
         if (hasUnsaved(get().status) && !(await confirmDiscard())) return;
       }
+      const settled = get();
       const node = findNode(tree, path);
       const count = node ? countFiles(node) : 0;
       // A file goes straight away; a folder with files in it asks first.
@@ -423,7 +434,11 @@ export function savingActions(
         });
         if (choice !== "trash") return;
       }
-      trashing.add(path);
+      let letSavesGo = () => {};
+      const moving = new Promise<void>((resolve) => {
+        letSavesGo = resolve;
+      });
+      trashing.set(path, moving);
       try {
         await fs.trashPath(path);
         dropFolds(path);
@@ -445,22 +460,28 @@ export function savingActions(
         const recents = state.recents.filter((p) => !isWithin(p, path));
         if (recents.length !== state.recents.length) storeRecents(recents);
         set({ expanded, changes, favorites, recents, tabs });
-        // If what was open went with it, show the parent folder's page.
-        const gone = isWithin(state.activePath, path) || isWithin(state.folderPage, path);
         await get().refreshDirs([parentDir(path)]);
-        if (gone) {
+        // If what is open went with it, show the parent folder's page. Typing made
+        // since its edits were settled keeps the note open, and the notice asks.
+        const now = get();
+        const typed =
+          !isSaved(now.status) &&
+          (now.activePath !== settled.activePath || now.editCount !== settled.editCount);
+        if (isWithin(now.activePath, path) && typed) showGone(now.activePath!);
+        else if (isWithin(now.activePath, path) || isWithin(now.folderPage, path)) {
           set({
             activePath: null,
-            ...loadText("", get().loadId),
+            ...loadText("", now.loadId),
             status: "idle",
-            folderPage: placeOf(get().places, parentDir(path)) ? parentDir(path) : null,
+            folderPage: placeOf(now.places, parentDir(path)) ? parentDir(path) : null,
             selectedDir: null,
           });
         }
       } catch (error) {
         set({ error: String(error) });
       } finally {
-        trashing.delete(path);
+        if (trashing.get(path) === moving) trashing.delete(path);
+        letSavesGo();
       }
     },
 
@@ -473,9 +494,11 @@ export function savingActions(
     // asks which version to keep. Trying again changes nothing until it is answered.
     save: async (markdown) => {
       const { loadId } = get();
-      if (fileBusy()) {
+      const moving = trashingNow(get().activePath);
+      if (moving || fileBusy()) {
         // One write at a time: the next one must know what the last one left, and
-        // the name a rename gave the file.
+        // the name a rename gave the file, or that it went to the Trash.
+        if (moving) await moving;
         while (fileBusy()) await fileBusy();
         if (get().loadId !== loadId) return;
         markdown = bufferMarkdown() ?? markdown;
