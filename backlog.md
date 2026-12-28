@@ -24,6 +24,12 @@
 
   Done when: each kind is traced, and is either fixed with a test or written down as intended.
 
+- **T156** `chore` `medium` **Local release script as a backup**
+
+  (from the 1.3.2 release) GitHub had no free Mac machine, so 1.3.2 waited over an hour. A script on Amit's Mac could release without that queue, as `scripts/release.sh` does in Record Player. The Developer ID key is held by Apple, so Xcode has to sign the Tauri app, wrapped as an archive, which is untried. The saved `notary` login notarizes it. GitHub stays the normal way to release.
+
+  Done when: one command runs Verify, then builds, signs, notarizes and staples the `.dmg`, the app in it passes the Gatekeeper check, and `--publish` puts the same files on the release as GitHub does.
+
 ---
 
 ## Open items
