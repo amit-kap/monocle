@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **T147** `chore` Split lib.rs by responsibility: file writes are in `files.rs` and the folder watcher in `watch.rs`, each with its tests, and `lib.rs` keeps the commands and the start of the app.
 - **T142** `chore` Update packages with security warnings: `markdown-it`, which ships in the app, and six development packages moved to fixed versions, and `npm audit` reports none.
 - **T141** `chore` Add the verify skill: An agent that finishes a change tries it in the real editor, in a hidden browser, and looks at it before the commit.
 - **T139** `bug` Tab of a deleted folder opens empty: switching to a tab whose note is gone says it was deleted or moved, and shows the nearest folder still there.

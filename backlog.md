@@ -28,12 +28,6 @@
 
   Done when: those parts have their own files, the tests pass with their checks unchanged, and `/verify` finds typing, view switches, tabs, search and the row menus working as before.
 
-- **T147** `chore` `low` **Split lib.rs by responsibility**
-
-  `lib.rs` mixes file writes, the folder watcher and the app's commands. Move file writes and the watcher into their own files with their tests, and add no new command.
-
-  Done when: file writes and the watcher have their own files, and the same Rust tests pass with the count unchanged.
-
 - **T148** `chore` `low` **Delete the merged branches**
 
   12 local branches and 18 on GitHub are fully in `main`. Amit agreed on 2026-12-28 to delete them. `glaze-pilot` stays: it has a commit that is not merged and uncommitted files. Check each branch again just before deleting it.
