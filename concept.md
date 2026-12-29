@@ -1,6 +1,6 @@
 ---
 name: Monocle
-version: 1.3
+version: 1.3.2
 repo: https://github.com/amit-kap/monocle
 ---
 

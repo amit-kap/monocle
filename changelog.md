@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 1.3.2 (2026-12-28)
 - **T154** `bug` Typing while a note is created or trashed is kept: it is saved in its own note before the new one opens, and a note typed in on its way to the Trash stays open and asks. Two new notes at once no longer share one file.
 - **T153** `bug` One note never ends up in two tabs, which could hang Monocle: a second quick ⌘-click goes to the tab the first one opened, and a rename to the name of a deleted note closes the old tab.
 - **T152** `bug` Typing during a pull is kept: it stays in the note, and if the pull changed or deleted that note too, Changes asks which version to keep.
@@ -12,6 +14,8 @@
 - **T147** `chore` Split lib.rs by responsibility: file writes are in `files.rs` and the folder watcher in `watch.rs`, each with its tests, and `lib.rs` keeps the commands and the start of the app.
 - **T142** `chore` Update packages with security warnings: `markdown-it`, which ships in the app, and six development packages moved to fixed versions, and `npm audit` reports none.
 - **T141** `chore` Add the verify skill: An agent that finishes a change tries it in the real editor, in a hidden browser, and looks at it before the commit.
+
+## 1.3.1 (2026-12-27)
 - **T139** `bug` Tab of a deleted folder opens empty: switching to a tab whose note is gone says it was deleted or moved, and shows the nearest folder still there.
 - **T138** `bug` Renaming while adding an image drops it: an image still being saved when its note or folder is renamed now appears in the renamed note.
 - **T137** `bug` Deleting a note's folder may show no notice: deleting or moving a folder above the open note shows the same notice as deleting the note, and Revert all makes the folder again.
@@ -30,7 +34,7 @@
 - **T125** `bug` Agent edits right after a save are lost: an outside edit is reported however soon it follows a save, and a save never writes over an edit you have not seen: it shows the outside-edit notice and keeps what you typed.
 - **T126** `chore` Run the Rust tests in every check: `Verify:` and the release workflow now also run the 47 Rust tests, so a broken one stops a change or a release.
 
-## 1.3 (2026-12-23)
+## 1.3.0 (2026-12-23)
 - **T121** `feat` Full macOS menu for app features: File, Edit, Format, View, Window and Help hold every main action with its shortcut, greyed out or ticked as notes and views change, and Settings has a Shortcuts page.
 - **T120** `ux` Show the full version number: the About box and Settings show all three numbers, as in 1.2.1 (build 310).
 - **T122** `ux` Path in tabs or path bar: with the path bar shown tabs hold the name only, with it hidden every tab shows its path above the name, whole folders cut from the far end, and the top row is 48px so tabs have room around them.
@@ -66,7 +70,7 @@
 - **T91** `bug` One broken repository hides every dot: notes in the other repositories keep their uncommitted dot, and a leftover worktree whose repository is gone no longer raises the git warning.
 - **T90** `bug` Images in dot-folders do not show: a note now displays images kept under a folder such as `.github`, inside the picked Places only.
 
-## 1.2 (2026-12-16)
+## 1.2.0 (2026-12-16)
 - **T15** `bug` Search by folder name shows nothing: searching a folder's name now opens its parent Place so the matching folder shows.
 - **T16** `bug` Commit row overflows the right panel: the git Changes buttons wrap at narrow panel widths so none is clipped.
 - **T17** `bug` Source undo crosses into another note: switching notes gives the source pane a fresh undo history, and external text loads are not recorded.
@@ -143,7 +147,7 @@
 - **T88** `chore` Align the PRD with the code: updated the PRD and decisions for arrows moving only, Enter opening notes/folders, no refresh button, tokens only in search, 200–440 px sidebar, 1000 ms autosave and package.json version in About.
 - **T89** `chore` Add tests for untested risky logic: added BlockHandles keyboard regression, odd-name rename and save-in-flight settleEdits tests alongside the existing sync, reload, source pane, toolbar, table, turn-into, diff, watcher, symlink and multi-remote coverage.
 
-## 1.1 (2026-12-13)
+## 1.1.0 (2026-12-13)
 - **T14** `feat` Pull button for git notes: Changes shows `Pull (n)` when the remote has new commits, and pulling brings them in and reloads the note without ever leaving the repository half-merged.
 - **T13** `ux` Git warning in the status bar: when git can't commit or push, a warning triangle takes the branch's place and its tooltip says why and how to fix it; Monocle never triggers Apple's install prompt.
 - **T12** `ux` Folder dot for uncommitted notes inside: a closed folder or Place holding an uncommitted note shows a dot.
@@ -152,5 +156,5 @@
 - **T9** `bug` Second outside edit hides the first: outside edits made before a review now stack into one change from the original text, and Revert restores the original.
 - **T8** `feat` Changes pane knows about git: a note in a git repository shows its changes since the last commit, with Discard, Commit (this note alone) and Push, and a commit made anywhere clears it.
 
-## 1.0 (2026-12-08)
+## 1.0.0 (2026-12-08)
 - **T1** `chore` Set up the project: done before the move to this layout, with Tauri v2, React, TypeScript and Vite, and `npm test && npm run build` as the check.
